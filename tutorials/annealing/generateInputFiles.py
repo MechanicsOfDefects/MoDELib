@@ -92,7 +92,7 @@ print(f'Mesh contains {numberOfGrains} grains')
 print("\033[1;32mCreating  polycrystalFile\033[0m")
 shutil.copy2(meshFileTemplate,'inputFiles/'+meshFile)
 pf=PolyCrystalFile(materialFile);
-pf.absoluteTemperature=700;
+pf.absoluteTemperature=800;
 pf.meshFile=meshFile
 pf.boxScaling=np.array([1e-6,1e-6,1e-6])/b_SI # length of box edges in Burgers vector units
 pf.X0=np.array([0,0,0]) # Centering unitCube mesh. Mesh nodes X are mapped to x=F*(X-X0)
@@ -124,7 +124,7 @@ microstructureFiles.append('microstructureFile'+str(microstructureFileID)+'.txt'
 print("\033[1;32mCreating  microstructureFile"+str(microstructureFileID)+"\033[0m")
 shutil.copy2(microstructureFileTemplate,microstructureFileLocal) # target filename is /dst/dir/file.ext
 setInputVariable(microstructureFileLocal,'targetDensity_SI','1e14')
-setInputVariable(microstructureFileLocal,'radiusDistributionMean_SI','5e-08')
+setInputVariable(microstructureFileLocal,'radiusDistributionMean_SI','2e-08')
 setInputVariable(microstructureFileLocal,'radiusDistributionStd_SI','1e-09')
 setInputVariable(microstructureFileLocal,'targetSegmentLength','50') # [b], radius-dependent nodes (minimum 8)
 setInputVariable(microstructureFileLocal,'areVacancyLoops','1')
@@ -138,8 +138,8 @@ microstructureFileLocal='inputFiles/microstructureFile'+str(microstructureFileID
 microstructureFiles.append('microstructureFile'+str(microstructureFileID)+'.txt')
 print("\033[1;32mCreating  microstructureFile"+str(microstructureFileID)+"\033[0m")
 shutil.copy2(microstructureFileTemplate,microstructureFileLocal) # target filename is /dst/dir/file.ext
-setInputVariable(microstructureFileLocal,'targetDensity_SI','1e14')
-setInputVariable(microstructureFileLocal,'radiusDistributionMean_SI','5e-08')
+setInputVariable(microstructureFileLocal,'targetDensity_SI','5e13')
+setInputVariable(microstructureFileLocal,'radiusDistributionMean_SI','2e-08')
 setInputVariable(microstructureFileLocal,'radiusDistributionStd_SI','1e-09')
 setInputVariable(microstructureFileLocal,'targetSegmentLength','50') # [b], radius-dependent nodes (minimum 8)
 setInputVariable(microstructureFileLocal,'areVacancyLoops','0')

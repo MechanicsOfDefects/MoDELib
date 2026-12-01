@@ -24,7 +24,6 @@ shutil.copy2(DCfileTemplate,'inputFiles/'+DCfile)
 setInputVariable('inputFiles/'+DCfile,'physics','ClusterDynamics')  # add 'ElasticDeformation' and/or 'DislocationDynamics' to couple
 setInputVariable('inputFiles/'+DCfile,'useFEM','1')  # required for spatial (FEM) cluster dynamics
 setInputVariable('inputFiles/'+DCfile,'Nsteps','120')  # number of simulation steps
-setInputVariable('inputFiles/'+DCfile,'maxResolveSteps','0')  # no re-solve needed with cluster dynamics alone
 setInputVariable('inputFiles/'+DCfile,'dtMax','3.4e18')  # time step (in b/cs); CD-only runs always use dtMax
 setInputVariable('inputFiles/'+DCfile,'outputFrequency','1')  # output frequency
 

@@ -96,6 +96,17 @@ typename ClusterDynamics<dim>::UniformControllerContainerType ClusterDynamics<di
     ClusterDynamics<dim>::ClusterDynamics(MicrostructureContainerType& mc) :
     /* init */ MicrostructureBase<dim>("ClusterDynamics",mc)
     /* init */,cdp(this->microstructures.ddBase.clusterDynamics())
+    /* init */,concentrationAbsoluteFraction([&mc]()
+    {
+        TextFileParser input(mc.ddBase.simulationParameters.traitsIO.inputFilesFolder+"/ClusterDynamics.txt");
+        const double fraction=input.readStringVector("solvedQuantityConcentrationAbsoluteFraction").empty()?1.e-3:
+            input.readScalar<double>("solvedQuantityConcentrationAbsoluteFraction",true);
+        if(!std::isfinite(fraction) || fraction<=0.0)
+        {
+            throw std::runtime_error("solvedQuantityConcentrationAbsoluteFraction must be finite and positive.");
+        }
+        return fraction;
+    }())
 //    /* init */,ClusterDynamicsBase<dim>(this->microstructures.ddBase)
     // /* init */,useClusterDynamicsFEM(this->microstructures.ddBase.clusterDynamics().useClusterDynamicsFEM)
     /* init */,useClusterDynamicsFEM(this->microstructures.ddBase.clusterDynamics().useClusterDynamicsFEM)
@@ -131,6 +142,73 @@ typename ClusterDynamics<dim>::UniformControllerContainerType ClusterDynamics<di
             
         }
     }
+
+template<int dim>
+double ClusterDynamics<dim>::climbSourceConvergenceError(const Eigen::VectorXd& before,const Eigen::VectorXd& after,
+                                                         double relativeTolerance)
+{
+    // Use the same grain-side target rows as CD boundary/reaction coupling.
+    // Uniform CD has no grain-side DD concentration correction to converge.
+    if(!clusterDynamicsFEM)
+    {
+        return 0.0;
+    }
+    const auto dn=this->microstructures.template getUniqueTypedMicrostructure<DislocationNetwork<dim>>();
+    if(!dn || before.size()!=after.size() || before.size()!=Eigen::Index((mSize+dim)*dn->networkNodes().size()))
+    {
+        throw std::runtime_error("Invalid climb state for concentration convergence");
+    }
+    if(!solvedQuantityConcentrationEvaluator && solvedQuantityInfluence.empty())
+    {
+        throw std::runtime_error("CD influence cache missing for physics-based climb convergence");
+    }
+    std::map<size_t,size_t> stateRows;
+    size_t k=0;
+    for(const auto& entry:dn->networkNodes())
+    {
+        stateRows.emplace(entry.first,k++);
+    }
+    const auto equilibrium=cdp.equilibriumMobileConcentration(0.0);
+    double error=0.0,maxChange=0.0;
+    for(int species=0;species<mSize;++species)
+    {
+        Eigen::VectorXd old(solvedQuantitySourceIDs.size()),delta(old.size());
+        for(size_t i=0;i<solvedQuantitySourceIDs.size();++i)
+        {
+            const auto j=(mSize+dim)*stateRows.at(solvedQuantitySourceIDs[i])+species;
+            old(i)=before(j);
+            delta(i)=after(j)-before(j);
+        }
+        Eigen::VectorXd c0,change;
+        if(solvedQuantityConcentrationEvaluator)
+        {
+            c0=solvedQuantityConcentrationEvaluator->evaluate(species,old);
+            change=solvedQuantityConcentrationEvaluator->evaluate(species,delta);
+        }
+        else
+        {
+            c0=solvedQuantityInfluence.at(species)*old;
+            change=solvedQuantityInfluence.at(species)*delta;
+        }
+        if(!c0.allFinite() || !change.allFinite())
+        {
+            throw std::runtime_error("Nonfinite climb concentration convergence response");
+        }
+        for(Eigen::Index j=0;j<change.size();++j)
+        {
+            const double tolerance=concentrationAbsoluteFraction*std::max(std::abs(equilibrium(species)),1.e-100)
+                +relativeTolerance*std::max(std::abs(c0(j)),std::abs(c0(j)+change(j)));
+            error=std::max(error,std::abs(change(j))/tolerance);
+            maxChange=std::max(maxChange,std::abs(change(j)));
+        }
+    }
+    if(profilingEnabled())
+    {
+        std::cout<<"  Physics climb-source check (unrelaxed): max concentration change="<<maxChange
+                 <<", normalized error="<<error<<std::endl;
+    }
+    return error;
+}
 
 template<int dim>
 void ClusterDynamics<dim>::applyBoundaryConditions()
@@ -181,6 +259,7 @@ void ClusterDynamics<dim>::applyBoundaryConditions()
             ScreenedDislocationOptions options;options.segmentSplits=dn->segmentSplits();options.coreType=settings.coreType;options.segmentChebyshevOrder=settings.ewaldSegmentChebyshevOrder;options.segmentTableResolution=settings.ewaldSegmentTableResolution;options.screened=context->usesEwaldFMM();
             options.coreWidth=DislocationFieldBase<dim>::a;options.screenWidth=settings.ewaldWidth;
             options.interpolationOrder=context->interpolationOrder;
+            options.m2lUseSVD=context->m2lUseSVD;options.m2lSVDTolerance=context->m2lSVDTolerance;
             auto sources=concentrationSources(*dn,dn->climbSolver->CD->cdp,false);
             solvedQuantityConcentrationEvaluator=std::make_shared<DislocationConcentrationEvaluator>(context->manager,context->boxTree,
                 solvedQuantitySourceIDs.size(),mSize,sources,targets,options,true);
@@ -460,14 +539,7 @@ void ClusterDynamics<dim>::applyBoundaryConditions()
                 clusterDynamicsFEM->mobileClusters->setFullDofVector(values);
             }
         };
-        TextFileParser input(this->microstructures.ddBase.simulationParameters.traitsIO.dcFile);
-        const double fraction=input.readStringVector("solvedQuantityConcentrationAbsoluteFraction").empty()? 1.e-10 :
-            input.readScalar<double>("solvedQuantityConcentrationAbsoluteFraction",true);
-        if(!std::isfinite(fraction) || fraction<=0.0)
-        {
-            throw std::runtime_error("solvedQuantityConcentrationAbsoluteFraction must be finite and positive.");
-        }
-        concentration.absoluteTolerance=[this,fraction]() -> Eigen::VectorXd
+        concentration.absoluteTolerance=[this]() -> Eigen::VectorXd
         {
             if(!clusterDynamicsFEM)
             {
@@ -477,7 +549,7 @@ void ClusterDynamics<dim>::applyBoundaryConditions()
             const auto equilibrium=cdp.equilibriumMobileConcentration(0.0);
             for(Eigen::Index k=0;k<tolerance.size();++k)
             {
-                tolerance(k)=fraction*std::max(std::abs(equilibrium(k%mSize)),1.e-100);
+                tolerance(k)=concentrationAbsoluteFraction*std::max(std::abs(equilibrium(k%mSize)),1.e-100);
             }
             return tolerance;
         };

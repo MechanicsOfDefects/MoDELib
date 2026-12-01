@@ -69,7 +69,7 @@ The four switches `useDislocations`, `useClusterDynamics`, `useInclusions` and `
 physics=DislocationDynamics ClusterDynamics ElasticDeformation;
 ```
 
-The run controls that are not specific to dislocations (`Nsteps`, `dtMax`, `outputFrequency`, `outputBinary`, `useFEM`, the restart step and the periodic image settings) moved to the same file. A physics can also be re-solved several times within a step (`maxResolveSteps`), which the coupled climb and diffusion problem uses. See [section 3.1](#31-the-defective-crystal).
+The run controls that are not specific to dislocations (`Nsteps`, `dtMax`, `outputFrequency`, `outputBinary`, `useFEM`, the restart step and the periodic image settings) moved to the same file. Coupled physics, including climb and diffusion, iterate within each step until their unrelaxed convergence criteria are satisfied. See [section 3.1](#31-the-defective-crystal).
 
 ### 1.3 Composable mobility laws
 
@@ -146,7 +146,7 @@ The names are separated by spaces and are not case sensitive. They are created, 
 One step of `DefectiveCrystal::runSingleStep` does the following, in this order:
 
 1. **Solve.** Each physics solves for its own rates.
-2. **Re-solve.** The solve is repeated `maxResolveSteps` times, so that coupled physics (climb and diffusion) can exchange their fields within the step.
+2. **Coupled convergence.** Coupled physics (climb and diffusion) exchange fields within the step until their unrelaxed convergence criteria are satisfied. The iteration limit and acceleration settings belong in `DefectiveCrystal.txt`; absolute tolerances belong in each physics input file.
 3. **Time step.** Each physics proposes a time step; the smallest one is used, capped by `dtMax`.
 4. **Output.** Every `outputFrequency` steps, the configuration and the averaged quantities are written.
 5. **Update.** Each physics advances its configuration by the time step.
@@ -296,7 +296,7 @@ A simulation folder holds `inputFiles/`, `config/` and `F/`. Configuration and a
 
 | File | Declares | Read when |
 |---|---|---|
-| `DefectiveCrystal.txt` | the `physics`, `useFEM`, `Nsteps`, `dtMax`, `maxResolveSteps`, the restart step, the periodic images, the output frequency and format | always |
+| `DefectiveCrystal.txt` | the `physics`, `useFEM`, `Nsteps`, `dtMax`, the restart step, the periodic images, the output frequency and format | always |
 | `polycrystal.txt` | the material file, temperature, mesh file, crystal rotations `C2G<n>`, mesh mapping `F` and `X0`, and periodic faces | always |
 | the material file, for example `W.txt` | crystal structure, slip systems and their mobility laws, elastic constants, gamma surfaces, noise, second phases, cluster-dynamics parameters | always |
 | `initialMicrostructure.txt` | a list of microstructure files, each declaring one family of initial defects | by `microstructureGenerator` |
@@ -620,7 +620,7 @@ Input files of 1.0.0 do not run unchanged. A missing variable stops the run with
 | `useSubCycling` | removed: subcycling is on when `subcyclingBins` has more than one value |
 | `stepsBetweenBVPupdates`, `use_directSolver_FEM`, `solverTolerance` | removed |
 
-**New variables:** `physics` and `maxResolveSteps` in `DefectiveCrystal.txt`; `bulkNucleationModel`, `surfaceNucleationModel`, `outputDislocationDensityPerSlipSystem` and `nodalVelocityConstraints` in `DD.txt`.
+**New variables:** `physics` in `DefectiveCrystal.txt`; `bulkNucleationModel`, `surfaceNucleationModel`, `outputDislocationDensityPerSlipSystem` and `nodalVelocityConstraints` in `DD.txt`.
 
 **Changed defaults in the templates:** `Nsteps` 250 → 10; `dtMax` 1e25 → 1e35; `periodicImageSize` `1 1 1` → `0 0 0`; `useElasticDeformationFEM` 1 → 0; `useClusterDynamicsFEM` 1 → 0; `subcyclingBins` `1 2 5 10 50 100` → `1`.
 
@@ -805,3 +805,24 @@ This implements the geometry needed for periodic FMM, **not the periodic image
 sum**. Periodic FMM evaluations remain explicitly rejected pending that operator;
 no minimum-image or free-space result is silently substituted. Arbitrarily skewed
 cells are supported conservatively but can require many direct interactions.
+
+### Optional FMM M2L compression
+
+In `DefectiveCrystal.txt`, set `fmmM2LUseSVD=1;` to enable truncated SVD
+for host grouped M2L products, and `fmmM2LSVDTolerance=1.e-6;` to select the
+relative Frobenius discarded-tail tolerance of each translation matrix.
+The default flag is `0` (dense grouped products). This is a translation-matrix
+tolerance, not a bound on the relative error of the summed physical field.
+Stress and concentration share this mechanism. The per-plan translation budget
+charges the actual retained matrix or factor size; grouped operators replace
+the corresponding compact coefficients instead of retaining both representations. Compression is retained only
+when the two factors save at least 20% of matrix storage/arithmetic; other
+translations use the dense path. Device execution retains the uncompressed path.
+
+Translation matrices and SVD factors are cached in memory across plan destruction
+and timesteps. The cache distinguishes kernel parameters, physical tree basis,
+level, offset, periodic image shift, interpolation order, and compression tolerance.
+Changing particle strengths, occupancy, or the root origin alone does not change
+these operators. The process-wide cache retains at most 512 MiB; active plans can
+hold additional references. Evicted entries are rebuilt when needed. Nothing is
+saved to disk, so the first run pays setup/SVD costs again after restarting DDomp.

@@ -23,20 +23,29 @@ int main(int argc,char** argv)
     {
         require(argc==2,"Expected repository root");
         const fs::path root(argv[1]);
+        for(const double positionFloor : {0.1,1.e-4})
+        {
         for(int rank : {0,1,3})
         {
             const auto folder=fixture(root,rank,0,false);
             auto text=read(folder/"inputFiles/DefectiveCrystal.txt");
             parameter(text,"physics","ElasticDeformation ClusterDynamics DislocationDynamics");
             text+="\nsolvedQuantityMaxIterations=150;\nsolvedQuantityRelativeTolerance=1e-6;\nsolvedQuantityRelaxation=0.8;\n";
+
             std::ofstream(folder/"inputFiles/DefectiveCrystal.txt")<<text;
             auto dd=read(root/"Library/DislocationDynamics/DD.txt");
+            parameter(dd,"solvedQuantityPositionAbsoluteTolerance",std::to_string(positionFloor));
             parameter(dd,"glideSolverType","none");
             parameter(dd,"computeDDinteractions","0");
             std::ofstream(folder/"inputFiles/DD.txt")<<dd;
             auto ed=read(root/"Library/ElasticDeformation/ElasticDeformation.txt");
             parameter(ed,"useElasticDeformationFEM","1");
             std::ofstream(folder/"inputFiles/ElasticDeformation.txt")<<ed;
+            // Keep this reference-solution/cache-equivalence test deliberately stricter
+            // than production defaults; its independent fixed-point check uses 1.e-5.
+            auto cdInput=read(folder/"inputFiles/ClusterDynamics.txt");
+            cdInput+="\nsolvedQuantityConcentrationAbsoluteFraction=2.e-10;\n";
+            std::ofstream(folder/"inputFiles/ClusterDynamics.txt")<<cdInput;
             DefectiveCrystalBase<3> base(folder.string());
             MicrostructureGenerator generator(base);
             const auto grain=base.poly.grain(1);
@@ -72,6 +81,7 @@ int main(int argc,char** argv)
             auto network=crystal.getUniqueTypedMicrostructure<DislocationNetwork<3>>();
             auto cd=crystal.getUniqueTypedMicrostructure<ClusterDynamics<3>>();
             auto elastic=crystal.getUniqueTypedMicrostructure<ElasticDeformation<3>>();
+            require(cd->concentrationAbsoluteFraction==2.e-10,"CD tolerance not read from ClusterDynamics.txt");
             std::map<size_t,Eigen::Vector3d> positions;
             for(const auto& node : network->networkNodes())
             {
@@ -241,6 +251,7 @@ int main(int argc,char** argv)
             cd->solve();
             require((concentration-cd->clusterDynamicsFEM->mobileClusters->dofVector()).norm()<1.e-5*std::max(concentration.norm(),1.e-100),"CD fixed point is inconsistent");
             fs::remove_all(folder);
+        }
         }
         std::cout<<"PASS: coupled DD/CD/ED, frozen geometry, cache equivalence, partial/full periodicity\n";
         return 0;

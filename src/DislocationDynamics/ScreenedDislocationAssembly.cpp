@@ -70,6 +70,7 @@ namespace model
         {
             FMMInteractionOptions opt;
             opt.localImageShifts=options.localImageShifts;
+            opt.m2lUseSVD=options.m2lUseSVD;opt.m2lSVDTolerance=options.m2lSVDTolerance;
             opt.boxShortRange=options.boxShortRange;opt.interpolateScreenedNear=options.interpolateScreenedNear;opt.interpolationOrder=options.interpolationOrder;opt.shortCutoff=options.shortCutoff;
             opt.translationCacheBytes=options.translationCacheBytes;return opt;
         }

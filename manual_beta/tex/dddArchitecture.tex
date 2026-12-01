@@ -16,7 +16,7 @@ where $\bm b$ is the Burgers vector and $\bm\xi$ the unit tangent. Local mobilit
 
 \code{solve()} prepares and solves the active motion problem. \code{getDt()} supplies a DDD restriction through the time stepper. \code{updateConfiguration()} moves nodes and performs the network's discrete-event processing. Remeshing controls segment resolution; junctions and cross slip change topology or slip-plane assignment. These operations have different physical meanings and should not be conflated with the continuous motion step. Periodic boundary-node reconstruction must preserve the loop contour across translated patches.
 
-Climb couples to cluster-dynamics concentrations and has its own solver and re-solve behavior. The common \code{maxResolveSteps} mechanism allows additional coupling passes, but its iteration count is not proof of coupled convergence. Because CD is being revised, its detailed constitutive coupling is reserved for the final part of this manual.
+Climb couples to cluster-dynamics concentrations through a solved-quantity group. The group iterates until the unrelaxed physics-based convergence criteria are satisfied; a fixed number of coupling passes is not used. The coupled scheduling and tolerances are described in the multiphysics chapter.
 \sourcefile{src/DislocationDynamics/DislocationNetwork.cpp}
 
 \section{Periodic dislocation continuity and image fields}\label{sec:dddPeriodicity}

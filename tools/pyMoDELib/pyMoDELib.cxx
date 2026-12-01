@@ -676,6 +676,8 @@ PYBIND11_MODULE(pyMoDELib,m)
         .def_readwrite("radiusDistributionMean", &FrankLoopsDensitySpecification::radiusDistributionMean)
         .def_readwrite("radiusDistributionStd", &FrankLoopsDensitySpecification::radiusDistributionStd)
         .def_readwrite("areVacancyLoops", &FrankLoopsDensitySpecification::areVacancyLoops)
+        .def_readwrite("avoidOverlappingLoops", &FrankLoopsDensitySpecification::avoidOverlappingLoops)
+        .def_readwrite("maxPlacementAttempts", &FrankLoopsDensitySpecification::maxPlacementAttempts)
         .def_readwrite("allowedGrainIDs", &FrankLoopsDensitySpecification::allowedGrainIDs)
         .def_readwrite("allowedPlaneIDs", &FrankLoopsDensitySpecification::allowedPlaneIDs)
 

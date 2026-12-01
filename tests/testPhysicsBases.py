@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory(prefix="modelib-python-bases-") as directory:
 
     def configure(physics, length):
         (inputs / "DefectiveCrystal.txt").write_text(
-            f"physics={physics};\nfmmTreeDepth=2;\nuseFEM=0;\nNsteps=0;\nmaxResolveSteps=0;\ndtMax=1;\n"
+            f"physics={physics};\nfmmTreeDepth=2;\nuseFEM=0;\nNsteps=0;\ndtMax=1;\n"
             "outputFrequency=1;\noutputBinary=0;\nstartAtTimeStep=0;\n"
             "periodicImageSize=0 0 0;\n")
         (inputs / "polycrystal.txt").write_text(

@@ -18,6 +18,8 @@ namespace model
         bool usesFMM() const { return multipoleMode != MultipoleMode::none; }
         bool usesEwaldFMM() const { return multipoleMode == MultipoleMode::ewaldFMM; }
         const int interpolationOrder;
+        const bool m2lUseSVD;
+        const double m2lSVDTolerance;
         const unsigned fmmTreeDepth;
         const std::shared_ptr<BoxTree<dim>> boxTree;
         FMMContext(const Vector& lower, const Vector& upper, const std::string& inputFile,

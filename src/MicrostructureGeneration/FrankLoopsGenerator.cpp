@@ -59,6 +59,10 @@ namespace model
         if(spec.targetDensity>0.0)
         {
             spec.validateDiscretization();
+            if(spec.avoidOverlappingLoops && spec.maxPlacementAttempts<=0)
+            {
+                throw std::invalid_argument("Frank loop maxPlacementAttempts must be positive");
+            }
 //            const int numberOfSides(this->parser.readScalar<int>("numberOfSides",true));
 //            const double radiusDistributionMean(this->parser.readScalar<double>("radiusDistributionMean",true));
 //            const double radiusDistributionStd(this->parser.readScalar<double>("radiusDistributionStd",true));
@@ -78,8 +82,19 @@ namespace model
 
             
             double density=0.0;
+            int failedAttempts=0;
             while(density<spec.targetDensity)
             {
+                if(spec.avoidOverlappingLoops && failedAttempts>=spec.maxPlacementAttempts)
+                {
+                    throw std::runtime_error("Frank loop exclusion placement exhausted maxPlacementAttempts; achieved density="
+                        +std::to_string(density)+", target="+std::to_string(spec.targetDensity)
+                        +". Reduce density/radii or increase maxPlacementAttempts.");
+                }
+                if(spec.avoidOverlappingLoops)
+                {
+                    ++failedAttempts;
+                }
                 const std::pair<LatticeVector<3>, int> rp(mg.ddBase.poly.randomLatticePointInMesh());
                 const LatticeVector<3> L0=rp.first;
                 const size_t grainID=rp.second;
@@ -96,7 +111,11 @@ namespace model
                     try
                     {
                         const bool isVL(spec.areVacancyLoops>0);
-                        generateSingle(mg,pID,L0.cartesian(),radius,sides,isVL);
+                        if(!generateSingle(mg,pID,L0.cartesian(),radius,sides,isVL,spec.avoidOverlappingLoops))
+                        {
+                            continue;
+                        }
+                        failedAttempts=0;
                         density+=2.0*std::numbers::pi*radius/mg.ddBase.mesh.volume()/std::pow(mg.ddBase.poly.b_SI,2);
                         std::cout<<"Frank loop density="<<density<<std::endl;
                     }
@@ -146,7 +165,7 @@ FrankLoopsGenerator::FrankLoopsGenerator(const FrankLoopsIndividualSpecification
         
     }
 
-    void FrankLoopsGenerator::generateSingle(MicrostructureGenerator& mg,const int& pID,const VectorDimD& center,const double& radius,const size_t& sides,const bool& isVacancyLoop)
+    bool FrankLoopsGenerator::generateSingle(MicrostructureGenerator& mg,const int& pID,const VectorDimD& center,const double& radius,const size_t& sides,const bool& isVacancyLoop,const bool avoidOverlap)
     {
         std::pair<bool,const Simplex<3,3>*> found(mg.ddBase.mesh.search(center));
         if(!found.first)
@@ -168,6 +187,10 @@ FrankLoopsGenerator::FrankLoopsGenerator(const FrankLoopsIndividualSpecification
             GlidePlaneKey<3> glidePlaneKey(planeIndex, planeBase);
             std::shared_ptr<PeriodicGlidePlane<3>> glidePlane(mg.ddBase.dislocationDynamics().periodicGlidePlaneFactory.get(glidePlaneKey));
             const VectorDimD P0(glidePlane->referencePlane->snapToPlane(center));
+            if(avoidOverlap && mg.frankLoopSpheres.overlaps(P0,radius,mg.ddBase.mesh.periodicBasis()))
+            {
+                return false;
+            }
             
             std::vector<VectorDimD> loopNodePos;
             for(size_t k=0;k< sides;++k)
@@ -179,15 +202,21 @@ FrankLoopsGenerator::FrankLoopsGenerator(const FrankLoopsIndividualSpecification
 //            std::map<VectorDimD,size_t,CompareVectorsByComponent<double,dim,float>> uniqueNetworkNodeMap; // networkNodePosition->networkNodeID
             ReciprocalLatticeDirection<3> rp(planeBase);
             const VectorDimD b(isVacancyLoop? (rp.cartesian().normalized()*rp.planeSpacing()).eval() : (-1.0*rp.cartesian().normalized()*rp.planeSpacing()).eval());
-            mg.insertJunctionLoop(loopNodePos,glidePlane,
+            const bool inserted=mg.insertJunctionLoop(loopNodePos,glidePlane,
                                b,glidePlane->referencePlane->unitNormal,
                                   P0,grainID,DislocationLoopIO<3>::SESSILELOOP);
+            if(inserted)
+            {
+                mg.frankLoopSpheres.spheres.push_back({P0,radius});
+            }
+            return inserted;
         }
         else
         {
             if(pID<0)
             {
                 std::cout<<"Skipping planeID "<<pID<<std::endl;
+                return false;
             }
             else
             {

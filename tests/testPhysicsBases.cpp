@@ -50,7 +50,7 @@ int main(int argc,char** argv)
         auto configure=[&](const std::string& physics,double length,const std::string& faces,const std::string& depth="fmmTreeDepth=0;")
         {
             std::ofstream(input/"DefectiveCrystal.txt")
-                <<"physics="<<physics<<";\nuseFEM=0;\nNsteps=0;\nmaxResolveSteps=0;\ndtMax=1;\n"
+                <<"physics="<<physics<<";\nuseFEM=0;\nNsteps=0;\ndtMax=1;\n"
                 <<"outputFrequency=1;\noutputBinary=0;\nstartAtTimeStep=0;\nperiodicImageSize=0 0 0;\n"<<depth<<'\n';
             std::ofstream(input/"polycrystal.txt")<<std::setprecision(17)
                 <<"materialFile=W.txt;\nmeshFile=mesh.msh;\nabsoluteTemperature=300;\nC2G1=1 0 0 0 1 0 0 0 1;\nF="

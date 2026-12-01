@@ -62,7 +62,7 @@ The DD stress operation makes the geometry-dependent analytical field available;
 This is an example, not a hard-coded five-stage schedule. The enabled physics and active dependencies determine the groups. DDomp prints the sequence on the first solve and again if its structure changes, rather than repeating an unchanged sequence at every time step.
 
 \section{Convergence control}\label{sec:coupledTolerance}
-Each operation in a cyclic group supplies a state vector, a restore callback, and componentwise absolute tolerances. Let $s_j^{\mathrm{old}}$ be a component immediately before its operation and $s_j^*$ the result of that operation before relaxation. Define
+Each operation in a cyclic group supplies a state vector and a restore callback. CD uses componentwise absolute tolerances; DD supplies the physics-based metric below. For a componentwise metric, Let $s_j^{\mathrm{old}}$ be a component immediately before its operation and $s_j^*$ the result of that operation before relaxation. Define
 \begin{align}
  d_j&=|s_j^*-s_j^{\mathrm{old}}|,\\
  \tau_j&=a_j+r\max\bigl(|s_j^{\mathrm{old}}|,|s_j^*|\bigr),\\
@@ -70,10 +70,14 @@ Each operation in a cyclic group supplies a state vector, a restore callback, an
 \end{align}
 The group converges when $E\leq1$ after a complete iteration. Thus every monitored component must pass; a large update cannot be hidden by averaging over many small components. This measures fixed-point consistency between physics. It is distinct from a linear solver residual, a spatial discretization error, or a time-integration error estimate.
 
-The relative tolerance $r$ is dimensionless. When the relative term dominates, $r=10^{-3}$ permits an update of approximately $0.1\%$ of the component magnitude. The absolute tolerance $a_j$ has the units of that component and provides a floor near zero. For example, with a velocity magnitude $10^{-20}$, $r=10^{-3}$ and $a_j=10^{-24}$, the permitted update is $1.1\times10^{-23}$. An update of $2.2\times10^{-23}$ has normalized error two and fails. Larger tolerances loosen the criterion; smaller tolerances tighten it.
+The relative tolerance $r$ is dimensionless. When the relative term dominates, $r=10^{-3}$ permits an update of approximately $0.1\%$ of the component magnitude. The absolute tolerance $a_j$ has the units of that component and provides a floor near zero. Larger tolerances loosen the criterion; smaller tolerances tighten it.
 
 \subsection{Monitored states and absolute floors}
-For DD, the state contains each network node's scalar climb rates for all mobile species, followed by its Cartesian velocity components. Its ordering follows the network-node container. The absolute velocity tolerance is expressed in MoDELib's internal velocity units, not directly in metres per second.
+For DD, the state contains each network node's scalar climb rates for all mobile species, followed by its Cartesian velocity components. Its ordering follows the network-node container. Nodal velocities use the rotation-invariant metric
+\begin{equation}
+ E_n^v=\frac{\|\mathbf v_n^*-\mathbf v_n^{\mathrm{old}}\|}{\delta x/\Delta t_{\mathrm{ref}}+r\max(\|\mathbf v_n^*\|,\|\mathbf v_n^{\mathrm{old}}\|)}.
+\end{equation}
+The positive displacement floor $\delta x$ defaults to $0.1b$. The provisional timestep is frozen after the first velocity solve and rechecked before accepting convergence; if the accepted timestep requires a tighter velocity floor, another sweep is required. Scalar climb-source changes are measured through their induced concentrations at the CD grain-side boundary or reaction points, using the same equilibrium-based absolute floor as CD. Uniform CD has no such boundary correction. The group error includes these source and nodal-vector metrics together with CD's metric. The former componentwise DD velocity tolerance is no longer used.
 
 For CD, the state is the FEM mobile-concentration degree-of-freedom vector with the species' zero-stress equilibrium concentration subtracted:
 \begin{equation}
@@ -88,10 +92,16 @@ The following optional settings belong in \code{inputFiles/DefectiveCrystal.txt}
 solvedQuantityMaxIterations=100;
 solvedQuantityRelativeTolerance=1.e-3;
 solvedQuantityRelaxation=1.0;
-solvedQuantityVelocityAbsoluteTolerance=1.e-24;
-solvedQuantityConcentrationAbsoluteFraction=1.e-10;
 \end{lstlisting}
-The iteration limit must be positive, the relative tolerance nonnegative, the velocity absolute tolerance and concentration fraction positive, and the relaxation factor must satisfy $0<\omega\leq1$. These inputs control the coupling iteration; they do not select the direct or iterative FEM solver or change its residual tolerance.
+The displacement tolerance belongs in \code{inputFiles/DD.txt}:
+\begin{lstlisting}
+solvedQuantityPositionAbsoluteTolerance=0.1;
+\end{lstlisting}
+The concentration tolerance belongs in \code{inputFiles/ClusterDynamics.txt}:
+\begin{lstlisting}
+solvedQuantityConcentrationAbsoluteFraction=1.e-3;
+\end{lstlisting}
+The iteration limit must be positive, the relative tolerance nonnegative, the position absolute tolerance and concentration fraction positive, and the relaxation factor must satisfy $0<\omega\leq1$. These inputs control the coupling iteration; they do not select the direct or iterative FEM solver or change its residual tolerance.
 
 After measuring the unrelaxed discrepancy, the state is replaced by
 \begin{equation}
@@ -102,7 +112,7 @@ With $\omega=1$ the complete update is accepted. Smaller values damp the couplin
 \subsection{Diagnostics and failure handling}
 Every coupled iteration reports its normalized error and the controlling component: \code{provider:operation}, zero-based state index, absolute update, and permitted tolerance. The index belongs to that operation's state vector; it is not a network-node ID. An error of ten means that the largest normalized update is ten times its permitted tolerance, not a ten-percent error.
 
-If the iteration limit is reached, an update throws, or a monitored state becomes invalid, the cyclic group restores its registered states to their values at group entry and propagates the error. The time step is not advanced. This is rollback of the group's iterated fields and rates, not a snapshot of every internal object or of previously completed groups. Prepared caches may remain allocated and are refreshed at the next solve. The former \code{reSolve()} interface has been removed; ED now exposes \code{solveDisplacementRate()} for its dedicated rate operation. The former \code{maxResolveSteps} input no longer controls coupling; it is superseded by convergence-based groups.
+If the iteration limit is reached, an update throws, or a monitored state becomes invalid, the cyclic group restores its registered states to their values at group entry and propagates the error. The time step is not advanced. This is rollback of the group's iterated fields and rates, not a snapshot of every internal object or of previously completed groups. Prepared caches may remain allocated and are refreshed at the next solve. The former \code{reSolve()} interface has been removed; ED now exposes \code{solveDisplacementRate()} for its dedicated rate operation. Coupling is controlled by convergence-based groups.
 
 \section{Fixed geometry and reuse within a solve}
 Geometry, topology, simulation time, and immobile populations do not advance during a coupled iteration. This makes the following reuse possible:

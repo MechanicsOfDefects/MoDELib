@@ -1,4 +1,5 @@
 #include <CoupledClimbSolve.h>
+#include <TextFileParser.h>
 #include <stdexcept>
 #include <algorithm>
 #include <cmath>
@@ -9,6 +10,31 @@
 #include <Utilities/SolverStageTimer.h>
 namespace model
 {
+    void ClimbGMRESOptions::validate() const
+    {
+        if(!std::isfinite(physicalRelativeTolerance) || physicalRelativeTolerance<=0 || physicalRelativeTolerance>=1)
+        { throw std::invalid_argument("climbGMRESPhysicalRelativeTolerance must be finite and strictly between 0 and 1"); }
+    }
+    ClimbGMRESOptions ClimbGMRESOptions::fromFile(const std::string& file)
+    {
+        ClimbGMRESOptions result;
+        TextFileParser parser(file);
+        const auto read=[&](const std::string& name)
+        {
+            const auto values=parser.readStringVector(name);
+            if(values.empty()) { throw std::invalid_argument("Required "+name+" is missing in "+file); }
+            double value;std::string extra;
+            std::istringstream input(values.front().first);
+            if(values.size()!=1 || !(input>>value) || (input>>extra))
+            { throw std::invalid_argument("Invalid "+name+" in "+file); }
+            return value;
+        };
+        result.physicalRelativeTolerance=read("climbGMRESPhysicalRelativeTolerance");
+        result.validate();return result;
+    }
+    CoupledClimbSolve::CoupledClimbSolve(ClimbGMRESOptions optionsIn):options(optionsIn)
+    { options.validate(); }
+
     void CoupledClimbSolve::compute(const Eigen::MatrixXd& K,const Eigen::SparseMatrix<double>& local,
                                     const Eigen::SparseMatrix<double>& Z)
     {
@@ -151,12 +177,11 @@ namespace model
         const Eigen::Index n=scale.size();
         const int restart=std::min<Eigen::Index>(50,n);
         const int maxIterations=std::max<Eigen::Index>(500,2*n);
-        const double tolerance=1.e-10;
-        const double physicalTolerance=1.e-8;
+        const double physicalTolerance=options.physicalRelativeTolerance;
         // ||S^-1 r|| <= ||r|| / min(S). Use this bound for the Arnoldi
-        // estimate, but verify both actual residuals before accepting a solve.
-        const double estimatedTarget=std::min(tolerance*rhsNorm,
-                                             physicalTolerance*scale.minCoeff()*projectedNorm);
+        // estimate only. Acceptance always checks the actual physical residual.
+        const double estimatedTarget=physicalTolerance*scale.minCoeff()*projectedNorm;
+        const double tolerance=estimatedTarget/rhsNorm;
         Eigen::VectorXd x=Eigen::VectorXd::Zero(n);
         Eigen::VectorXd initialResidual=rhs;
         bool warmStart=false;
@@ -210,7 +235,7 @@ namespace model
             if(profilingEnabled())
         {
             std::cout<<"\n  GMRES n="<<n<<", restart="<<restart<<", max iterations="<<maxIterations
-                     <<", scaled tolerance="<<tolerance<<", physical tolerance="<<physicalTolerance
+                     <<", derived scaled tolerance="<<tolerance<<", physical tolerance="<<physicalTolerance
                      <<", initial guess="<<(warmStart?"previous solution":"zero")
                      <<", initial scaled relative residual="<<initialResidual.stableNorm()/rhsNorm
                      <<", Eigen configured threads="<<Eigen::nbThreads()<<std::flush;
@@ -225,8 +250,7 @@ namespace model
                 {
                     throw failure("Nonfinite coupled climb residual.");
                 }
-                if(beta<=tolerance*rhsNorm &&
-                   residual.cwiseQuotient(scale).stableNorm()<=physicalTolerance*projectedNorm)
+                if(residual.cwiseQuotient(scale).stableNorm()<=physicalTolerance*projectedNorm)
                 {
                     break;
                 }

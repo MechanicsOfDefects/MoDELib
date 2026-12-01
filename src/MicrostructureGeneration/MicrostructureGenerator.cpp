@@ -180,6 +180,7 @@ void MicrostructureGenerator::addCrackMeshIndividual(const CrackMeshIndividualSp
 void MicrostructureGenerator::readMicrostructureFile()
 {
     configIO.clear();
+    frankLoopSpheres.spheres.clear();
     auxIO.clear();
     
     const auto microstructureFiles(TextFileParser(ddBase.simulationParameters.traitsIO.microstructureFile).readStringVector("microstructureFile"));

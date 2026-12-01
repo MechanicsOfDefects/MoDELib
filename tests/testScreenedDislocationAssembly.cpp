@@ -552,7 +552,7 @@ void checkIndependentGrainClimb()
                     const auto localV=groups[g].gather(v);
                     const Eigen::VectorXd rhs=assembly->apply(species,localV);
                     require((rhs-groups[g].gather(reference)).norm()<1e-12*reference.norm(),"Partition changed same-grain operator");
-                    CoupledClimbSolve solver;
+                    CoupledClimbSolve solver({1.e-10});
                     solver.computeOperator([assembly,species](const Eigen::VectorXd& x) { return assembly->apply(species,x); },assembly->shortMatrix(species),constraints[g]);
                     require((solver.solve(rhs)-localV).norm()<1e-8,"Independent grain GMRES solution");
                     require((solver.solve(rhs)-localV).norm()<1e-8,"Grain warm start solution");

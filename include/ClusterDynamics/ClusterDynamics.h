@@ -75,6 +75,7 @@ namespace model
         ClusterDynamics(MicrostructureContainerType& mc);
         
         const ClusterDynamicsParameters<dim>& cdp;
+        const double concentrationAbsoluteFraction;
 
         const bool useClusterDynamicsFEM;
         const std::unique_ptr<ClusterDynamicsFEM<dim>> clusterDynamicsFEM;
@@ -109,6 +110,8 @@ namespace model
         VectorISize immobileClusters(const VectorDim&, const NodeType* const, const ElementType* const,const SimplexDim* const) const override;
 
         void applyBoundaryConditions();
+        double climbSourceConvergenceError(const Eigen::VectorXd& before,const Eigen::VectorXd& after,
+                                           double relativeTolerance);
         bool solvedQuantityBoundaryCache=false;
         std::map<size_t,VectorMSize> solvedQuantitySinkConcentrations;
         // Geometry-only influence matrices, valid within one coupled solve.

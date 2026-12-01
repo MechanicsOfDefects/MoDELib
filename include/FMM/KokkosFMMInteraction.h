@@ -13,6 +13,8 @@ namespace model
     {
         // Internal explicit neighborhood; does not enable a complete periodic solve.
         std::vector<Eigen::Vector3d> localImageShifts{Eigen::Vector3d::Zero()};
+        bool m2lUseSVD=false;
+        double m2lSVDTolerance=1.e-6;
         int interpolationOrder=4;
         bool boxShortRange=true; // Shared leaf stencil; false only for legacy reference tests.
         bool interpolateScreenedNear=true; // False is a direct-reference/debug path.
@@ -94,6 +96,7 @@ namespace model
                 }
                 plan.setExternalNear(opt.externalNear);
                 plan.setInterpolateNearBoxes(family.isSplit && opt.interpolateScreenedNear);
+                plan.setM2LSVD(opt.m2lUseSVD,opt.m2lSVDTolerance);
                 plan.setTranslationCacheBudget(opt.translationCacheBytes); ex.fence();
             }
         };
@@ -193,6 +196,8 @@ namespace model
         {state_->plan.setIntegratedLeafMoments(ex_,values);}
         std::vector<double> hostLeafLocals() const { return state_->plan.hostLeafLocals(); }
         std::size_t translationCacheBytes() const { return state_->plan.translationCacheBytes(); }
+        std::size_t groupedMatrixBytes() const { return state_->plan.groupedMatrixBytes(); }
+        std::size_t groupedPairCount() const { return state_->plan.groupedPairCount(); }
         std::size_t shortPairCount() const { return state_->shortPairs; }
     };
 }

@@ -83,3 +83,6 @@ verboseNodeContraction=0;
 verboseCrossSlip=0;
 outputSegmentPairDistances=0;
 outputDislocationStiffnessAndForce=0;
+
+# Required physical relative residual tolerance for climb GMRES.
+climbGMRESPhysicalRelativeTolerance=1.e-10;

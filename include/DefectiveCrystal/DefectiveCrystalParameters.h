@@ -32,7 +32,6 @@ namespace model
 //        const bool useCracks;
 //        const bool useInclusions;
         const long int Nsteps;
-        const int maxResolveSteps;
 //        const int useSubCycling;
 //        const std::set<int> subcyclingBins; 
 //        const bool use_stochasticForce;

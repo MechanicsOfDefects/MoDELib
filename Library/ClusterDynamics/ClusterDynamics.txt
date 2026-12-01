@@ -1,1 +1,5 @@
 useClusterDynamicsFEM=0;
+
+# Coupled solve: absolute concentration floor as a fraction of species equilibrium concentration.
+# Also used for the concentration response to scalar climb-source changes.
+solvedQuantityConcentrationAbsoluteFraction=1.e-3;

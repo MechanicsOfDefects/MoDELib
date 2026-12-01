@@ -54,6 +54,7 @@
 #include <PrismaticLoopDensitySpecification.h>
 #include <PrismaticLoopIndividualSpecification.h>
 #include <FrankLoopsDensitySpecification.h>
+#include <FrankLoopSphereExclusion.h>
 #include <FrankLoopsIndividualSpecification.h>
 #include <StackingFaultTetrahedraDensitySpecification.h>
 #include <StackingFaultTetrahedraIndividualSpecification.h>
@@ -91,6 +92,7 @@ struct PolyPoint
         
         DefectiveCrystalBase<3>& ddBase;
         DefectiveCrystalConfigIO<3> configIO;
+        FrankLoopSphereExclusion frankLoopSpheres;
         DefectiveCrystalAuxIO<3> auxIO;
         const bool outputBinary;
         const double minSize;

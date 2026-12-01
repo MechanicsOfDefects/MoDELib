@@ -133,6 +133,53 @@ int main()
         missing.add(a);
         fails([&]() {missing.finalize();},"Missing provider");
         fails([&]() {missing.add(a);},"duplicate");
+        // A physics metric must receive the unrelaxed residual even under tiny damping.
+        {
+            double state=0.0;
+            int starts=0,checks=0;
+            SolvedQuantityRegistry physics;
+            auto c=scalar("Physics",state,[&]() {return state+1.0;});
+            double partner=0.0;
+            auto other=scalar("Partner",partner,[]() {return 0.0;});
+            other.dependencies={{"Physics","",true,{}}};
+            c.dependencies={{"Partner","",true,{}}};
+            physics.add(other);
+            c.beginSolve=[&]() {++starts;};
+            c.convergenceErrors=[&](const Eigen::VectorXd& before,const Eigen::VectorXd& after,double) -> Eigen::VectorXd
+            {
+                ++checks;
+                require(std::abs(after(0)-before(0)-1.0)<1.e-12,"Physics check saw a relaxed residual");
+                return Eigen::VectorXd::Constant(1,2.0);
+            };
+            physics.add(c);
+            physics.options.relaxation=1.e-12;
+            physics.options.maxIterations=3;
+            physics.finalize();
+            fails([&]() {physics.solve(0);},"did not converge");
+            require(starts==1 && checks==3 && state==0.0,"Physics metric lifecycle or rollback failed");
+        }
+        // Revalidate the timestep before accepting; rejected acceptance requires a new sweep.
+        {
+            double state=0.0;
+            int checks=0,validations=0;
+            SolvedQuantityRegistry physics;
+            auto c=scalar("Physics",state,[&]() {return 1.0;});
+            double partner=0.0;
+            auto other=scalar("Partner",partner,[]() {return 0.0;});
+            other.dependencies={{"Physics","",true,{}}};
+            c.dependencies={{"Partner","",true,{}}};
+            physics.add(other);
+            c.convergenceErrors=[&](const Eigen::VectorXd&,const Eigen::VectorXd&,double) -> Eigen::VectorXd
+            {
+                ++checks;
+                return Eigen::VectorXd::Constant(1,0.5);
+            };
+            c.validateConvergence=[&]() {return ++validations>1;};
+            physics.add(c);
+            physics.finalize();
+            physics.solve(0);
+            require(checks==2 && validations==2 && state==1.0,"Timestep revalidation did not repeat the sweep");
+        }
         // Conditional edge: climb feedback is absent on glide steps.
         bool feedback=false;
         SolvedQuantityRegistry conditional;

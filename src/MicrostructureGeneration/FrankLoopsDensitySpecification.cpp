@@ -25,6 +25,8 @@ namespace model
     /* init */,radiusDistributionMean(0.0)
     /* init */,radiusDistributionStd(0.0)
     /* init */,areVacancyLoops(true)
+    /* init */,avoidOverlappingLoops(false)
+    /* init */,maxPlacementAttempts(10000)
     /* init */,allowedGrainIDs({-1})
     /* init */,allowedPlaneIDs({-1})
     {
@@ -39,6 +41,8 @@ namespace model
     /* init */,radiusDistributionMean(targetDensity>0.0? this->parser->readScalar<double>("radiusDistributionMean_SI",true) : 0.0)
     /* init */,radiusDistributionStd(targetDensity>0.0? this->parser->readScalar<double>("radiusDistributionStd_SI",true) : 0.0)
     /* init */,areVacancyLoops(targetDensity>0.0? this->parser->readScalar<int>("areVacancyLoops",true) : 1)
+    /* init */,avoidOverlappingLoops(this->parser->readStringVector("avoidOverlappingLoops").empty()? false : this->parser->readScalar<int>("avoidOverlappingLoops",true)!=0)
+    /* init */,maxPlacementAttempts(this->parser->readStringVector("maxPlacementAttempts").empty()? 10000 : this->parser->readScalar<int>("maxPlacementAttempts",true))
     /* init */,allowedGrainIDs(this->parser->readArray<int>("allowedGrainIDs",true))
     /* init */,allowedPlaneIDs(this->parser->readArray<int>("allowedPlaneIDs",true))
     {

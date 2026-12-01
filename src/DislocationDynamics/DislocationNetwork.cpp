@@ -17,6 +17,7 @@
 #include <numbers>
 
 #include <DislocationNetwork.h>
+#include <ClusterDynamics.h>
 #include <DislocationNucleation.h>
 #include <algorithm>
 #include <Utilities/SolverStageTimer.h>
@@ -908,17 +909,87 @@ void DislocationNetwork<dim>::registerSolvedQuantities(SolvedQuantityRegistry& r
     {
         restoreSolvedQuantityState(state);
     };
-    TextFileParser input(ddBase.simulationParameters.traitsIO.dcFile);
-    const double absolute=input.readStringVector("solvedQuantityVelocityAbsoluteTolerance").empty()? 1.e-24 :
-        input.readScalar<double>("solvedQuantityVelocityAbsoluteTolerance",true);
-    if(!std::isfinite(absolute) || absolute<=0.0)
+    TextFileParser input(ddBase.simulationParameters.traitsIO.inputFilesFolder+"/DD.txt");
+    // Used only to scale Anderson's state blocks; convergence is physics-based below.
+    velocity.absoluteTolerance=[this]() -> Eigen::VectorXd
     {
-        throw std::runtime_error("solvedQuantityVelocityAbsoluteTolerance must be finite and positive.");
-    }
-    velocity.absoluteTolerance=[this,absolute]() -> Eigen::VectorXd
-    {
-        return Eigen::VectorXd::Constant(solvedQuantityState().size(),absolute);
+        return Eigen::VectorXd::Zero(solvedQuantityState().size());
     };
+    const double position=input.readStringVector("solvedQuantityPositionAbsoluteTolerance").empty()?0.1:
+        input.readScalar<double>("solvedQuantityPositionAbsoluteTolerance",true);
+    if(!std::isfinite(position) || position<=0.0)
+    {
+        throw std::runtime_error("solvedQuantityPositionAbsoluteTolerance must be finite and positive");
+    }
+    {
+        auto referenceDt=std::make_shared<double>(0.0);
+        auto maximumAcceptedDt=std::make_shared<double>(0.0);
+        velocity.beginSolve=[referenceDt]() { *referenceDt=0.0; };
+        velocity.convergenceErrors=[this,position,referenceDt,maximumAcceptedDt](const Eigen::VectorXd& before,
+            const Eigen::VectorXd& after,double relative) -> Eigen::VectorXd
+        {
+            constexpr int m=MicrostructureBase<dim>::mSize;
+            if(*referenceDt==0.0)
+            {
+                *referenceDt=this->microstructures.getDt();
+                if(!std::isfinite(*referenceDt) || *referenceDt<=0.0)
+                {
+                    throw std::runtime_error("Invalid provisional timestep for displacement tolerance");
+                }
+            }
+            const double floor=position/(*referenceDt);
+            *maximumAcceptedDt=std::numeric_limits<double>::infinity();
+            Eigen::VectorXd errors=Eigen::VectorXd::Zero(after.size());
+            double sourceError=0.0,maxDisplacement=0.0,maxVectorError=0.0;
+            const auto cd=this->microstructures.template getUniqueTypedMicrostructure<ClusterDynamics<dim>>();
+            if(isClimbStep() && cd)
+            {
+                sourceError=cd->climbSourceConvergenceError(before,after,relative);
+            }
+            for(Eigen::Index offset=0;offset<after.size();offset+=m+dim)
+            {
+                for(int s=0;s<m;++s)
+                {
+                    errors(offset+s)=sourceError;
+                }
+                const auto old=before.template segment<dim>(offset+m);
+                const auto next=after.template segment<dim>(offset+m);
+                const double update=(next-old).norm();
+                const double relativeAllowance=relative*std::max(old.norm(),next.norm());
+                const double error=update/(floor+relativeAllowance);
+                if(update>relativeAllowance)
+                {
+                    *maximumAcceptedDt=std::min(*maximumAcceptedDt,position/(update-relativeAllowance));
+                }
+                errors.template segment<dim>(offset+m).setConstant(error);
+                maxVectorError=std::max(maxVectorError,error);
+                maxDisplacement=std::max(maxDisplacement,update*(*referenceDt));
+            }
+            if(profilingEnabled())
+            {
+                std::cout<<"  Physics velocity check (unrelaxed): reference dt="<<*referenceDt
+                         <<", position floor="<<position<<", velocity floor="<<floor
+                         <<", max displacement discrepancy="<<maxDisplacement
+                         <<", normalized vector error="<<maxVectorError
+                         <<", normalized source error="<<sourceError<<std::endl;
+            }
+            return errors;
+        };
+        velocity.validateConvergence=[this,referenceDt,maximumAcceptedDt]()
+        {
+            const double actual=this->microstructures.getDt();
+            if(!std::isfinite(actual) || actual<=0.0)
+            {
+                throw std::runtime_error("Invalid accepted timestep for displacement tolerance");
+            }
+            if(actual>*maximumAcceptedDt)
+            {
+                *referenceDt=actual;
+                return false;
+            }
+            return true;
+        };
+    }
     registry.add(std::move(velocity));
 }
 
@@ -961,6 +1032,7 @@ void DislocationNetwork<dim>::registerSolvedQuantities(SolvedQuantityRegistry& r
   }
   ScreenedDislocationOptions options;
         options.coreType=multipoleSettings.coreType;options.screened=context->usesEwaldFMM();options.coreWidth=DislocationFieldBase<dim>::a;options.screenWidth=multipoleSettings.ewaldWidth;options.interpolationOrder=context->interpolationOrder;
+            options.m2lUseSVD=context->m2lUseSVD;options.m2lSVDTolerance=context->m2lSVDTolerance;
         options.segmentShortRange=true;options.segmentChebyshevOrder=multipoleSettings.ewaldSegmentChebyshevOrder;options.segmentTableResolution=multipoleSettings.ewaldSegmentTableResolution;
         fieldEvaluator.rebuild(multipoleSettings.sourceDensity,multipoleSettings.sourceDensity,DislocationTargetPurpose::glide);
         fieldEvaluator.prepareFMMStress(ddBase.poly.mu,ddBase.poly.nu,options);

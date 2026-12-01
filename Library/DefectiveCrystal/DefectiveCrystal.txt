@@ -4,21 +4,27 @@ physics=none; # physics to simulate, separated by spaces: DislocationDynamics Cl
 useFEM=1; # enables/disables FEM throughout MoDELib
 Nsteps=10;		# total number of simulation steps
 dtMax=1e35; # max dt in b/cs
-# Coupled quantities converge locally; maxResolveSteps is obsolete.
-maxResolveSteps=0; # Deprecated compatibility key, ignored by the solver.
+startAtTimeStep = -1;  # time step for restart. -1 means last available step in file F/F_0.txt
+
+# Multiphysics Itarations
 solvedQuantityMaxIterations=100;
 solvedQuantityRelativeTolerance=1.e-3;
-solvedQuantityRelaxation=1.0;
+solvedQuantityRelaxation=1.0; # range in ]0.0,1.0], where 1.0 means no damping; 
 solvedQuantityAndersonDepth=5; # previous coupled sweeps retained; 0 disables Anderson
-solvedQuantityVelocityAbsoluteTolerance=1.e-24; # velocity units cs
-solvedQuantityConcentrationAbsoluteFraction=1.e-10; # fraction of species equilibrium concentration
-startAtTimeStep = -1;  # time step for restart. -1 means last available step in file F/F_0.txt
+
+# Periodicity
 periodicImageSize= 0 0 0; # number of images for each periodic shift vector
-outputFrequency=1;
-outputBinary=0;
 
 # FMM (free-space only; set multipoleMode=none for direct segment stress/climb)
 # Modes: none (analytical segments), ewaldFMM, FMM (full core-regularized kernels).
 multipoleMode=FMM; # enables both stress evaluation and matrix-free climb
 fmmInterpolationOrder=4; # integer 2..6
 fmmTreeDepth=4; # uniform depth for FMM and ewaldFMM, integer 0..5; 0 gives one root box
+
+# Output
+outputFrequency=1;
+outputBinary=0;
+
+# Host grouped M2L compression; both stress and concentration. Zero retains dense GEMM.
+fmmM2LUseSVD=0;
+fmmM2LSVDTolerance=1.e-6; # relative Frobenius norm of the discarded singular values

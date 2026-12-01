@@ -224,7 +224,7 @@ void physicsIntegration(const std::filesystem::path& root,int rank,bool rotated,
     };
     {
         std::ofstream dc(input/"DefectiveCrystal.txt");
-        dc<<"physics=ElasticDeformation;\nfmmTreeDepth=0;\nuseFEM=1;\nNsteps=0;\nmaxResolveSteps=0;\ndtMax=1;\noutputFrequency=1;\noutputBinary=0;\nstartAtTimeStep=0;\nperiodicImageSize=";
+        dc<<"physics=ElasticDeformation;\nfmmTreeDepth=0;\nuseFEM=1;\nNsteps=0;\ndtMax=1;\noutputFrequency=1;\noutputBinary=0;\nstartAtTimeStep=0;\nperiodicImageSize=";
         for(int i=0;i<rank;++i)
         {
             dc<<"0 ";

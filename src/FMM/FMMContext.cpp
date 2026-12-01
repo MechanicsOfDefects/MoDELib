@@ -26,6 +26,18 @@ namespace model
   }
   return value;
         }
+        bool svdEnabled(const std::string& file)
+        {
+            const double v=setting(file,"fmmM2LUseSVD",0);
+            if(v!=0 && v!=1) { throw std::invalid_argument("fmmM2LUseSVD must be 0 or 1"); }
+            return v!=0;
+        }
+        double svdTolerance(const std::string& file)
+        {
+            const double v=setting(file,"fmmM2LSVDTolerance",1.e-6);
+            if(v<=0 || v>=1) { throw std::invalid_argument("fmmM2LSVDTolerance must be between 0 and 1"); }
+            return v;
+        }
         int order(const std::string& file)
         {const auto value=setting(file,"fmmInterpolationOrder",4);if(value<2||value>6||std::floor(value)!=value) {
     throw std::invalid_argument("fmmInterpolationOrder must be an integer 2..6");
@@ -117,6 +129,8 @@ namespace model
         const Eigen::Matrix<double,dim,Eigen::Dynamic>& periodicBasis,const std::map<std::size_t,Vector>& points)
         : multipoleMode(readMode(inputFile)),
           interpolationOrder(usesFMM()?order(inputFile):4),
+          m2lUseSVD(svdEnabled(inputFile)),
+          m2lSVDTolerance(svdTolerance(inputFile)),
           fmmTreeDepth(readFmmTreeDepth<dim>(inputFile)),
           boxTree(makeLatticeBoxTree<dim>(lower,upper,fmmTreeDepth,periodicBasis,points))
     {

@@ -25,6 +25,8 @@ namespace model
         bool screened=true; // False: full core-regularized kernel, no additive short correction.
         double coreWidth=1,screenWidth=4;
         double shortCutoff=32; // Plain-FMM preconditioner / radial reference path only.
+        bool m2lUseSVD=false;
+        double m2lSVDTolerance=1.e-6;
         int interpolationOrder=4;
         std::size_t translationCacheBytes=256u*1024u*1024u;
     };

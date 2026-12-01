@@ -16,7 +16,6 @@ shutil.copy2(DCfileTemplate,'inputFiles/'+DCfile)
 setInputVariable('inputFiles/'+DCfile,'physics','DislocationDynamics ElasticDeformation')
 setInputVariable('inputFiles/'+DCfile,'useFEM','0')
 setInputVariable('inputFiles/'+DCfile,'Nsteps','10000')  # number of simulation steps
-setInputVariable('inputFiles/'+DCfile,'maxResolveSteps','0')  # number of simulation steps
 setInputVariable('inputFiles/'+DCfile,'dtMax','1e25')
 setInputVariable('inputFiles/'+DCfile,'outputFrequency','100')  # output frequency
 setInputVector('inputFiles/'+DCfile,'periodicImageSize',np.array([2,2,2]),'n of images in each direction')

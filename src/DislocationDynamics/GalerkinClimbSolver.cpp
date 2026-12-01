@@ -31,7 +31,8 @@ namespace model
 
     template <int dim>
     GalerkinClimbSolver<dim>::GalerkinClimbSolver(const DislocationNetwork<dim>& DN_in,const ClusterDynamics<dim>* const CD_in) :
-    /* init */ DislocationClimbSolverBase<dim>(DN_in,CD_in)
+    /* init */ DislocationClimbSolverBase<dim>(DN_in,CD_in),
+    gmresOptions(ClimbGMRESOptions::fromFile(DN_in.ddBase.simulationParameters.traitsIO.inputFilesFolder+"/DD.txt"))
     {
         std::cout<<greenBoldColor<<"Creating GalerkinClimbSolver"<<defaultColor<<std::endl;
     }
@@ -187,6 +188,7 @@ namespace model
             options.screenWidth=this->DN.multipoleSettings.ewaldWidth;
             options.shortCutoff=this->DN.multipoleSettings.preconditionerCutoff;
             options.interpolationOrder=context->interpolationOrder;
+            options.m2lUseSVD=context->m2lUseSVD;options.m2lSVDTolerance=context->m2lSVDTolerance;
             if(useFMM) { options.segmentSplits=this->DN.segmentSplits(); }
             std::vector<GrainSystem> next;
             for(std::size_t g=0;g<groups.size();++g)
@@ -199,7 +201,7 @@ namespace model
                     system.assembly=std::make_shared<ScreenedClimbAssembly>(context->manager,context->boxTree,snapshot,options);
                     for(int species=0;species<mSize;++species)
                     {
-                        auto solver=std::make_unique<CoupledClimbSolve>();
+                        auto solver=std::make_unique<CoupledClimbSolve>(gmresOptions);
                         const auto assembly=system.assembly;
                         solver->computeOperator([assembly,species](const Eigen::VectorXd& v) { return assembly->apply(species,v); },assembly->shortMatrix(species),maps[g]);
                         system.solvers.push_back(std::move(solver));
@@ -255,7 +257,7 @@ namespace model
                         for(const auto& ij:pattern) { entries.emplace_back(ij.first,ij.second,matrix(ij.first,ij.second)); }
                         SparseMatrixType local(snapshot.nodeCount,snapshot.nodeCount);
                         local.setFromTriplets(entries.begin(),entries.end());
-                        auto solver=std::make_unique<CoupledClimbSolve>();
+                        auto solver=std::make_unique<CoupledClimbSolve>(gmresOptions);
                         solver->compute(matrix,local,maps[g]);
                         system.solvers.push_back(std::move(solver));
                     }

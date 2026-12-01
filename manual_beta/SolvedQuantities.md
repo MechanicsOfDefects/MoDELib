@@ -6,7 +6,7 @@ A contribution is one update operation and may publish multiple quantity names. 
 
 ED stress is solved before DD velocities and CD concentrations. DD stress evaluation uses current geometry directly. During climb, DD velocity/concentration and CD concentration form a cyclic group. ED displacement rates and CD immobile rates follow convergence. During glide, no concentration feedback edge exists. Geometry, time, and immobile populations do not advance inside these groups.
 
-The group's maximum componentwise normalized unrelaxed update must be at most one. Each denominator is absoluteTolerance + relativeTolerance * max(abs(old),abs(new)). CD measures its FEM correction relative to each species' zero-stress equilibrium concentration, preventing the equilibrium background from masking convergence. Absolute floors are species-specific. DD monitors per-species scalar rates and vector nodal velocities. Relaxation applies after measuring the unrelaxed update; it cannot manufacture convergence. Cyclic state callbacks restore iterated fields/rates on failure; no time step is accepted. Prepared matrices and boundary caches may remain allocated and are refreshed on the next solve.
+The group's maximum normalized unrelaxed discrepancy must be at most one. CD uses absoluteTolerance + relativeTolerance * max(abs(old),abs(new)) per component. CD measures its FEM correction relative to each species' zero-stress equilibrium concentration, preventing the equilibrium background from masking convergence. Absolute floors are species-specific. DD uses the nodal vector norm of the velocity change, divided by positionTolerance/referenceDt + relativeTolerance * max(norm(oldVelocity),norm(newVelocity)). The timestep is frozen after the first velocity solve and revalidated before acceptance. Scalar climb-source changes are checked through their induced concentrations at CD coupling points; uniform CD has no such boundary correction. Relaxation applies after measuring the unrelaxed update; it cannot manufacture convergence. Cyclic state callbacks restore iterated fields/rates on failure; no time step is accepted. Prepared matrices and boundary caches may remain allocated and are refreshed on the next solve.
 
 Optional DefectiveCrystal.txt settings (defaults shown):
 
@@ -14,11 +14,21 @@ Optional DefectiveCrystal.txt settings (defaults shown):
 solvedQuantityMaxIterations=100;
 solvedQuantityRelativeTolerance=1.e-3;
 solvedQuantityRelaxation=1.0;
-solvedQuantityVelocityAbsoluteTolerance=1.e-24;
-solvedQuantityConcentrationAbsoluteFraction=1.e-10;
 ```
 
-Velocity tolerance uses MoDELib velocity units. Concentration fraction multiplies each species' equilibrium concentration. maxResolveSteps is retained only as a deprecated C++ compatibility field (zero) and is no longer read or used. Old inputs remain readable.
+Physics-specific settings in DD.txt:
+
+```
+solvedQuantityPositionAbsoluteTolerance=0.1;
+```
+
+Physics-specific settings in ClusterDynamics.txt:
+
+```
+solvedQuantityConcentrationAbsoluteFraction=1.e-3;
+```
+
+Position tolerance is in Burgers-vector units b, must be positive, and defaults to 0.1. The legacy velocity absolute tolerance is no longer read. Concentration fraction multiplies each species' equilibrium concentration.
 
 The DD climb interaction matrix is constructed on the first group iteration and reused subsequently. Quadrature stress and dislocation equilibrium concentration remain fixed; only CD concentration is refreshed. CD sink equilibrium concentrations are cached for the duration of the group, then invalidated at its next first iteration. Existing weak-problem factorization reuse remains intact. The DD-to-CD concentration influence matrices H are assembled once per coupled solve, including retries, using the same segment kernels, periodic shifts, grain filtering, and shared network-node endpoints as direct evaluation. Each later iteration computes H times the current scalar climb velocities. Only sink/periodic FEM nodes are stored unless reactions require all nodes. Other concentration providers remain evaluated directly; standalone CD solves also use direct evaluation. The dense matrices retain no ownership of network nodes and are invalidated at the next first iteration.
 

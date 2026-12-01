@@ -2,6 +2,10 @@
 #include <iostream>
 #include <stdexcept>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <chrono>
+#include <limits>
 using namespace model;
 void require(bool ok,const char* message)
 {
@@ -14,6 +18,34 @@ int main()
 {
     try
     {
+        const auto temp=std::filesystem::temp_directory_path()/
+            ("climb-gmres-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".txt");
+        struct Cleanup { std::filesystem::path path;~Cleanup() { std::error_code ec;std::filesystem::remove(path,ec); } } cleanup{temp};
+        const auto write=[&](const std::string& text) { std::ofstream file(temp);file<<text; };
+        write("# Defaults\n");
+        bool missingRejected=false;
+        try { ClimbGMRESOptions::fromFile(temp.string()); } catch(const std::invalid_argument&) { missingRejected=true; }
+        require(missingRejected,"Missing required tolerance accepted");
+        require(ClimbGMRESOptions{}.physicalRelativeTolerance==1.e-10,"Library tolerance default changed");
+        write("climbGMRESPhysicalRelativeTolerance=2.e-5;\n");
+        auto configured=ClimbGMRESOptions::fromFile(temp.string());
+        require(configured.physicalRelativeTolerance==2.e-5,"Custom tolerances not parsed");
+        for(const std::string value:{"0","-1","1","nan","garbage","1.e-4 trailing"})
+        {
+            for(const std::string key:{"climbGMRESPhysicalRelativeTolerance"})
+            {
+                write(key+"="+value+";\n");bool rejected=false;
+                try { ClimbGMRESOptions::fromFile(temp.string()); } catch(const std::exception&) { rejected=true; }
+                require(rejected,"Invalid tolerance accepted");
+            }
+        }
+        // The configured physical threshold is used by the matrix-free solve.
+        Eigen::Matrix2d customMatrix;customMatrix<<2,.1,.1,3;
+        Eigen::SparseMatrix<double> customIdentity(2,2);customIdentity.setIdentity();
+        CoupledClimbSolve custom(configured);
+        custom.computeOperator([&](const Eigen::VectorXd& x) { return Eigen::VectorXd(customMatrix*x); },customIdentity,customIdentity);
+        const Eigen::Vector2d drive(1,2);
+        require((customMatrix*custom.solve(drive)-drive).norm()/drive.norm()<configured.physicalRelativeTolerance,"Configured solve residual");
         const int n=80;
         Eigen::MatrixXd K(n,n);
         for(int i=0;i<n;++i)
@@ -44,7 +76,7 @@ int main()
         relations.emplace_back(n-1,2,-0.7);
         P.setFromTriplets(entries.begin(),entries.end());
         Z.setFromTriplets(relations.begin(),relations.end());
-        CoupledClimbSolve solver;
+        CoupledClimbSolve solver({1.e-10});
         solver.compute(K,P,Z);
         for(int rhs=0;rhs<3;++rhs)
         {
@@ -59,14 +91,14 @@ int main()
             require((v-exact).norm()<1.e-8*exact.norm(),"Dense constrained reference mismatch");
             require((Z.transpose()*(K*v-f)).norm()<1.e-8*(Z.transpose()*f).norm(),"Full residual mismatch");
         }
-        CoupledClimbSolve matrixFree;
+        CoupledClimbSolve matrixFree({1.e-10});
         matrixFree.computeOperator([&K](const Eigen::VectorXd& v)->Eigen::VectorXd{return K*v;},P,Z);
         Eigen::VectorXd probe=Eigen::VectorXd::LinSpaced(n,-1,1);
         require((matrixFree.solve(probe)-solver.solve(probe)).norm()<1e-8*solver.solve(probe).norm(),"Matrix-free GMRES differs from dense");
         require(!matrixFree.usesDirectFallback(),"Matrix-free solve materialized a dense fallback");
         // Repeated RHS must reuse the accepted solution, not perform another Krylov solve.
         int products=0;
-        CoupledClimbSolve warm;
+        CoupledClimbSolve warm({1.e-10});
         const auto operation=[&](const Eigen::VectorXd& v)->Eigen::VectorXd {++products;return K*v;};
         warm.computeOperator(operation,P,Z);
         const auto first=warm.solve(probe);
@@ -132,8 +164,9 @@ int main()
         {
             hardLocal.insert(i,i)=hard(i,i);
         }
-        solver.compute(hard,hardLocal,hardIdentity);
-        require(!solver.usesDirectFallback(),"New geometry retained a stale direct factorization");
+        CoupledClimbSolve fallbackSolver({1.e-8});
+        fallbackSolver.compute(hard,hardLocal,hardIdentity);
+        require(!fallbackSolver.usesDirectFallback(),"New geometry retained a stale direct factorization");
         for(int load=0;load<2;++load)
         {
             Eigen::VectorXd drive(hardSize);
@@ -141,23 +174,23 @@ int main()
             {
                 drive(i)=std::sin(0.31*i+load);
             }
-            const Eigen::VectorXd velocity=solver.solve(drive);
+            const Eigen::VectorXd velocity=fallbackSolver.solve(drive);
             require((hard*velocity-drive).norm()<1.e-8*drive.norm(),"Direct fallback failed physical residual");
-            require(solver.usesDirectFallback(),"Stagnating solve did not use cached direct fallback");
+            require(fallbackSolver.usesDirectFallback(),"Stagnating solve did not use cached direct fallback");
         }
         Eigen::MatrixXd inactive=Eigen::MatrixXd::Zero(3,3);
         inactive.topLeftCorner(2,2)=pair;
         Eigen::SparseMatrix<double> I3(3,3);
         I3.setIdentity();
-        solver.compute(inactive,inactive.sparseView(),I3);
-        require(!solver.usesDirectFallback(),"Matrix rebuild did not invalidate direct fallback");
+        fallbackSolver.compute(inactive,inactive.sparseView(),I3);
+        require(!fallbackSolver.usesDirectFallback(),"Matrix rebuild did not invalidate direct fallback");
         Eigen::Vector3d f3(1,0.1,0);
-        require(solver.solve(f3)(2)==0,"Inactive node must stay stationary");
+        require(fallbackSolver.solve(f3)(2)==0,"Inactive node must stay stationary");
         f3(2)=1;
         bool rejected=false;
         try
         {
-            solver.solve(f3);
+            fallbackSolver.solve(f3);
         }
         catch(const std::runtime_error&)
         {

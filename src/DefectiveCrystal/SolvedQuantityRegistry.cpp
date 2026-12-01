@@ -75,6 +75,10 @@ namespace model
                 throw std::runtime_error("Cyclic contribution lacks convergence/restore callbacks: "+c->name);
             }
             saved.push_back(c->state());
+            if(c->beginSolve)
+            {
+                c->beginSolve();
+            }
         }
         // Accelerate the complete (possibly damped) sequential sweep, not each physics.
         Eigen::Index stateSize=0;
@@ -97,6 +101,7 @@ namespace model
         double previousResidual=0.0;
         bool acceleratedLast=false;
         std::string worst;
+        bool worstPhysics=false;
         Eigen::Index worstComponent=-1;
         double worstDelta=0.0;
         double worstTolerance=0.0;
@@ -108,6 +113,7 @@ namespace model
                 const Eigen::VectorXd sweepBefore=gather();
                 error=0.0;
                 worst.clear();
+                worstPhysics=false;
                 worstComponent=-1;
                 worstDelta=0.0;
                 worstTolerance=0.0;
@@ -123,13 +129,23 @@ namespace model
                     {
                         throw std::runtime_error("Invalid convergence state for "+c->name);
                     }
+                    Eigen::VectorXd physicsErrors;
+                    if(c->convergenceErrors)
+                    {
+                        physicsErrors=c->convergenceErrors(before,after,options.relativeTolerance);
+                        if(physicsErrors.size()!=after.size() || !physicsErrors.allFinite() || (physicsErrors.array()<0).any())
+                        {
+                            throw std::runtime_error("Invalid physics convergence metric for "+c->name);
+                        }
+                    }
                     Eigen::Index controlling=-1,maxAbsoluteComponent=-1;
                     double contributionError=0.0,maxAbsoluteUpdate=0.0,controllingTolerance=0.0;
                     for(Eigen::Index k=0;k<after.size();++k)
                     {
                         const double delta=std::abs(after(k)-before(k));
                         const double tolerance=absolute(k)+options.relativeTolerance*std::max(std::abs(after(k)),std::abs(before(k)));
-                        const double e=tolerance>0.0? delta/tolerance : (delta==0.0? 0.0 : INFINITY);
+                        const double e=c->convergenceErrors?physicsErrors(k):
+                            (tolerance>0.0?delta/tolerance:(delta==0.0?0.0:INFINITY));
                         if(controlling<0 || e>contributionError)
                         {
                             controlling=k;contributionError=e;controllingTolerance=tolerance;
@@ -142,6 +158,7 @@ namespace model
                         {
                             error=e;
                             worst=c->provider+":"+c->name;
+                            worstPhysics=bool(c->convergenceErrors);
                             worstComponent=k;
                             worstDelta=delta;
                             worstTolerance=tolerance;
@@ -167,8 +184,15 @@ namespace model
                         diagnostic<<", normalized max="<<contributionError
                                   <<" at component "<<controlling
                                   <<", before="<<before(controlling)<<", after="<<after(controlling)
-                                  <<", signed update="<<update(controlling)
-                                  <<", tolerance="<<controllingTolerance;
+                                  <<", signed update="<<update(controlling);
+                        if(!c->convergenceErrors)
+                        {
+                            diagnostic<<", tolerance="<<controllingTolerance;
+                        }
+                    }
+                    if(c->convergenceErrors)
+                    {
+                        diagnostic<<", physics-based metric";
                     }
                     diagnostic<<", relaxation="<<options.relaxation;
                     std::cout<<diagnostic.str()<<std::endl;
@@ -186,8 +210,15 @@ namespace model
                 if(worstComponent>=0)
                 {
                     std::cout<<", max at "<<worst<<", component "<<worstComponent
-                             <<" (zero-based state index), |update|="<<worstDelta
-                             <<", tolerance="<<worstTolerance;
+                             <<" (zero-based state index), |update|="<<worstDelta;
+                    if(worstPhysics)
+                    {
+                        std::cout<<", physics-based metric";
+                    }
+                    else
+                    {
+                        std::cout<<", tolerance="<<worstTolerance;
+                    }
                 }
                 std::cout<<std::endl;
                 }
@@ -197,12 +228,29 @@ namespace model
                     line<<"\n  Iteration "<<std::setw(2)<<iterations<<"  |  error "<<std::scientific<<std::setprecision(2)<<error
                         <<"  |  "<<std::fixed<<std::setprecision(3)
                         <<std::chrono::duration<double>(std::chrono::steady_clock::now()-sweepStart).count()<<" s"
-                        <<(error<=1.0?"  [converged]":"");
+                        <<(error<=1.0?"  [tolerance met]":"");
                     std::cout<<line.str()<<std::endl;
                 }
                 if(error<=1.0)
                 {
-                    return;
+                    bool valid=true;
+                    for(const auto& c:contributions)
+                    {
+                        if(c->validateConvergence && !c->validateConvergence())
+                        {
+                            valid=false;
+                        }
+                    }
+                    if(valid)
+                    {
+                        return;
+                    }
+                    residualHistory.clear();
+                    imageHistory.clear();
+                    previousResidual=0.0;
+                    acceleratedLast=false;
+                    std::cout<<"  Physics tolerance tightened for accepted timestep; continuing unrelaxed checks."<<std::endl;
+                    continue;
                 }
                 if(options.andersonDepth && stateSize && iteration+1<options.maxIterations)
                 {

@@ -46,6 +46,7 @@ namespace model
         typedef Eigen::SparseMatrix<double> SparseMatrixType;
         typedef std::deque<Eigen::Triplet<double> > TripletContainerType;
         
+        const ClimbGMRESOptions gmresOptions;
         std::vector<Eigen::VectorXd> Fc;
         struct GrainSystem
         {

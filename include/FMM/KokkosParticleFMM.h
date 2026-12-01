@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <Kokkos_Core.hpp>
 #include <FMM/BoxParticleIndex.h>
+#include <FMM/FMMTranslationCache.h>
 #include <FMM/ShiftedBoxNeighbors.h>
 #include <algorithm>
 #include <functional>
@@ -71,6 +72,141 @@ namespace model
         Indices groupOffsets_,groupCacheIDs_,groupMatrixIDs_,groupSources_,pairGroupSlots_;
         View groupInputs_,groupOutputs_,groupMatrices_;
         std::size_t groupedPairs_=0;
+        bool useSVD_=false;
+        double svdTolerance_=1.e-6;
+        std::vector<std::shared_ptr<const FMMTranslationBlock>> persistentGroups_;
+        template<class Kernel> FMMTranslationCache::Key persistentKey(const Kernel& kernel,std::size_t id,double kind,double tolerance) const
+        {
+            const auto raw=kernel.translationKey();
+            std::vector<double> key(raw.begin(),raw.end());
+            key.insert(key.end(),{kind,double(order_),double(SourceComponents),double(FieldComponents),tolerance});
+            const auto b=hostTranslationTargets_[id],source=hostTranslationSources_[id];
+            unsigned level=0;
+            while(level<depth_ && b>=levelStart_[level+1]) { ++level; }
+            const auto n=std::size_t(1)<<level,t=b-levelStart_[level],u=source-levelStart_[level];
+            key.push_back(double(level));
+            for(int j=0;j<3;++j)
+            {
+                for(int i=0;i<3;++i) { key.push_back(tree_->basis()(i,j)); }
+            }
+            key.push_back(double(t%n)-double(u%n));
+            key.push_back(double((t/n)%n)-double((u/n)%n));
+            key.push_back(double(t/(n*n))-double(u/(n*n)));
+            const auto shifts=Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(),imageShifts_);
+            for(int i=0;i<3;++i) { key.push_back(shifts(hostTranslationImages_[id],i)); }
+            return {std::type_index(typeid(Kernel)),std::move(key)};
+        }
+
+        // Host plans reserve compact fallback coefficients first, then replace a
+        // class with its grouped operator using the actual retained factor size.
+        template<class Kernel> void prepareHostTranslations(const ExecutionSpace& ex,const Kernel& kernel)
+        {
+            const auto missing=std::numeric_limits<std::size_t>::max();
+            const std::size_t P=nodes_,compactBytes=P*P*Kernel::translationComponents*sizeof(double);
+            const auto total=interpolateNearBoxes_?hostTranslationTargets_.size():farTranslationClasses_;
+            std::vector<bool> compact(total,false);
+            std::size_t used=0;
+            const auto reserve=[&](std::size_t begin,std::size_t end)
+            {
+                for(auto id=begin;id<end && compactBytes<=cacheBudget_-used;++id)
+                { compact[id]=true;used+=compactBytes; }
+            };
+            if(interpolateNearBoxes_) { reserve(farTranslationClasses_,total); }
+            reserve(0,farTranslationClasses_);
+            const auto coefficients=[&](std::size_t id)
+            {
+                const auto key=persistentKey(kernel,id,0,0).second;
+                const auto base=key.size()-6;
+                const Eigen::Vector3d delta(key[base],key[base+1],key[base+2]);
+                const Eigen::Vector3d shift(key[base+3],key[base+4],key[base+5]);
+                unsigned level=0;
+                while(level<depth_ && hostTranslationTargets_[id]>=levelStart_[level+1]) { ++level; }
+                const Eigen::Matrix3d basis=tree_->basis()/double(std::size_t(1)<<level);
+                Eigen::MatrixXd data(P*P,Kernel::translationComponents);
+                for(std::size_t j=0;j<P;++j) { for(std::size_t a=0;a<P;++a)
+                {
+                    Eigen::Vector3d offset;
+                    const int ji[3]={int(j%order_),int((j/order_)%order_),int(j/(order_*order_))};
+                    const int ai[3]={int(a%order_),int((a/order_)%order_),int(a/(order_*order_))};
+                    for(int c=0;c<3;++c)
+                    { offset[c]=.5*(std::cos(3.14159265358979323846*ji[c]/(order_-1))-std::cos(3.14159265358979323846*ai[c]/(order_-1))); }
+                    const Eigen::Vector3d distance=basis*(delta+offset)-shift;
+                    double values[Kernel::translationComponents];kernel.prepareTranslation(distance.data(),values);
+                    for(int c=0;c<Kernel::translationComponents;++c) { data(j*P+a,c)=values[c]; }
+                } }
+                return data;
+            };
+            std::vector<std::vector<std::size_t>> groups(total);
+            for(std::size_t pair=0;pair<hostTranslationIDs_.size();++pair)
+            { groups[hostTranslationIDs_[pair]].push_back(pair); }
+            std::vector<std::size_t> slots(farPairs_,missing),offsets{0},sources;
+            persistentGroups_.clear();groupLevelOffsets_.assign(depth_+2,0);
+            for(unsigned level=0;level<=depth_;++level)
+            {
+                groupLevelOffsets_[level]=persistentGroups_.size();
+                const auto end=levelStart_[level]+(std::size_t(1)<<(3*level));
+                if(!groupedM2L_) { continue; }
+                for(std::size_t id=0;id<farTranslationClasses_;++id)
+                {
+                    const auto& pairs=groups[id];
+                    if(pairs.size()<4 || hostTranslationTargets_[id]<levelStart_[level] || hostTranslationTargets_[id]>=end) { continue; }
+                    const auto available=cacheBudget_-used+(compact[id]?compactBytes:0);
+                    if(available==0 || (!useSVD_ && P*P*SourceComponents*FieldComponents*sizeof(double)>available)) { continue; }
+                    const auto key=persistentKey(kernel,id,1,useSVD_?svdTolerance_:0);
+                    auto block=FMMTranslationCache::get(key,[&]()
+                    {
+                        const auto data=coefficients(id);
+                        Eigen::MatrixXd matrix(P*FieldComponents,P*SourceComponents);
+                        for(std::size_t j=0;j<P;++j) { for(std::size_t a=0;a<P;++a)
+                        {
+                            double values[Kernel::translationComponents];
+                            for(int c=0;c<Kernel::translationComponents;++c) { values[c]=data(j*P+a,c); }
+                            for(int c=0;c<SourceComponents;++c)
+                            {
+                                double q[SourceComponents]={},out[FieldComponents]={};q[c]=1;
+                                kernel.applyTranslation(values,q,out);
+                                for(int f=0;f<FieldComponents;++f) { matrix(j*FieldComponents+f,a*SourceComponents+c)=out[f]; }
+                            }
+                        } }
+                        return FMMTranslationCache::factor(std::move(matrix),useSVD_?svdTolerance_:0);
+                    },available);
+                    if(!block) { continue; }
+                    used=used-(compact[id]?compactBytes:0)+block->bytes();compact[id]=false;
+                    FMMTranslationCache::erase(persistentKey(kernel,id,0,0));
+                    persistentGroups_.push_back(std::move(block));
+                    for(const auto pair:pairs) { slots[pair]=sources.size();sources.push_back(hostPairSources_[pair]); }
+                    offsets.push_back(sources.size());
+                }
+            }
+            groupLevelOffsets_[depth_+1]=persistentGroups_.size();
+            // Only ungrouped classes retain compact coefficients. Grouped classes
+            // are evaluated entirely through their immutable dense/low-rank block.
+            std::vector<std::size_t> remap(total,missing);
+            std::size_t count=0;
+            for(std::size_t id=0;id<total;++id) { if(compact[id]) { remap[id]=count++; } }
+            translations_=View("FMM compact fallback coefficients",count*P*P,Kernel::translationComponents);
+            for(std::size_t id=0;id<total;++id)
+            {
+                if(!compact[id]) { continue; }
+                auto block=FMMTranslationCache::get(persistentKey(kernel,id,0,0),[&]()
+                { FMMTranslationBlock result;result.dense=coefficients(id);return result; });
+                for(std::size_t ja=0;ja<P*P;++ja) { for(int c=0;c<Kernel::translationComponents;++c)
+                { translations_(remap[id]*P*P+ja,c)=block->dense(ja,c); } }
+            }
+            auto ids=hostTranslationIDs_,nearIDs=hostNearTranslationIDs_;
+            for(auto& id:ids) { id=id<total?remap[id]:missing; }
+            for(auto& id:nearIDs) { id=id<total?remap[id]:missing; }
+            translationIDs_=upload(ex,"FMM translation IDs",ids);
+            nearTranslationIDs_=upload(ex,"FMM near translation IDs",nearIDs);
+            groupedPairs_=sources.size();
+            groupOffsets_=upload(ex,"FMM group offsets",offsets);
+            groupSources_=upload(ex,"FMM group sources",sources);
+            pairGroupSlots_=upload(ex,"FMM pair group slots",slots);
+            groupInputs_=View("FMM grouped inputs",P*SourceComponents,sources.size());
+            groupOutputs_=View("FMM grouped outputs",P*FieldComponents,sources.size());
+            ex.fence();
+        }
+
         template<class Kernel> void prepareGroups(const ExecutionSpace& ex,const Kernel& kernel,
                                                   const std::vector<std::size_t>& cacheIDs)
         {
@@ -130,25 +266,33 @@ namespace model
                         }
                     }
                     groupLevelOffsets_[depth_+1]=ids.size();
-                    groupMatrices_=View("FMM expanded grouped translations",expanded*matrixEntries,1);
-                    if constexpr(SourceComponents!=1 || FieldComponents!=1 || Kernel::translationComponents!=1)
+                    persistentGroups_.clear();
+                    const int P=nodes_,rows=P*FieldComponents,cols=P*SourceComponents;
+                    for(std::size_t g=0;g<ids.size();++g)
                     {
-                        const auto cache=translations_,matrices=groupMatrices_;
-                        const auto cacheIndices=upload(ex,"FMM expanded translation IDs",ids);
-                        const int P=nodes_,rows=P*FieldComponents,cols=P*SourceComponents;
-                        Kokkos::parallel_for("FMM expand grouped translations",Kokkos::RangePolicy<ExecutionSpace,Kokkos::IndexType<std::size_t>>(ex,0,expanded*matrixEntries),KOKKOS_LAMBDA(const std::size_t k)
+                        // Resolve the representative class independent of its plan-local cache slot.
+                        std::size_t classID=0;
+                        while(classID<groups.size() && (groups[classID].empty() || cacheIDs[groups[classID].front()]!=ids[g])) { ++classID; }
+                        const auto key=persistentKey(kernel,classID,1,useSVD_?svdTolerance_:0.0);
+                        persistentGroups_.push_back(FMMTranslationCache::get(key,[&]()
                         {
-                            const auto group=k/matrixEntries,entry=k%matrixEntries;
-                            const int row=entry%rows,col=entry/rows,j=row/FieldComponents,a=col/SourceComponents;
-                            double data[Kernel::translationComponents],q[SourceComponents]={},out[FieldComponents]={};
-                            for(int c=0;c<Kernel::translationComponents;++c)
+                            Eigen::MatrixXd matrix(rows,cols);
+                            for(int j=0;j<P;++j)
                             {
-                                data[c]=cache((cacheIndices(group)*P+j)*P+a,c);
+                                for(int a=0;a<P;++a)
+                                {
+                                    double data[Kernel::translationComponents];
+                                    for(int c=0;c<Kernel::translationComponents;++c) { data[c]=translations_((ids[g]*P+j)*P+a,c); }
+                                    for(int c=0;c<SourceComponents;++c)
+                                    {
+                                        double q[SourceComponents]={},out[FieldComponents]={}; q[c]=1;
+                                        kernel.applyTranslation(data,q,out);
+                                        for(int f=0;f<FieldComponents;++f) { matrix(j*FieldComponents+f,a*SourceComponents+c)=out[f]; }
+                                    }
+                                }
                             }
-                            q[col%SourceComponents]=1.0;
-                            kernel.applyTranslation(data,q,out);
-                            matrices(k,0)=out[row%FieldComponents];
-                        });
+                            return FMMTranslationCache::factor(std::move(matrix),useSVD_?svdTolerance_:0.0);
+                        }));
                     }
                 }
             }
@@ -174,7 +318,7 @@ namespace model
                 const auto offsets=groupOffsets_,sources=groupSources_,cacheIDs=groupCacheIDs_,matrixIDs=groupMatrixIDs_;
                 const auto input=groupInputs_,output=groupOutputs_,moments=moments_,cache=translations_,matrices=groupMatrices_;
                 const int P=nodes_,rows=P*FieldComponents,cols=P*SourceComponents;
-                const bool scalar=scalarGroupedMatrix_;
+                const auto* blocks=&persistentGroups_;
                 // Each task owns its packed columns and output. Scatter is performed
                 // by the target-owned M2L loop, preserving pair order without atomics.
                 Kokkos::parallel_for("FMM grouped GEMM",Kokkos::RangePolicy<ExecutionSpace>(ex,first,last),[=](const int group)
@@ -193,16 +337,15 @@ namespace model
                     using Matrix=Eigen::Matrix<double,Eigen::Dynamic,Eigen::Dynamic,Eigen::ColMajor>;
                     const Eigen::Map<const Matrix> Q(input.data()+begin*cols,cols,end-begin);
                     Eigen::Map<Matrix> Y(output.data()+begin*rows,rows,end-begin);
-                    if(scalar)
+                    const auto& block=*(*blocks)[group];
+                    if(block.compressed())
                     {
-                        using RowMatrix=Eigen::Matrix<double,Eigen::Dynamic,Eigen::Dynamic,Eigen::RowMajor>;
-                        const Eigen::Map<const RowMatrix> T(cache.data()+cacheIDs(group)*P*P,P,P);
-                        Y.noalias()=T*Q;
+                        const Matrix intermediate=block.right*Q;
+                        Y.noalias()=block.left*intermediate;
                     }
                     else
                     {
-                        const Eigen::Map<const Matrix> T(matrices.data()+matrixIDs(group)*std::size_t(rows)*cols,rows,cols);
-                        Y.noalias()=T*Q;
+                        Y.noalias()=block.dense*Q;
                     }
                 });
             }
@@ -215,6 +358,12 @@ namespace model
                 const std::vector<double> key(rawKey.begin(),rawKey.end());
                 if(cacheReady_ && translationType_==std::type_index(typeid(Kernel)) && translationKey_==key) { return; }
                 ex.fence();
+                if constexpr(std::is_same_v<typename ExecutionSpace::memory_space,Kokkos::HostSpace>)
+                {
+                    prepareHostTranslations(ex,kernel);
+                    translationKey_=key;translationType_=std::type_index(typeid(Kernel));cacheReady_=true;
+                    return;
+                }
                 const std::size_t perClass=std::size_t(nodes_)*nodes_;
                 // Prioritize the repeatedly used self/neighbor operators within the
                 // same memory budget. Unsplit plans allocate only far operators.
@@ -248,6 +397,53 @@ namespace model
                 const auto targets=upload(ex,"FMM translation targets",selectedTargets);
                 const auto sources=upload(ex,"FMM translation sources",selectedSources);
                 const int P=nodes_;
+                if constexpr(std::is_same_v<typename ExecutionSpace::memory_space,Kokkos::HostSpace>)
+                {
+                    std::vector<std::size_t> classes(count);
+                    for(std::size_t i=0;i<remap.size();++i)
+                    {
+                        if(remap[i]!=missing) { classes[remap[i]]=i; }
+                    }
+                    for(std::size_t id=0;id<count;++id)
+                    {
+                        const auto cacheKey=persistentKey(kernel,classes[id],0,0);
+                        const auto block=FMMTranslationCache::get(cacheKey,[&]()
+                        {
+                            FMMTranslationBlock result;
+                            result.dense.resize(P*P,Kernel::translationComponents);
+                            // Canonical relative coordinates avoid dependence on root origin or
+                            // which occupied box supplied this translation representative.
+                            const auto& k=cacheKey.second;
+                            const std::size_t base=k.size()-6;
+                            Eigen::Vector3d delta(k[base],k[base+1],k[base+2]);
+                            Eigen::Vector3d shift(k[base+3],k[base+4],k[base+5]);
+                            // Read the level directly from the target rather than the packed key.
+                            unsigned level=0;
+                            while(level<depth_ && selectedTargets[id]>=levelStart_[level+1]) { ++level; }
+                            const Eigen::Matrix3d basis=tree_->basis()/double(std::size_t(1)<<level);
+                            for(int j=0;j<P;++j)
+                            {
+                                for(int a=0;a<P;++a)
+                                {
+                                    Eigen::Vector3d offset;
+                                    const int ji[3]={j%order_,(j/order_)%order_,j/(order_*order_)};
+                                    const int ai[3]={a%order_,(a/order_)%order_,a/(order_*order_)};
+                                    for(int c=0;c<3;++c) { offset[c]=.5*(std::cos(3.14159265358979323846*ji[c]/(order_-1))-std::cos(3.14159265358979323846*ai[c]/(order_-1))); }
+                                    const Eigen::Vector3d r=basis*(delta+offset)-shift;
+                                    double data[Kernel::translationComponents]; kernel.prepareTranslation(r.data(),data);
+                                    for(int c=0;c<Kernel::translationComponents;++c) { result.dense(j*P+a,c)=data[c]; }
+                                }
+                            }
+                            return result;
+                        });
+                        for(int c=0;c<Kernel::translationComponents;++c)
+                        {
+                            for(int ja=0;ja<P*P;++ja) { cache(id*P*P+ja,c)=block->dense(ja,c); }
+                        }
+                    }
+                }
+                else
+                {
                 Kokkos::parallel_for("FMM prepare translations",Kokkos::RangePolicy<ExecutionSpace,Kokkos::IndexType<std::size_t>>(ex,0,count*perClass),KOKKOS_LAMBDA(const std::size_t k)
                 {
                     const auto id=k/(P*P),j=(k/P)%P,a=k%P;
@@ -256,6 +452,7 @@ namespace model
                     kernel.prepareTranslation(r,data);
                     for(int c=0;c<Kernel::translationComponents;++c) { cache(k,c)=data[c]; }
                 });
+                }
                 prepareGroups(ex,kernel,ids);
                 ex.fence(); translationKey_=key; translationType_=std::type_index(typeid(Kernel)); cacheReady_=true;
             }
@@ -507,13 +704,23 @@ namespace model
             }
         }
         std::size_t groupedPairCount() const { return groupedPairs_; }
-        std::size_t groupedMatrixBytes() const { return groupMatrices_.size()*sizeof(double); }
+        std::size_t groupedMatrixBytes() const
+        {
+            std::size_t bytes=0;
+            for(const auto& block:persistentGroups_) { bytes+=block->bytes(); }
+            return bytes;
+        }
         void setProfiling(bool enabled) { profile_=enabled; }
         const std::array<double,4>& lastTimings() const { return lastTimings_; }
         const std::array<double,3>& translationTimings() const { return translationTimings_; }
         void setExternalNear(bool enabled){externalNear_=enabled;}
         void setInterpolateNearBoxes(bool enabled) { if(interpolateNearBoxes_!=enabled) { interpolateNearBoxes_=enabled; cacheReady_=false; } }
         void setInterpolateNear(bool enabled) { interpolateNear_=enabled; }
+        void setM2LSVD(bool enabled,double tolerance)
+        {
+            if(!std::isfinite(tolerance) || tolerance<=0 || tolerance>=1) { throw std::invalid_argument("M2L SVD tolerance must be between 0 and 1"); }
+            useSVD_=enabled; svdTolerance_=tolerance; cacheReady_=false;
+        }
         void setTranslationCacheBudget(std::size_t bytes) { cacheBudget_=bytes; cacheReady_=false; }
         std::size_t translationCacheBytes() const { return translations_.size()*sizeof(double); }
         // Geometry is fixed, source tensor strengths may change between evaluations.

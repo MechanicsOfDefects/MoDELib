@@ -8,3 +8,8 @@ targetSegmentLength=0; # [b] positive enables radius-dependent count, minimum 8 
 areVacancyLoops=1; # 1=vacancy-type loops, 0=interstiatial-type loops
 allowedGrainIDs=-1; # set of grain IDs where loops are allowed. Use -1 for all grains
 allowedPlaneIDs=0; # set of plane IDs containing the loops. Use -1 for random plane
+# Exclude intersecting loop-radius spheres, including periodic images.
+# Checks previously generated Frank loops across calls, irrespective of grain/type.
+# Individual loops are recorded but their explicitly requested placement is not rejected.
+avoidOverlappingLoops=1; # exclude overlapping spheres; 0 or omission preserves legacy placement
+maxPlacementAttempts=10000; # consecutive rejected placements; abort if density cannot be reached

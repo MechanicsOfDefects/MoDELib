@@ -1,4 +1,5 @@
 #include <FrankLoopsDensitySpecification.h>
+#include <FrankLoopSphereExclusion.h>
 #include <cmath>
 #include <numbers>
 #include <iostream>
@@ -16,6 +17,23 @@ int main(int argc,char** argv)
         model::FrankLoopsDensitySpecification annealing(root+"/tutorials/annealing/inputFiles/microstructureFile1.txt");
         require(annealing.targetSegmentLength==50 && annealing.sidesForRadius(100)==13);
         model::FrankLoopsDensitySpecification spec;
+        require(!spec.avoidOverlappingLoops && spec.maxPlacementAttempts==10000);
+        require(fixed.avoidOverlappingLoops && fixed.maxPlacementAttempts==10000);
+        model::FrankLoopSphereExclusion exclusion;
+        Eigen::Matrix<double,3,Eigen::Dynamic> basis(3,0);
+        require(!exclusion.overlaps(Eigen::Vector3d::Zero(),2,basis));
+        exclusion.spheres.push_back({Eigen::Vector3d::Zero(),2});
+        require(exclusion.overlaps(Eigen::Vector3d(3,0,0),2,basis));
+        require(!exclusion.overlaps(Eigen::Vector3d(4,0,0),2,basis));
+        require(exclusion.overlaps(Eigen::Vector3d(5,0,0),4,basis));
+        basis.resize(3,1); basis.col(0)=Eigen::Vector3d(10,0,0);
+        require(exclusion.overlaps(Eigen::Vector3d(9,0,0),2,basis));
+        require(!exclusion.overlaps(Eigen::Vector3d(5,0,0),2,basis));
+        basis.resize(3,2); basis.col(0)=Eigen::Vector3d(10,0,0); basis.col(1)=Eigen::Vector3d(9,3,0);
+        require(exclusion.overlaps(Eigen::Vector3d(18.9,3,0),0.1,basis));
+        require(!exclusion.overlaps(Eigen::Vector3d(18.9,3,5),0.1,basis));
+        exclusion.spheres.clear();
+        require(!exclusion.overlaps(Eigen::Vector3d::Zero(),2,basis));
         spec.numberOfSides=20;
         require(spec.sidesForRadius(10)==20 && spec.sidesForRadius(1000)==20);
         spec.targetSegmentLength=50;

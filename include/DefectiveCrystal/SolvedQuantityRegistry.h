@@ -45,6 +45,11 @@ namespace model
         std::function<void(const Eigen::VectorXd&)> restore;
         // Absolute tolerances in state units, one per component (species included).
         std::function<Eigen::VectorXd()> absoluteTolerance;
+        // Optional physics metric. Evaluated on the UNRELAXED update.
+        std::function<void()> beginSolve;
+        std::function<Eigen::VectorXd(const Eigen::VectorXd&,const Eigen::VectorXd&,double)> convergenceErrors;
+        // May tighten a provisional tolerance and request another sweep.
+        std::function<bool()> validateConvergence;
     };
 
     struct SolvedQuantityBase
