@@ -100,6 +100,10 @@ typename ClusterDynamics<dim>::UniformControllerContainerType ClusterDynamics<di
     /* init */,clusterDynamicsFEM(useClusterDynamicsFEM?  new ClusterDynamicsFEM<dim>(this->microstructures.ddBase,cdp) : nullptr)
     /* init */,uniformControllers(useClusterDynamicsFEM? UniformControllerContainerType() : getUniformControllers(this->microstructures.ddBase,this->cdp))
     /* init */,discreteLoopsInitialized(false)
+    /* init */,dtInitial(cdp.G0>0.0? ClusterDynamicsParameters<dim>::getOptionalDouble(this->microstructures.ddBase.simulationParameters.traitsIO.inputFilesFolder+"/ClusterDynamics.txt","cdTimeStepInitial_dpa",0.0)/cdp.G0 : 0.0)
+    /* init */,dtGrowth(ClusterDynamicsParameters<dim>::getOptionalDouble(this->microstructures.ddBase.simulationParameters.traitsIO.inputFilesFolder+"/ClusterDynamics.txt","cdTimeStepGrowth",2.0))
+    /* init */,dtTolerance(ClusterDynamicsParameters<dim>::getOptionalDouble(this->microstructures.ddBase.simulationParameters.traitsIO.inputFilesFolder+"/ClusterDynamics.txt","cdTimeStepTolerance",0.2))
+    /* init */,nextDt(dtInitial>0.0? dtInitial : this->microstructures.ddBase.simulationParameters.dtMax)
 //    /* init */,nodeListInternalExternal(this->microstructures.ddBase.isPeriodicDomain ? -1 : this->microstructures.ddBase.fe->template createNodeList<ExternalAndInternalBoundary>())
 //    /* init */,mobileClustersIncrement(this->microstructures.ddBase.fe->template trial<'d',mSize>())
 //    /* init */,dV(this->microstructures.ddBase.fe->template domain<EntireDomain,dVorder,GaussLegendre>())
@@ -213,7 +217,13 @@ void ClusterDynamics<dim>::applyBoundaryConditions()
                     {// other physics can apply a stress, which orients the nucleation of the clusters
                         updateNucleationFractions();
                     }
+//                  clusterDynamicsFEM->updateImmobileClusters(dt);
+                    const Eigen::VectorXd oldImmobileDofs(clusterDynamicsFEM->immobileClusters.dofVector()); // for the adaptive time step
                     clusterDynamicsFEM->updateImmobileClusters(dt);
+                    if(dtInitial>0.0)
+                    {
+                        updateNextDt(oldImmobileDofs,dt);
+                    }
                 }
 
                 if(   DN
@@ -251,8 +261,41 @@ void ClusterDynamics<dim>::applyBoundaryConditions()
 
     template<int dim>
     double ClusterDynamics<dim>::getDt() const
-    {
-        return this->microstructures.ddBase.simulationParameters.dtMax;
+    {/*!\returns the time step proposed by the cluster dynamics: nextDt (adaptive, updateNextDt) capped at dtMax,
+      * or dtMax without cdTimeStepInitial_dpa
+      */
+//      return this->microstructures.ddBase.simulationParameters.dtMax;
+        return std::min(nextDt,this->microstructures.ddBase.simulationParameters.dtMax);
+    }
+
+    template<int dim>
+    void ClusterDynamics<dim>::updateNextDt(const Eigen::VectorXd& oldImmobileDofs,const double& dt)
+    {/*!@param[in] oldImmobileDofs the immobile fields before the last step
+      * @param[in] dt the last time step
+      * Proposes the next time step from the largest relative change of the immobile fields in the last step,
+      *   r = max over the fields j of max_nodes|y_new-y_old| / max_nodes|y_new|,
+      *   nextDt = min(dtGrowth*dt, dtTolerance/r*dt).
+      * The immobile step uses the mobile fields of the last solve, frozen over dt: a large change of the
+      * immobile fields (sink strengths) in one step means the frozen fields are not accurate, so the step shrinks.
+      */
+        const Eigen::VectorXd& newImmobileDofs(clusterDynamicsFEM->immobileClusters.dofVector());
+        double r(0.0);
+        for(int j=0;j<iSize;++j)
+        {// field j: n_k then c_k of each family
+            double maxNew(0.0);
+            double maxDiff(0.0);
+            for(long int k=j;k<newImmobileDofs.size();k+=iSize)
+            {
+                maxNew=std::max(maxNew,std::fabs(newImmobileDofs(k)));
+                maxDiff=std::max(maxDiff,std::fabs(newImmobileDofs(k)-oldImmobileDofs(k)));
+            }
+            if(maxNew>1.0e-20)
+            {// fields still empty do not limit the step
+                r=std::max(r,maxDiff/maxNew);
+            }
+        }
+        nextDt=(r>0.0? std::min(dtGrowth*dt,dtTolerance/r*dt) : dtGrowth*dt);
+        std::cout<<", next dt="<<nextDt*cdp.G0<<" dpa (largest relative change "<<r<<")"<<std::flush;
     }
 
     template<int dim>
@@ -374,8 +417,18 @@ void ClusterDynamics<dim>::applyBoundaryConditions()
             temp=eval(clusterDynamicsFEM->immobileClusters)(*node);
         }
         else if(ele)
-        {
+        {// quadratic interpolation (all nodes of the element). The linear interpolation between the vertex nodes (commented out) hid the overshoot next to the boundary nodes on coarse meshes, but misses features narrower than an element
             temp=eval(clusterDynamicsFEM->immobileClusters)(*ele,ele->simplex.pos2bary(x));
+//          const auto bary(ele->simplex.pos2bary(x));
+//          temp.setZero();
+//          for(int n=0;n<ElementType::nodesPerElement;++n)
+//          {
+//              int v(0);
+//              if(ElementType::baryNodalCoordinates.row(n).maxCoeff(&v)==1.0)
+//              {// a vertex node of the element
+//                  temp+=bary(v)*eval(clusterDynamicsFEM->immobileClusters)(ele->node(n));
+//              }
+//          }
         }
         else
         {

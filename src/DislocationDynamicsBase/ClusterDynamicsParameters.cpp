@@ -48,6 +48,7 @@ namespace model
     /* init */ dislocationSinkDensity(TextFileParser(ddBase.poly.materialFile).readScalar<double>("dislocationSinkDensity_SI",true)*ddBase.poly.b_SI*ddBase.poly.b_SI),
     /* init */ mobileDislocationSinkEfficiency(TextFileParser(ddBase.poly.materialFile).readMatrix<double,1,mSize>("mobileDislocationSinkEfficiency",true).array()),
     /* init */ otherSinks((TextFileParser(ddBase.poly.materialFile).readScalar<double>("dislocationSinkDensity_SI",true)*mobileDislocationSinkEfficiency*ddBase.poly.b_SI*ddBase.poly.b_SI).eval()),
+    /* init */ mobileTrapSinkStrength((getOptionalMobileArray(ddBase.poly.materialFile,"mobileTrapSinkStrength_SI",0.0)*ddBase.poly.b_SI*ddBase.poly.b_SI).eval()), // 0: no traps
     /* init */ initialImmobileClusters(iSize>0 ? getInitialImmobileClusters(TextFileParser(ddBase.poly.materialFile).readMatrix<double,1,iSize>("initialImmobileClusters_SI",true),ddBase.poly.b_SI) : Eigen::Array<double,1,iSize>::Zero().eval()), // read only with immobile species
     /* init */ reactionMap((true && mSize>1) ? getMap(TextFileParser(ddBase.poly.materialFile).readMatrix<double,mSize*(mSize+1)/2,3>("reactionPrefactorMap",true)) : std::map<std::pair<int,int>,double>()),
     /* init */ mobileDissociationRate(mSize>1 ? getMobileDissociationRate() : Eigen::Matrix<double,mSize,mSize>::Zero().eval()),
@@ -67,6 +68,7 @@ namespace model
     /* init */ shapeTransitionWidth((true && iSize>0) ? TextFileParser(ddBase.poly.materialFile).readScalar<double>("shapeTransitionWidth",true) : 0.0),
     /* init */ shapeTransitionMinSize((true && iSize>0) ? TextFileParser(ddBase.poly.materialFile).readMatrix<double,1,iSize/2>("shapeTransitionMinSize",true) : Eigen::Array<double,1,iSize/2>::Zero()),
     /* init */ shapeTransitionMaxSize((true && iSize>0) ? TextFileParser(ddBase.poly.materialFile).readMatrix<double,1,iSize/2>("shapeTransitionMaxSize",true) : Eigen::Array<double,1,iSize/2>::Zero()),
+    /* init */ shapeFactor(getOptionalFamilyArray(ddBase.poly.materialFile,"shapeFactor",1.0)), // 1: the bi-pyramid absorbs like a void of the same radius
     /* init */ emptyFamilyThreshold(1.0e-30),
     /* init */ nucleatedClusterSize(getOptionalFamilyArray(ddBase.poly.materialFile,"nucleatedClusterSize",1.0)),
     /* init */ clusterBindingEnergy(iSize>0 ? (TextFileParser(ddBase.poly.materialFile).readMatrix<double,1,iSize/2>("clusterBindingEnergy_eV",true).array()*ddBase.poly.eV2J/ddBase.poly.mu_SI/pow(ddBase.poly.b_SI,3)).eval() : Eigen::Array<double,1,iSize/2>::Zero().eval()),
@@ -227,13 +229,15 @@ namespace model
     template<int dim>
     Eigen::Matrix<double,ClusterDynamicsParameters<dim>::mSize,ClusterDynamicsParameters<dim>::mSize> ClusterDynamicsParameters<dim>::getMobileOtherSinkRate() const
     {/*!\returns the diagonal matrix of the absorption of the mobile species at the
-      * sinks other than the immobile clusters, -otherSinks_m*Dbar_m. Diagonal, so the
-      * same in content and cluster space.
+      * sinks other than the immobile clusters, -(otherSinks_m+mobileTrapSinkStrength_m)*Dbar_m:
+      * the network and the solute traps. Diagonal, so the same in content and cluster space.
+      * The content absorbed at the traps nucleates the immobile clusters (ImmobileRateEquations::trappedContent).
       */
         Eigen::Matrix<double,mSize,mSize> temp(Eigen::Matrix<double,mSize,mSize>::Zero());
         for(int k=0;k<mSize;k++)
         {
-            temp(k,k)=-otherSinks(k)*mobileMeanDiffusivity(k);
+//          temp(k,k)=-otherSinks(k)*mobileMeanDiffusivity(k);
+            temp(k,k)=-(otherSinks(k)+mobileTrapSinkStrength(k))*mobileMeanDiffusivity(k);
         }
         return temp;
     }
@@ -314,6 +318,27 @@ namespace model
         {
             return Eigen::Array<double,1,iSize/2>::Constant(defaultValue);
         }
+    }
+
+    template<int dim>
+    Eigen::Array<double,1,ClusterDynamicsParameters<dim>::mSize> ClusterDynamicsParameters<dim>::getOptionalMobileArray(const std::string& materialFile,const std::string& key,const double& defaultValue)
+    {/*!\returns the per-mobile-species values of an optional key of the material file,
+      * or defaultValue for every mobile species when the key is absent.
+      */
+        Eigen::Matrix<double,1,mSize> temp;
+        try
+        {
+            temp=TextFileParser(materialFile).readMatrix<double,1,mSize>(key,true);
+        }
+        catch(const std::runtime_error& e)
+        {
+            if(std::string(e.what()).find("does not cointain line with format")==std::string::npos)
+            {// the key is present, and wrong
+                throw;
+            }
+            return Eigen::Array<double,1,mSize>::Constant(defaultValue);
+        }
+        return temp.array();
     }
 
     template<int dim>
@@ -691,13 +716,14 @@ namespace model
       * The sink strength of one cluster for species m is Z_km*L_k. L_k blends the sink strength of each shape
       * with the shape sigmoid (as in MoDELib3), rather than using the blended radius in the loop formula:
       *
-      *   L_k = (1-S_k)*4*pi*R^pyr_k + S_k*2*pi*R^loop_k
+      *   L_k = (1-S_k)*f_k*4*pi*R^pyr_k + S_k*2*pi*R^loop_k
       *
-      * 4*pi*R for the 3D bi-pyramid (sphere), 2*pi*R for the planar loop.
+      * 4*pi*R for the 3D bi-pyramid (sphere), scaled by the shapeFactor f_k, 2*pi*R for the planar loop.
       */
         const Eigen::Array<bool,1,iSize/2> pop(populated(n,c));
         const Eigen::Array<double,1,iSize/2> m(pop.select(c/n,1.0)); // defects per cluster (1 for an absent family, not used)
-        return pop.select(shapeInterpolation(m,4.0*M_PI*pyramidRadius(m),2.0*M_PI*loopRadius(m)),0.0);
+//      return pop.select(shapeInterpolation(m,4.0*M_PI*pyramidRadius(m),2.0*M_PI*loopRadius(m)),0.0);
+        return pop.select(shapeInterpolation(m,shapeFactor*4.0*M_PI*pyramidRadius(m),2.0*M_PI*loopRadius(m)),0.0); // bi-pyramid sink scaled by shapeFactor
     }
 
     template struct ClusterDynamicsParameters<3>;

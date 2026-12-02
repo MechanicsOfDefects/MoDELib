@@ -1,2 +1,5 @@
 useClusterDynamicsFEM=0;
 #immobileIntegrator=auto; # cvode (implicit, needs SUNDIALS) or euler (explicit, as in version 2.1). With the value of this template: cvode when MoDELib was built with SUNDIALS. No longer read: CVODE is the only integrator of the immobile species
+cdTimeStepInitial_dpa=0.0;     # [dpa] first time step of the adaptive time step of the cluster dynamics. Zero: the time step is dtMax
+cdTimeStepGrowth=2.0;          # [-] largest ratio between consecutive time steps
+cdTimeStepTolerance=0.2;       # [-] largest relative change of the immobile fields (n, c) in one time step

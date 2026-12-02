@@ -81,10 +81,11 @@ struct ClusterDynamicsParameters
     const double dislocationSinkDensity; // density of the dislocation network: sink of the mobile species and target of loop-network coalescence
     const Eigen::Array<double,1,mSize> mobileDislocationSinkEfficiency; // sink efficiency (bias) of the network for each mobile species
     const Eigen::Array<double,1,mSize> otherSinks; // sink strength of the network for each mobile species, efficiency*density
+    const Eigen::Array<double,1,mSize> mobileTrapSinkStrength; // sink strength k^2_trap=4*pi*r_trap*C_trap/Omega of the solute traps for each mobile species. The content trapped nucleates the immobile clusters
     const Eigen::Array<double,1,iSize> initialImmobileClusters;
     const std::map<std::pair<int,int>,double> reactionMap;
     const Eigen::Matrix<double,mSize,mSize> mobileDissociationRate; // E: dissociation of the mobile clusters, content space
-    const Eigen::Matrix<double,mSize,mSize> mobileOtherSinkRate;    // diagonal -otherSinks*Dbar: background part of D, content space
+    const Eigen::Matrix<double,mSize,mSize> mobileOtherSinkRate;    // diagonal -(otherSinks+mobileTrapSinkStrength)*Dbar: network and solute traps, content space
     // Second-order reaction
     const std::vector<Eigen::Matrix<double,mSize,mSize>> mobileReactionRate; // R_2: second-order reactions between the mobile species, content space
 
@@ -104,6 +105,7 @@ struct ClusterDynamicsParameters
     const double shapeTransitionWidth; // width of the shape sigmoid, as a fraction of shapeTransitionMaxSize-shapeTransitionMinSize (w0, Eq. 33)
     const Eigen::Array<double,1,iSize/2> shapeTransitionMinSize; // defects per cluster below which a cluster is a bi-pyramid (m_min, Eq. 33)
     const Eigen::Array<double,1,iSize/2> shapeTransitionMaxSize; // defects per cluster above which a cluster is a loop (m_max, Eq. 33)
+    const Eigen::Array<double,1,iSize/2> shapeFactor; // sink strength of the bi-pyramid shape of each family relative to a void of the same radius (4*pi*R^pyr); 1: void-like
     const double emptyFamilyThreshold; // clusters or defects per atom below which a family is treated as absent
 
     // Nucleation of immobile clusters (optional keys of the material file; without them the number densities are constant)
@@ -137,6 +139,7 @@ struct ClusterDynamicsParameters
     Eigen::Matrix<double,mSize,mSize> getMobileOtherSinkRate() const;
     std::vector<Eigen::Matrix<double,mSize,mSize>> getMobileReactionRate() const;
     static Eigen::Array<double,1,iSize/2> getOptionalFamilyArray(const std::string& materialFile,const std::string& key,const double& defaultValue);
+    static Eigen::Array<double,1,mSize> getOptionalMobileArray(const std::string& materialFile,const std::string& key,const double& defaultValue);
     static int getOptionalInt(const std::string& materialFile,const std::string& key,const int& defaultValue);
     static double getOptionalDouble(const std::string& materialFile,const std::string& key,const double& defaultValue);
     Eigen::Array<double,iSize/2,mSize> getLoopBias() const;

@@ -99,6 +99,22 @@ namespace model
         }
 
         /**********************************************************************/
+        ArrayFM captureBias(const ArrayF& n,const ArrayF& c) const
+        {/*!\returns the capture bias Z_km of each family (row) for each mobile species (column),
+          * blended with the shape function S(m) of the cluster: a bi-pyramid absorbs isotropically,
+          * with Z0_km (immobileSpeciesBias, no diffusion-anisotropy factor), a loop with
+          * Z0_km*ZDAD_km (loopBias). Only the loops feel the diffusion anisotropy.
+          */
+            const ArrayF m(cdp.populated(n,c).select(c/n,1.0)); // defects per cluster
+            ArrayFM temp;
+            for(int j=0;j<mSize;++j)
+            {
+                temp.col(j)=cdp.shapeInterpolation(m,cdp.immobileSpeciesBias.col(j).transpose(),cdp.loopBias.col(j).transpose()).transpose();
+            }
+            return temp;
+        }
+
+        /**********************************************************************/
         ArrayFM absorptionCoefficients(const ArrayF& n,const ArrayF& c,const ArrayF& L) const
         {/*!@param[in] L the capture lengths of the families, cdp.captureLength(n,c)
           *\returns the coefficients A_km such that Gamma_km=A_km*cM_m is the
@@ -109,9 +125,11 @@ namespace model
           *
           * gate_km is shrinkGate for species of sign opposite to the family, and 1 otherwise.
           */
-            const ArrayFM gate((cdp.polarityFM<0.0).select(shrinkGate(cdp.populated(n,c).select(c/n,1.0)).transpose().replicate(1,mSize),1.0));
+//          const ArrayFM gate((cdp.polarityFM<0.0).select(shrinkGate(cdp.populated(n,c).select(c/n,1.0)).transpose().replicate(1,mSize),1.0));
 //          return gate*cdp.mobileMeanDiffusivity.replicate(nF,1)*2.0*M_PI*cdp.loopBias*R.transpose().replicate(1,mSize)*n.transpose().replicate(1,mSize)/cdp.omega; // loop sink 2*pi*R with the blended radius
-            return gate*cdp.mobileMeanDiffusivity.replicate(nF,1)*cdp.loopBias*L.transpose().replicate(1,mSize)*n.transpose().replicate(1,mSize)/cdp.omega;
+//          return gate*cdp.mobileMeanDiffusivity.replicate(nF,1)*cdp.loopBias*L.transpose().replicate(1,mSize)*n.transpose().replicate(1,mSize)/cdp.omega;
+//          return gate*cdp.mobileMeanDiffusivity.replicate(nF,1)*captureBias(n,c)*L.transpose().replicate(1,mSize)*n.transpose().replicate(1,mSize)/cdp.omega; // DAD only for the loop shape
+            return cdp.mobileMeanDiffusivity.replicate(nF,1)*captureBias(n,c)*L.transpose().replicate(1,mSize)*n.transpose().replicate(1,mSize)/cdp.omega; // DAD only for the loop shape. No gate: the clusters that shrink to the smallest size are removed whole (anShrink)
         }
 
         /**********************************************************************/
@@ -178,6 +196,21 @@ namespace model
         }
 
         /**********************************************************************/
+        Eigen::Array<double,1,2> trappedContent(const ArrayM& cM) const
+        {/*!@param[in] cM the mobile concentrations, in defects per atom
+          *\returns the content of the mobile species absorbed at the solute traps,
+          * k^2_trap*Dbar*cM, which nucleates the immobile vacancy (0) and interstitial (1)
+          * families, in defects per atom and per unit time. The mobile species lose
+          * the same content through mobileOtherSinkRate.
+          */
+            const ArrayM trapped(cdp.mobileTrapSinkStrength*cdp.mobileMeanDiffusivity*cM.max(0.0));
+            Eigen::Array<double,1,2> temp;
+            temp(0)=(cdp.polarityM<0.0).select(trapped,0.0).sum();
+            temp(1)=(cdp.polarityM>0.0).select(trapped,0.0).sum();
+            return temp;
+        }
+
+        /**********************************************************************/
         /* Terms of the cluster density equation (36) and of the content       */
         /* equation (41). Each returns the vector over the immobile families,  */
         /* per atom and per unit time. n,c>=0 (clusters and defects per atom). */
@@ -196,7 +229,8 @@ namespace model
           * between mobile species whose product is not mobile (Eq. 47):
           * R_2i*chi_i + R_2v*chi_v
           */
-            const Eigen::Array<double,1,2> R2(clusteringContent(cM.max(0.0))); // R_2v, R_2i (Eqs. 49, 50)
+//          const Eigen::Array<double,1,2> R2(clusteringContent(cM.max(0.0))); // R_2v, R_2i (Eqs. 49, 50)
+            const Eigen::Array<double,1,2> R2(clusteringContent(cM.max(0.0))+trappedContent(cM)); // R_2v, R_2i (Eqs. 49, 50), plus the content trapped at the solute traps
             return R2(0)*chi.row(0)*cdp.Iv+R2(1)*chi.row(1)*cdp.Ii;
         }
 
@@ -213,6 +247,22 @@ namespace model
           * with nu_a=clusterDissolutionRate
           */
             return cdp.populated(n,c).select(n*cdp.clusterDissolutionRate,0.0);
+        }
+
+        /**********************************************************************/
+        ArrayF anShrink(const ArrayM& cM,const ArrayF& n,const ArrayF& c,const ArrayFM& A) const
+        {/*!@param[in] A the absorption coefficients, absorptionCoefficients(n,c,L)
+          *\returns the clusters lost by shrinking. When a family absorbs more opposite than
+          * like defects, whole clusters of m=c/n defects are lost at the rate of the net
+          * shrinking, max(0,Opp-Like)/m, so that the mean size does not drift down to the
+          * smallest immobile size. Their content is already removed by Gc, so the defects are conserved.
+          */
+            const ArrayFM Gamma(A*cM.max(0.0).replicate(nF,1)); // Eq. 44
+            const ArrayF opp((cdp.polarityFM<0.0).select(Gamma,0.0).rowwise().sum().transpose()); // opposite defects absorbed
+            const ArrayF m(cdp.populated(n,c).select(c/n,1.0)); // defects per cluster
+//          return cdp.populated(n,c).select((1.0-shrinkGate(m))*opp/m,0.0);
+            const ArrayF like((cdp.polarityFM>0.0).select(Gamma,0.0).rowwise().sum().transpose()); // like defects absorbed
+            return cdp.populated(n,c).select((opp-like).max(0.0)/m,0.0); // net shrinking: whole clusters of m defects are lost, so m does not drift down to the gate
         }
 
         /**********************************************************************/
@@ -245,7 +295,8 @@ namespace model
                 return ArrayF::Zero();
             }
 //          const ArrayF emission(cdp.mobileMeanDiffusivity(cdp.vacancyIndex)*2.0*M_PI*cdp.loopBias.col(cdp.vacancyIndex).transpose()*R*n/cdp.omega*(-cdp.clusterBindingEnergy/cdp.kB/cdp.T).exp()); // loop sink 2*pi*R with the blended radius
-            const ArrayF emission(cdp.mobileMeanDiffusivity(cdp.vacancyIndex)*cdp.loopBias.col(cdp.vacancyIndex).transpose()*L*n/cdp.omega*(-cdp.clusterBindingEnergy/cdp.kB/cdp.T).exp());
+//          const ArrayF emission(cdp.mobileMeanDiffusivity(cdp.vacancyIndex)*cdp.loopBias.col(cdp.vacancyIndex).transpose()*L*n/cdp.omega*(-cdp.clusterBindingEnergy/cdp.kB/cdp.T).exp());
+            const ArrayF emission(cdp.mobileMeanDiffusivity(cdp.vacancyIndex)*captureBias(n,c).col(cdp.vacancyIndex).transpose()*L*n/cdp.omega*(-cdp.clusterBindingEnergy/cdp.kB/cdp.T).exp()); // same blended bias as the vacancy absorption (detailed balance)
             return (cdp.populated(n,c) && (cdp.polarityF<0.0)).select(emission,0.0);
         }
 
@@ -267,20 +318,22 @@ namespace model
           * the loop from its net growth: like defects absorbed minus opposite defects absorbed minus thermal emission.
           */
             const ArrayFM Gamma(A*cM.max(0.0).replicate(nF,1)); // Eq. 44
-//          const ArrayF gain((cdp.polarityFM>0.0).select(Gamma,0.0).rowwise().sum().transpose()); // like defects absorbed
+            const ArrayF gain((cdp.polarityFM>0.0).select(Gamma,0.0).rowwise().sum().transpose()); // like defects absorbed
             // Coalescence happens when the loops grow into each other, so its climb speed is that of the NET growth:
             // like defects absorbed - opposite defects absorbed - thermal emission (vacancy families), in content.
             // A family that shrinks (net<0) does not coalesce by this channel. The report and the 0D model use the
             // gain of like defects only, which keeps coalescence active at saturation but is not a growth speed:
             // a loop absorbing 101 v and 100 i would move 50 times faster than one absorbing 2 v and 1 i.
-            const ArrayF net(((cdp.polarityFM*Gamma).rowwise().sum().transpose()-Aemit(n,c,cdp.captureLength(n,c))).max(0.0)); // net content gained by growth, per atom and unit time
+            // Now using the gain (report form) so that coalescence stays active at saturation, consistent with the calibrated cLL, cLN.
+//          const ArrayF net(((cdp.polarityFM*Gamma).rowwise().sum().transpose()-Aemit(n,c,cdp.captureLength(n,c))).max(0.0)); // net content gained by growth, per atom and unit time
             const ArrayFB active(cdp.populated(n,c) && ((cdp.cLL>0.0) || (cdp.cLN>0.0)));
             const ArrayF m(active.select(c/n,1.0)); // defects per cluster (1 where not used)
             const ArrayF r(cdp.shapeInterpolation(m,cdp.pyramidRadius(m),cdp.loopRadius(m))); // effective radius R_k (Eq. 30), as in the absorption
             const ArrayF N(n/cdp.omega); // loops per unit volume
 //          const ArrayF vAbs(0.5*r*gain/c); // loop-form growth speed dr/dt = r*gain/(2c), with r the effective radius (as in MoDELib3); the exact blended derivative would add a dS/dm term
 //          const ArrayF vAbs(0.5*r*net/c); // loop-form growth speed dr/dt = r*net/(2c), with r the effective radius; the exact blended derivative would add a dS/dm term
-            const ArrayF vAbs(cdp.effectiveRadiusDerivative(m)*m*net/c); // dR/dt = dR/dm * dm/dt, with dm/dt = m*net/c the net growth per cluster and dR/dm that of the effective radius, change of shape included
+//          const ArrayF vAbs(cdp.effectiveRadiusDerivative(m)*m*net/c); // dR/dt = dR/dm * dm/dt, with dm/dt = m*net/c the net growth per cluster and dR/dm that of the effective radius, change of shape included
+            const ArrayF vAbs(cdp.effectiveRadiusDerivative(m)*m*gain/c); // climb activity of the loop edge from the like defects absorbed (report Eq. 37/43, 0D model, in which cLL and cLN were calibrated), with dR/dm of the effective radius
             const ArrayF rLL(r.min(N.pow(-1.0/3.0)));
             const ArrayF nuLL(cdp.cLL*vAbs*N.pow(1.0/3.0));
             const ArrayF phiLL(1.0-(-cdp.kappaLL*4.0/3.0*M_PI*rLL*rLL*rLL*N).exp());
@@ -328,7 +381,8 @@ namespace model
             const ArrayF L(cdp.captureLength(n,c)); // capture lengths, shared by the absorption and the emission
             const ArrayFM A(absorptionCoefficients(n,c,L)); // computed once, shared by Gc, DeltaN and DeltaC
 
-            nDot=Nnuc(cM,chi)-an(n,c)-DeltaN(cM,n,c,A); // Eq. (36)
+//          nDot=Nnuc(cM,chi)-an(n,c)-DeltaN(cM,n,c,A); // Eq. (36)
+            nDot=Nnuc(cM,chi)-an(n,c)-anShrink(cM,n,c,A)-DeltaN(cM,n,c,A); // Eq. (36), with the clusters lost by shrinking
             cDot=PI(chi)+Gc(cM,n,c,A)+snuc(cM,chi)-Ac(n,c)-Aemit(n,c,L)-DeltaC(cM,n,c,A); // Eq. (41)
         }
 

@@ -78,6 +78,11 @@ namespace model
         const std::unique_ptr<ClusterDynamicsFEM<dim>> clusterDynamicsFEM;
         UniformControllerContainerType uniformControllers;
         bool discreteLoopsInitialized; // true once the immobile fields have been converted to discrete loops
+        // Adaptive time step (optional keys of ClusterDynamics.txt): small steps while the immobile fields change fast, growing up to dtMax
+        const double dtInitial; // first time step [b/cs], from cdTimeStepInitial_dpa. <=0: the time step is dtMax
+        const double dtGrowth; // largest ratio between consecutive time steps, cdTimeStepGrowth
+        const double dtTolerance; // largest relative change of the immobile fields in one time step, cdTimeStepTolerance
+        double nextDt; // time step proposed for the next step [b/cs]
 
         
 //        const int nodeListInternalExternal;
@@ -111,6 +116,7 @@ namespace model
 
         void initializeDiscreteClimbLoops();
         void updateNucleationFractions();
+        void updateNextDt(const Eigen::VectorXd& oldImmobileDofs,const double& dt);
         
         
         static UniformControllerContainerType getUniformControllers(const DislocationDynamicsBase<dim>& ddBase,const ClusterDynamicsParameters<dim>& cdp);

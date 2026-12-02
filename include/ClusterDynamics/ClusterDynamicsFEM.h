@@ -173,6 +173,7 @@ namespace model
         void solveMobileClusters(const bool hasDiscreteLoops);
 //        void solveImmobileClusters();
         void updateImmobileClusters(const double dt);
+        Eigen::VectorXd patchAveragedMobileDofs() const;
         void scaleImmobileFamily(const int& family,const double& factor);
         Eigen::Matrix<double,iSize,1> getImmobileFloors() const;
         void applyImmobileFloors(Eigen::VectorXd& immobileDofs) const;

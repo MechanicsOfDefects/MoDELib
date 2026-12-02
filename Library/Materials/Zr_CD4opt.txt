@@ -49,29 +49,29 @@ enabledSecondPhases=;
 #- ClusterDynamics -#
 doseRate_dpaPerSec=1.0e-7; 		                            # [dpa/s] irradiation dose rate
 mobileSpeciesVector=-1 +1 +2 +3;                            # [ ... v i 2i 3i ... ]
-mobileSpeciesCascadeFractions=0.995 0.97788714 0.01 0.01;   # fractions of the cascade defects born as each mobile species. The remainder of the vacancies (0.005) and of the interstitials (0.00211286) is born in immobile clusters
+mobileSpeciesCascadeFractions=0.999 0.97788714 0.01 0.01;   # fractions of the cascade defects born as each mobile species. The remainder of the vacancies and of the interstitials is born in immobile clusters
 mobileSpeciesRelRelaxVol=0.405 1.2 1.2 1.2; 	            # [-] relative relaxation volume
 mobileSpeciesEnergyFormation_eV=1.6 3.0 6.0 8.0; 	        # [eV]  formation energy
 mobileSpeciesBindingEnergy_eV= 0 0 1.42 3.0;                # [eV] binding energy of each mobile cluster, for its dissociation (2i, 3i). The entries of the single v and i are not used
 mobileSpeciesEnergyMigration_eV=1.20 0.0 0.0 1.2 0.0 1.2
-                                0.76 0.0 0.0 0.76 0.0 0.76
-                                0.55 0.0 0.0 0.55 0.0 0.70
-                                0.50 0.0 0.0 0.50 0.0 0.65;  # [eV] migration energies, components [11 12 13 22 23 33]. The slower jump frequency of 2i and 3i (1.36292 eV) is in the reaction prefactors
+                                0.86 0.0 0.0 0.86 0.0 0.90 
+                                0.72 0.0 0.0 0.72 0.0 0.80 
+                                0.72 0.0 0.0 0.72 0.0 0.80;  # [eV] migration energies, components [11 12 13 22 23 33]. The slower jump frequency of 2i and 3i (1.36292 eV) is in the reaction prefactors
 mobileSpeciesD0_SI=5.21645e-7 0.0 0.0 5.21645e-7 0.0 5.21645e-7
                    5.21645e-7 0.0 0.0 5.21645e-7 0.0 5.21645e-7
                    5.21645e-7 0.0 0.0 5.21645e-7 0.0 5.21645e-7
                    5.21645e-7 0.0 0.0 5.21645e-7 0.0 5.21645e-7; # [m^2/s] pre-exponential diffusion coefficients, components [11 12 13 22 23 33]
 computeReactions=1;
 reactionPrefactorMap=-1 -1 0.0
-             -1  1 2
-             -1  2 1
-             -1  3 1
-              1  1 1
-              1  2 1
-              1  3 1
-              2  2 1
-              2  3 1
-              3  3 1; # Reaction map between species (species,species,reaction prefactor). At 573 K the rate coefficients are the sums of the jump frequencies of the reactants
+             -1  1 0.773363
+             -1  2 2.039512e-04
+             -1  3 1.826184e-04
+              1  1 1.546726
+              1  2 0.742786
+              1  3 0.665093
+              2  2 1.396465e-03
+              2  3 6.276966e-04
+              3  3 6.276966e-04; # Reaction map between species (species,species,reaction prefactor). At 573 K the rate coefficients are the sums of the jump frequencies of the reactants
 
 #- Immobile Species -#
 immobileSpeciesVector=-1 +1 +1 +1;              # [c a1 a2 a3], loop sign vectors
@@ -83,26 +83,28 @@ immobileSpeciesRelRelaxVol= 0.1 0.01 0.01 0.01; # [-] relaxation volume of the c
 #- Initial Defect Densities -#
 initialImmobileClusters_SI= 0 0 0 0 0 0 0 0;        # [m^-3] and [-] initial number densities and defect contents of the families
 dislocationSinkDensity_SI=1.88e14;                  # [m^-2] density of the dislocation network: sink of the mobile species and target of loop-network coalescence
-mobileDislocationSinkEfficiency=1 1.01 1.01 1.01;   # [-] sink efficiency (bias) of the network for each mobile species [v,i,2i,3i]. Sink strength = efficiency*density
+mobileDislocationSinkEfficiency=1 1 1 1;   # [-] sink efficiency (bias) of the network for each mobile species [v,i,2i,3i]. Sink strength = efficiency*density
+mobileTrapSinkStrength_SI=0 0 2.5e14 1.0e15;             # [m^-2] sink strength of the solute traps for each mobile species [v,i,2i,3i], k2_trap=4*pi*r_trap*C_trap/Omega (2e15: r_trap=2b, C_trap~6 appm). The content trapped nucleates the immobile clusters. 0: no traps
 
 #- Bi-Pyramids -#
 shapeTransitionWidth = 0.15;                # [-] controls width of sigmoid (steepness)
-shapeTransitionMinSize = 10 1 1 1;      # [-]  number of defects below which a cluster is a bi-pyramid
-shapeTransitionMaxSize = 10000 2 2 2;   # [-] number of defects above which a cluster is a loop
+shapeTransitionMinSize = 400 0 0 0;      # [-]  number of defects below which a cluster is a bi-pyramid
+shapeTransitionMaxSize = 1500 0 0 0;   # [-] number of defects above which a cluster is a loop
+shapeFactor = 0.4 1.0 1.0 1.0;              # [-] sink strength of the bi-pyramid shape relative to a void of the same radius (0.4 for <c>, Maron et al. 2024). 1: void-like
 
 #- Kinetics of the immobile clusters -#
 clusterBindingEnergy_eV=1.5 0 0 0;          # [eV] binding energy of a vacancy to the clusters of each vacancy family, for thermal emission (Eq. 53). Not used for the interstitial families
-nucleatedClusterSize=200 200 200 200;       # [-] number of defects in a new cluster
+nucleatedClusterSize=100 150 150 150;       # [-] number of defects in a new cluster
 clusterDissolutionRatePrefactor=0.95 0 0 0; # [1/s] dissolution rate of the clusters of each immobile family, prefactor (=1/tau0_vLoop_SI for the vacancy family). 0: no dissolution
-clusterDissolutionEnergy=0.36 0 0 0;        # [eV] dissolution rate of the clusters of each immobile family, activation energy
-cLL=0.162 120.577 120.577 120.577;          # [-] rate coefficient of like-loop coalescence
-cLN=2.958 1130.85 1130.85 1130.85;          # [-] rate coefficient of loop-network coalescence
+clusterDissolutionEnergy=0.47 0 0 0;        # [eV] dissolution rate of the clusters of each immobile family, activation energy
+cLL=0.162 120.577 120.577 120.577;          # [-] rate coefficient of like-loop coalescence 120.577
+cLN=2.958 300.85 300.85 300.85;          # [-] rate coefficient of loop-network coalescence 1130.85
 kappaLL=2.0;                                # [-] overlap coefficient of like-loop coalescence
 kappaLN=0.4;                                # [-] overlap coefficient of loop-network coalescence
-immobileSpeciesBias=1.00 1.00 1.00 1.00
-                    1.00 1.2 1.2 1.2
-                    1.00 1.2 1.2 1.2
-                    1.00 1.2 1.2 1.2;    # [-] capture bias of each immobile family [c a1 a2 a3] (rows) for the mobile species [v,i,2i,3i] (columns), fitted factor included (Q of the report for <c>). The code multiplies by the diffusion-anisotropy factor
+immobileSpeciesBias=1.00 1.0 1.0 1.0
+                    1.00 1.05 1.05 1.05
+                    1.00 1.05 1.05 1.05
+                    1.00 1.05 1.05 1.05;    # [-] capture bias of each immobile family [c a1 a2 a3] (rows) for the mobile species [v,i,2i,3i] (columns), fitted factor included (Q of the report for <c>). The code multiplies by the diffusion-anisotropy factor
 
 #- Discretization -#
 clusterDiscretizationTime=0.5e30;                   # [s] time of the conversion

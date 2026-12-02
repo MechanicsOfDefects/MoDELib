@@ -91,7 +91,8 @@ template struct InvDscaling<3>;
     /* init */,R1((cdp.mobileDissociationRate+cdp.mobileOtherSinkRate).eval())
     /* init */,mBWF((test(grad(iDs*mobileClusters)),-cdp.omega*this->mobileFlux)*dV+(test(iDs*mobileClusters),R1*(-1.0*mobileClusters))*dV)
     /* init */,dmBWF((test(grad(iDs*mobileClustersIncrement)),-cdp.omega*(FluxMatrix<dim>(this->cdp)*grad(mobileClustersIncrement)))*dV)   
-    /* init */,mSolver(true,FLT_EPSILON)
+//    /* init */,mSolver(true,FLT_EPSILON)
+    /* init */,mSolver(false,FLT_EPSILON) // iterative (BiCGSTAB): the direct LU runs out of memory on fine meshes
     /* init */,solverInitialized(false)
     /* init */,mobileFieldInitialized(false)
     /* init */,cascadeGlobalProduction(((test(iDs*this->mobileClusters),make_constant(this->cdp.G))*dV).globalVector())
@@ -206,13 +207,60 @@ template struct InvDscaling<3>;
 
 
     template<int dim>
+    Eigen::VectorXd ClusterDynamicsFEM<dim>::patchAveragedMobileDofs() const
+    {/*!\returns the mobile concentrations at the nodes averaged over the elements that share
+      * each node (volume weighted, element mean of its nodal values). Used only as the input
+      * of the immobile rate equations.
+      */
+        const Eigen::VectorXd& c(mobileClusters.dofVector());
+        Eigen::VectorXd sum(Eigen::VectorXd::Zero(c.size()));
+        Eigen::VectorXd w(Eigen::VectorXd::Zero(c.size()/mSize));
+        for(const auto& pair : ddBase.fe->elements())
+        {
+            const auto& ele(pair.second);
+            Eigen::Matrix<double,mSize,1> mean(Eigen::Matrix<double,mSize,1>::Zero());
+            for(int n=0;n<ele.nodesPerElement;++n)
+            {
+                mean+=c.template segment<mSize>(ele.node(n).gID*mSize);
+            }
+            mean/=ele.nodesPerElement;
+            const double v(ele.simplex.vol0);
+            for(int n=0;n<ele.nodesPerElement;++n)
+            {
+                const size_t g(ele.node(n).gID);
+                sum.template segment<mSize>(g*mSize)+=v*mean;
+                w(g)+=v;
+            }
+        }
+        for(long int g=0;g<w.size();++g)
+        {
+            if(w(g)>0.0)
+            {
+                sum.template segment<mSize>(g*mSize)/=w(g);
+            }
+        }
+        return sum;
+    }
+
+    template<int dim>
     void ClusterDynamicsFEM<dim>::updateImmobileClusters(const double dt)
     {
         // implicit integration of the rate equations at each node, with the mobile field of the last solve
         std::cout<<", immobile ODE solver (CVODE)"<<std::flush;
         const auto t0= std::chrono::system_clock::now();
         Eigen::VectorXd& immobileDofs(TrialBase<ImmobileTrialType>::dofVector());
-        immobileSpeciesSolver.integrate(mobileClusters.dofVector(),immobileDofs,nucleationFractions,dt);
+//      immobileSpeciesSolver.integrate(mobileClusters.dofVector(),immobileDofs,nucleationFractions,dt);
+        immobileSpeciesSolver.integrate(patchAveragedMobileDofs(),immobileDofs,nucleationFractions,dt); // mobile values averaged over the element patch of each node: the node-to-node wiggles of the P2 solution near the surfaces do not select the state of single nodes
+        // The Dirichlet nodes of the mobile species (free surfaces, grain boundaries) are sinks for the
+        // immobile clusters too: clusters there are absorbed, so their fields return to the floors
+        for(const auto& bc : TrialBase<MobileTrialType>::dirichletConditions())
+        {
+            const long int node(bc.first/mSize);
+            for(int j=0;j<iSize;++j)
+            {
+                immobileDofs(node*iSize+j)=0.0;
+            }
+        }
         applyImmobileFloors(immobileDofs);
         std::cout<<", "<<immobileSpeciesSolver.lastInternalSteps()<<" internal steps, at most "<<immobileSpeciesSolver.lastMaxInternalSteps()<<" at a node"
         /*     */<<magentaColor<<" ["<<(std::chrono::duration<double>(std::chrono::system_clock::now()-t0)).count()<<" sec]"<<defaultColor<<std::endl;
