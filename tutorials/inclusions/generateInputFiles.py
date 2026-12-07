@@ -41,8 +41,8 @@ setInputVariable('inputFiles/'+DDfile,'timeSteppingMethod','adaptive') # adaptiv
 setInputVariable('inputFiles/'+DDfile,'dxMax','10') # max nodal displacement for when timeSteppingMethod=adaptive
 setInputVariable('inputFiles/'+DDfile,'use_velocityFilter','1') # don't filter velocity if noise is enabled
 setInputVariable('inputFiles/'+DDfile,'alphaLineTension','1.0') # dimensionless scale factor in for line tension forces
-setInputVariable('inputFiles/'+DDfile,'Lmin','25')  # min segment length (in Burgers vector units)
-setInputVariable('inputFiles/'+DDfile,'Lmax','150')  # max segment length (in Burgers vector units)
+setInputVariable('inputFiles/'+DDfile,'Lmin','10')  # min segment length (in Burgers vector units)
+setInputVariable('inputFiles/'+DDfile,'Lmax','50')  # max segment length (in Burgers vector units)
 setInputVariable('inputFiles/'+DDfile,'outputQuadraturePoints','1')  # output quadrature data
 setInputVariable('inputFiles/'+DDfile,'glideSolverType','Galerkin')  # type of glide solver, or none
 setInputVariable('inputFiles/'+DDfile,'climbSolverType','none')  # type of clim solver, or none

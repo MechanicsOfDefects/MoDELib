@@ -30,7 +30,7 @@ setInputVariable('inputFiles/'+DDfile,'use_velocityFilter','1') # don't filter v
 setInputVariable('inputFiles/'+DDfile,'alphaLineTension','1.0') # dimensionless scale factor in for line tension forces
 setInputVariable('inputFiles/'+DDfile,'Lmin','25')  # min segment length (in Burgers vector units)
 setInputVariable('inputFiles/'+DDfile,'Lmax','150')  # max segment length (in Burgers vector units)
-setInputVariable('inputFiles/'+DDfile,'outputQuadraturePoints','1')  # output quadrature data
+setInputVariable('inputFiles/'+DDfile,'outputQuadraturePoints','0')  # output quadrature data
 setInputVariable('inputFiles/'+DDfile,'glideSolverType','Galerkin')  # type of glide solver, or none
 setInputVariable('inputFiles/'+DDfile,'climbSolverType','none')  # type of clim solver, or none
 setInputVariable('inputFiles/'+DDfile,'crossSlipModel','0')  # crossSlipModel
@@ -48,7 +48,8 @@ elasticDeformatinoFile='ElasticDeformation.txt';
 elasticDeformatinoFileTemplate='../../Library/ElasticDeformation/'+elasticDeformatinoFile;
 print("\033[1;32mCreating  elasticDeformatinoFile\033[0m")
 shutil.copy2(elasticDeformatinoFileTemplate,'inputFiles/'+elasticDeformatinoFile)
-setInputVector('inputFiles/'+elasticDeformatinoFile,'ExternalStress0',np.array([0.0,0.0,0.01,0.0,0.0,0.0]),'applied stress')
+setInputVector('inputFiles/'+elasticDeformatinoFile,'ExternalStrainRate',np.array([0.0,0.0,1e-9,0.0,0.0,0.0]),'applied stress')
+setInputVector('inputFiles/'+elasticDeformatinoFile,'stiffnessRatio',np.array([0.0,0.0,1.0e20,0.0,0.0,0.0]),'applied stress')
 
 # Create polycrystal.txt using local material file
 meshFile='unitCube24.msh';
@@ -75,7 +76,7 @@ microstructureFileLocal='inputFiles/microstructureFile'+str(microstructureFileID
 microstructureFiles.append('microstructureFile'+str(microstructureFileID)+'.txt')
 print("\033[1;32mCreating  microstructureFile"+str(microstructureFileID)+"\033[0m")
 shutil.copy2(microstructureFileTemplate,microstructureFileLocal) # target filename is /dst/dir/file.ext
-setInputVariable(microstructureFileLocal,'targetDensity_SI','1e13')
+setInputVariable(microstructureFileLocal,'targetDensity_SI','1e14')
 setInputVariable(microstructureFileLocal,'radiusDistributionMean_SI','1e-07')
 setInputVariable(microstructureFileLocal,'radiusDistributionStd_SI','0e-07')
 setInputVector(microstructureFileLocal,'allowedGrainIDs',np.array([-1]),'set of grain IDs where loops are allowed. Use -1 for all grains')

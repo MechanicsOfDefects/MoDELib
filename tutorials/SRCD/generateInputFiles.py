@@ -28,7 +28,8 @@ setInputVariable('inputFiles/'+DCfile,'dtMax','3.4e18')  # time step (in b/cs); 
 setInputVariable('inputFiles/'+DCfile,'outputFrequency','1')  # output frequency
 
 # Make a local copy of material file, and modify that copy if necessary
-materialFile='Zr4_Fitted.txt';
+#materialFile='Zr4_Fitted.txt';
+materialFile='Zr_BMD19.txt';
 materialFileTemplate='../../Library/Materials/'+materialFile;
 print("\033[1;32mCreating  materialFile\033[0m")
 shutil.copy2(materialFileTemplate,'inputFiles/'+materialFile)

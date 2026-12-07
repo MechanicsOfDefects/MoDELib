@@ -253,3 +253,7 @@ Timestep and coupling fixture regressions:
   Periodic seam subdivision now restricts the physical Catmull-Rom cubic instead
   of fitting independent cubics on shrinking seam pieces. This prevents artificial
   line-tension spikes and their exponential amplification in climb concentration.
+
+frankLoopBoundaryClearance checks density-generated centers against every grain
+physical/grain boundary, exclusion of same-grain periodic faces, bounded rejection for impossible clearance with
+overlap exclusion disabled, zero-factor compatibility and nonfinite input.

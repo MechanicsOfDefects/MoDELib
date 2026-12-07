@@ -30,6 +30,7 @@ namespace model
         double radiusDistributionStd;
         bool areVacancyLoops;
         bool avoidOverlappingLoops;
+        double boundaryDistanceFactor; // <=0 disables center-to-grain-boundary clearance
         int maxPlacementAttempts; // consecutive failures before aborting exclusion placement
         std::vector<int> allowedGrainIDs;
         std::vector<int> allowedPlaneIDs;

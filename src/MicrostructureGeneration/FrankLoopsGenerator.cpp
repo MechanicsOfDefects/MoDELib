@@ -59,7 +59,8 @@ namespace model
         if(spec.targetDensity>0.0)
         {
             spec.validateDiscretization();
-            if(spec.avoidOverlappingLoops && spec.maxPlacementAttempts<=0)
+            const bool constrainedPlacement=spec.avoidOverlappingLoops || spec.boundaryDistanceFactor>0.0;
+            if(constrainedPlacement && spec.maxPlacementAttempts<=0)
             {
                 throw std::invalid_argument("Frank loop maxPlacementAttempts must be positive");
             }
@@ -85,13 +86,13 @@ namespace model
             int failedAttempts=0;
             while(density<spec.targetDensity)
             {
-                if(spec.avoidOverlappingLoops && failedAttempts>=spec.maxPlacementAttempts)
+                if(constrainedPlacement && failedAttempts>=spec.maxPlacementAttempts)
                 {
                     throw std::runtime_error("Frank loop exclusion placement exhausted maxPlacementAttempts; achieved density="
                         +std::to_string(density)+", target="+std::to_string(spec.targetDensity)
-                        +". Reduce density/radii or increase maxPlacementAttempts.");
+                        +". Reduce density/radii/boundaryDistanceFactor or increase maxPlacementAttempts.");
                 }
-                if(spec.avoidOverlappingLoops)
+                if(constrainedPlacement)
                 {
                     ++failedAttempts;
                 }
@@ -111,7 +112,7 @@ namespace model
                     try
                     {
                         const bool isVL(spec.areVacancyLoops>0);
-                        if(!generateSingle(mg,pID,L0.cartesian(),radius,sides,isVL,spec.avoidOverlappingLoops))
+                        if(!generateSingle(mg,pID,L0.cartesian(),radius,sides,isVL,spec.avoidOverlappingLoops,spec.boundaryDistanceFactor))
                         {
                             continue;
                         }
@@ -165,7 +166,7 @@ FrankLoopsGenerator::FrankLoopsGenerator(const FrankLoopsIndividualSpecification
         
     }
 
-    bool FrankLoopsGenerator::generateSingle(MicrostructureGenerator& mg,const int& pID,const VectorDimD& center,const double& radius,const size_t& sides,const bool& isVacancyLoop,const bool avoidOverlap)
+    bool FrankLoopsGenerator::generateSingle(MicrostructureGenerator& mg,const int& pID,const VectorDimD& center,const double& radius,const size_t& sides,const bool& isVacancyLoop,const bool avoidOverlap,const double boundaryDistanceFactor)
     {
         std::pair<bool,const Simplex<3,3>*> found(mg.ddBase.mesh.search(center));
         if(!found.first)
@@ -187,6 +188,27 @@ FrankLoopsGenerator::FrankLoopsGenerator(const FrankLoopsIndividualSpecification
             GlidePlaneKey<3> glidePlaneKey(planeIndex, planeBase);
             std::shared_ptr<PeriodicGlidePlane<3>> glidePlane(mg.ddBase.dislocationDynamics().periodicGlidePlaneFactory.get(glidePlaneKey));
             const VectorDimD P0(glidePlane->referencePlane->snapToPlane(center));
+            // Use the final plane-snapped center, not the proposed lattice point.
+            // Grains are convex; inward distance to every supporting face plane
+            // gives clearance from physical surfaces and grain boundaries.
+            if(boundaryDistanceFactor>0.0)
+            {
+                const double clearance=boundaryDistanceFactor*radius;
+                for(const auto& entry:grain->region.faces())
+                {
+                    const auto& face=*entry.second;
+                    // A seam continuing the same grain is not a boundary.
+                    // A periodic interface into a different grain still is a GB.
+                    if(face.periodicFacePair.second && face.regionIDs==face.periodicFacePair.second->regionIDs)
+                    {
+                        continue;
+                    }
+                    if(face.outNormal(grainID).dot(face.center()-P0)<clearance)
+                    {
+                        return false;
+                    }
+                }
+            }
             if(avoidOverlap && mg.frankLoopSpheres.overlaps(P0,radius,mg.ddBase.mesh.periodicBasis()))
             {
                 return false;

@@ -26,6 +26,7 @@ namespace model
     /* init */,radiusDistributionStd(0.0)
     /* init */,areVacancyLoops(true)
     /* init */,avoidOverlappingLoops(false)
+    /* init */,boundaryDistanceFactor(0.0)
     /* init */,maxPlacementAttempts(10000)
     /* init */,allowedGrainIDs({-1})
     /* init */,allowedPlaneIDs({-1})
@@ -42,6 +43,7 @@ namespace model
     /* init */,radiusDistributionStd(targetDensity>0.0? this->parser->readScalar<double>("radiusDistributionStd_SI",true) : 0.0)
     /* init */,areVacancyLoops(targetDensity>0.0? this->parser->readScalar<int>("areVacancyLoops",true) : 1)
     /* init */,avoidOverlappingLoops(this->parser->readStringVector("avoidOverlappingLoops").empty()? false : this->parser->readScalar<int>("avoidOverlappingLoops",true)!=0)
+    /* init */,boundaryDistanceFactor(this->parser->readStringVector("boundaryDistanceFactor").empty()? 0.0 : this->parser->readScalar<double>("boundaryDistanceFactor",true))
     /* init */,maxPlacementAttempts(this->parser->readStringVector("maxPlacementAttempts").empty()? 10000 : this->parser->readScalar<int>("maxPlacementAttempts",true))
     /* init */,allowedGrainIDs(this->parser->readArray<int>("allowedGrainIDs",true))
     /* init */,allowedPlaneIDs(this->parser->readArray<int>("allowedPlaneIDs",true))
@@ -50,6 +52,10 @@ namespace model
     }
     void FrankLoopsDensitySpecification::validateDiscretization() const
     {
+        if(!std::isfinite(boundaryDistanceFactor))
+        {
+            throw std::invalid_argument("Frank loop boundaryDistanceFactor must be finite");
+        }
         if(!std::isfinite(targetSegmentLength) || targetSegmentLength<0.0 ||
            (targetSegmentLength==0.0 && numberOfSides<3))
         {

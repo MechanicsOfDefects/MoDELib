@@ -705,3 +705,8 @@ endif()
 add_executable(testObstaclePhase testObstaclePhase.cpp)
 target_link_libraries(testObstaclePhase PRIVATE MoDELib)
 add_test(NAME obstaclePhase COMMAND testObstaclePhase ${PROJECT_SOURCE_DIR})
+
+add_executable(testFrankLoopBoundaryClearance testFrankLoopBoundaryClearance.cpp)
+target_link_libraries(testFrankLoopBoundaryClearance PRIVATE MoDELib)
+add_test(NAME frankLoopBoundaryClearance COMMAND testFrankLoopBoundaryClearance "${PROJECT_SOURCE_DIR}")
+set_tests_properties(frankLoopBoundaryClearance PROPERTIES LABELS "numerical" TIMEOUT 60)

@@ -125,7 +125,6 @@ namespace model
             return *this;
         }
         
-        
         LoopLinkContainerType& loopLinks()
         {
             return *this;
@@ -204,7 +203,6 @@ namespace model
             }
             return std::make_pair(SharedLoopNodePtrType(nullptr),SharedLoopNodePtrType(nullptr));
         }
-        
         
     protected:
         // Derived networks reconcile contours while retaining unchanged links.
@@ -354,8 +352,6 @@ namespace model
             }
         }
         
-       
-
         void removeLoopNode(const SharedLoopNodePtrType& node)
         {
             // std::cout<<" Starting to remove loopNode "<<std::endl;
@@ -517,118 +513,3 @@ namespace model
     
 }
 #endif
-
-
-//Giacomo Version (Original Version Working Contraction does not happen if Ni loop nodes is changed by the cutLoop Operation)
-// bool contractNetworkNodes(const SharedNetworkNodePtrType& Ni,const SharedNetworkNodePtrType& Nj)
-// {
-//     if(Nj->isContractableTo(Ni))
-//     {
-//         std::deque<std::pair<const LoopNodeType* const,const LoopNodeType* const>> loopNodesToContract;
-//         std::deque<std::pair<const size_t,      const size_t>> loopNodesToReassign;
-
-
-//         // Contraction should get a precendence over reassignment
-//         for(const auto& loopNodeI : Ni->loopNodes())
-//         {
-//                 for(const auto& loopNodeJ : Nj->loopNodes())
-//                 {
-//                     if(loopNodeJ->isContractableTo(loopNodeI))
-//                     {// this implies loopNodeI and loopNodeJ in same loop
-//                         std::cout<<"Contractable loop nodes  "<<loopNodeI->tag()<<" -> "<<loopNodeJ->tag()<<std::endl;
-//                         // std::cout<<"Contractable loop nodes networkID "<<loopNodeI->networkNode->sID<<" -> "<<loopNodeJ->networkNode->sID<<std::endl;
-//                         loopNodesToContract.emplace_back(loopNodeI,loopNodeJ);
-//                     }
-//                     else
-//                     {// two cases: 1) loopNodeI and loopNodeJ in different loops 2) loopNodeI and loopNodeJ in same loop but notContractable
-//                         std::cout<<"Assignable loop nodes "<<loopNodeI->tag()<<" -> "<<loopNodeJ->tag()<<std::endl;
-//                         // std::cout<<"Assignable loop nodes networkID "<<loopNodeI->networkNode->sID<<" -> "<<loopNodeJ->networkNode->sID<<std::endl;
-//                         loopNodesToReassign.emplace_back(loopNodeI->sID,loopNodeJ->sID);
-//                     }
-//                 }
-//         }
-        
-//         std::cout<<"LoopNodesToContract=>reassign size "<<loopNodesToContract.size()<<"=>"<<loopNodesToReassign.size()<<std::endl;
-//         for(const auto pair : loopNodesToContract)
-//         {
-//             contractLoopNodes(pair.first,pair.second);
-//         }
-        
-//         // std::cout<<"Loop Node Contraction successful "<<std::endl;
-
-//         for (auto &pair : loopNodesToReassign)
-//         {
-//             auto loopNodeIPtr(loopNodes().get(pair.first));
-//             auto loopNodeJPtr(loopNodes().get(pair.second));
-//             if (loopNodeIPtr && loopNodeJPtr)
-//             {
-//                 loopNodeJPtr->networkNode->removeLoopNode(loopNodeJPtr.get());
-//                 loopNodeJPtr->networkNode = loopNodeIPtr->networkNode;
-//                 loopNodeJPtr->networkNode->addLoopNode(loopNodeJPtr.get());
-                
-//                 if (loopNodeJPtr->prev.second)
-//                 {
-//                     loopNodeJPtr->prev.second->resetNetworkLink();
-//                 }
-//                 if (loopNodeJPtr->next.second)
-//                 {
-//                     loopNodeJPtr->next.second->resetNetworkLink();
-//                 }
-//             }
-//         }
-//         std::cout<<"After contraction and reassignemnt "<<std::endl;
-//         std::cout<<"Ni "<<std::endl;
-//         for (const auto& niLN : Ni->loopNodes())
-//         {
-//             std::cout<<niLN->tag()<<std::endl;
-//         }
-//         std::cout<<"Nj "<<std::endl;
-//         for (const auto& njLN : Nj->loopNodes())
-//         {
-//             std::cout<<njLN->tag()<<std::endl;
-//         }
-
-//         return true;
-//     }
-
-//     return false;
-// }
-
-
-//Giacomo Version
-// void removeLoopNode(const SharedLoopNodePtrType& node)
-// {
-//     // std::cout<<" Starting to remove loopNode "<<std::endl;
-//     if(node)
-//     {
-//         const auto loop(node->loop());
-//         std::cout<<" LoopNodes size of the loop "<<node->loop()->isLoop()<<" "<<node->loop()->linkSequence().size()<<std::endl;
-//         if(loop)
-//         {
-//             std::cout<<"Getting prev"<<std::endl;
-//             std::cout<<" Checking previous "<<(node->prev.first==nullptr)<<std::endl;
-//             std::cout<<" Checking next "<<(node->next.first==nullptr)<<std::endl;
-//             const SharedLoopNodePtrType prev(loopNodes().get(node->prev.first->key));
-//             // std::cout<<"Getting Next"<<std::endl;
-//             const SharedLoopNodePtrType next(loopNodes().get(node->next.first->key));
-//             // std::cout<<"Moving onto disconnecting"<<std::endl;
-//             if(prev)
-//             {
-//                 // std::cout<<"Disconnecting Prev"<<std::endl;
-//                 disconnect(prev,node,loop);
-//             }
-//             if(next)
-//             {
-//                 // std::cout<<"Disconnecting Next"<<std::endl;
-
-//                 disconnect(node,next,loop);
-//             }
-//             if(prev && next)
-//             {
-//                 // std::cout<<"Connecting Prev and Next"<<std::endl;
-
-//                 connect(prev,next,loop);
-//             }
-//         }
-//     }
-// }

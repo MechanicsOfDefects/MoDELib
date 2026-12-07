@@ -13,3 +13,5 @@ allowedPlaneIDs=0; # set of plane IDs containing the loops. Use -1 for random pl
 # Individual loops are recorded but their explicitly requested placement is not rejected.
 avoidOverlappingLoops=1; # exclude overlapping spheres; 0 or omission preserves legacy placement
 maxPlacementAttempts=10000; # consecutive rejected placements; abort if density cannot be reached
+
+boundaryDistanceFactor=0; # center clearance >= factor*radius from physical surfaces and grain boundaries (same-grain periodic faces excluded); <=0 disables

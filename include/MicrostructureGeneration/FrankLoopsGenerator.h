@@ -48,7 +48,7 @@ namespace model
         
         typedef Eigen::Matrix<double,3,1> VectorDimD;
         
-        static bool generateSingle(MicrostructureGenerator& mg,const int& pID,const VectorDimD& center,const double& radius,const size_t& sides,const bool& isVacancyLoop,const bool avoidOverlap=false);
+        static bool generateSingle(MicrostructureGenerator& mg,const int& pID,const VectorDimD& center,const double& radius,const size_t& sides,const bool& isVacancyLoop,const bool avoidOverlap=false,const double boundaryDistanceFactor=0.0);
 
     public:
         FrankLoopsGenerator(const FrankLoopsDensitySpecification&,MicrostructureGenerator&);

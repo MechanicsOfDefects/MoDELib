@@ -14,9 +14,11 @@ int main(int argc,char** argv)
         const std::string root(argv[1]);
         model::FrankLoopsDensitySpecification fixed(root+"/Library/Microstructures/frankLoopsDensity.txt");
         require(fixed.targetSegmentLength==0 && fixed.sidesForRadius(100)==20);
-        model::FrankLoopsDensitySpecification annealing(root+"/tutorials/annealing/inputFiles/microstructureFile1.txt");
+        model::FrankLoopsDensitySpecification annealing;
+        annealing.targetSegmentLength=50; // Independent of generated tutorial inputs.
         require(annealing.targetSegmentLength==50 && annealing.sidesForRadius(100)==13);
         model::FrankLoopsDensitySpecification spec;
+        require(spec.boundaryDistanceFactor==0 && fixed.boundaryDistanceFactor==0 && annealing.boundaryDistanceFactor==0);
         require(!spec.avoidOverlappingLoops && spec.maxPlacementAttempts==10000);
         require(fixed.avoidOverlappingLoops && fixed.maxPlacementAttempts==10000);
         model::FrankLoopSphereExclusion exclusion;

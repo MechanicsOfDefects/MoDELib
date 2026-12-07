@@ -126,6 +126,7 @@ shutil.copy2(microstructureFileTemplate,microstructureFileLocal) # target filena
 setInputVariable(microstructureFileLocal,'targetDensity_SI','1e14')
 setInputVariable(microstructureFileLocal,'radiusDistributionMean_SI','2e-08')
 setInputVariable(microstructureFileLocal,'radiusDistributionStd_SI','1e-09')
+setInputVariable(microstructureFileLocal,'boundaryDistanceFactor','3') # center at least three radii from grain boundaries
 setInputVariable(microstructureFileLocal,'targetSegmentLength','50') # [b], radius-dependent nodes (minimum 8)
 setInputVariable(microstructureFileLocal,'areVacancyLoops','1')
 setInputVector(microstructureFileLocal,'allowedGrainIDs',np.array([-1]),'set of grain IDs where loops are allowed. Use -1 for all grains')
@@ -141,6 +142,7 @@ shutil.copy2(microstructureFileTemplate,microstructureFileLocal) # target filena
 setInputVariable(microstructureFileLocal,'targetDensity_SI','5e13')
 setInputVariable(microstructureFileLocal,'radiusDistributionMean_SI','2e-08')
 setInputVariable(microstructureFileLocal,'radiusDistributionStd_SI','1e-09')
+setInputVariable(microstructureFileLocal,'boundaryDistanceFactor','3') # center at least three radii from grain boundaries
 setInputVariable(microstructureFileLocal,'targetSegmentLength','50') # [b], radius-dependent nodes (minimum 8)
 setInputVariable(microstructureFileLocal,'areVacancyLoops','0')
 setInputVector(microstructureFileLocal,'allowedGrainIDs',np.array([-1]),'set of grain IDs where loops are allowed. Use -1 for all grains')
