@@ -18,9 +18,12 @@
 
 #include <DislocationNetwork.h>
 #include <ClusterDynamics.h>
+#include <DislocationDynamics/DislocationConcentrationSources.h>
+#include <DislocationDynamics/GrainDiffusionPeriodicity.h>
 #include <DislocationNucleation.h>
 #include <algorithm>
 #include <Utilities/SolverStageTimer.h>
+#include <FMM/ShiftedBoxNeighbors.h>
 
 
 namespace model
@@ -362,6 +365,8 @@ std::set<int> DislocationNetwork<dim>::getSubCyclingSet(const std::vector<int> &
     void DislocationNetwork<dim>::updateGeometry()
     {
         fieldEvaluator.clear();
+        pointConcentrationEvaluator.reset();
+        pointConcentrationStrengths.resize(0,0);
         VerboseDislocationNetwork(2,"DislocationNetwork::updateGeometry"<<std::endl;);
         for(auto& loop : this->loops())
         {// copmute slipped areas and right-handed normal // TODO: PARALLELIZE THIS LOOP
@@ -621,63 +626,115 @@ std::set<int> DislocationNetwork<dim>::getSubCyclingSet(const std::vector<int> &
     template <int dim>
     typename DislocationNetwork<dim>::VectorMSize DislocationNetwork<dim>::mobileConcentration(const VectorDim& x, const NodeType* const node, const ElementType* const ele,const SimplexDim* const guess) const
     {
-        VectorMSize temp(VectorMSize::Zero());
-        if(climbSolver)
+        if(!climbSolver) { return VectorMSize::Zero(); }
+        VectorDim point=x;
+        const auto context=ddBase.fmmContext;
+        if(context->usesFMM() && ddBase.periodicLatticeBasis.cols() && point.allFinite() &&
+           !context->boxTree->contains(point,boxBoundaryTolerance(context->boxTree->lower(),context->boxTree->upper())))
         {
-            const auto pointGrains(this->pointGrains(x,node,ele,guess));
-            //            std::set<const Grain<dim>*> pointGrains;
-            //            if(node)
-            //            {
-            //                for(const auto& nodeEle : *node)
-            //                {
-            //                    pointGrains.emplace(&ddBase.poly.grain(nodeEle->simplex.region->regionID));
-            //                }
-            //            }
-            //            else
-            //            {
-            //                if(ele)
-            //                {
-            //                    pointGrains.emplace(&ddBase.poly.grain(ele->simplex.region->regionID));
-            //                }
-            //                else
-            //                {
-            //                    const std::pair<bool,const Simplex<dim,dim>*> found(ddBase.mesh.searchWithGuess(x,guess));
-            //                    if(found.first)
-            //                    {
-            //                        pointGrains.emplace(&ddBase.poly.grain(found.second->region->regionID));
-            //                    }
-            //                }
-            //            }
-            
-            if(pointGrains.size())
+            VectorDim center=context->boxTree->physical(VectorDim::Constant(.5));
+            if(node || ele)
             {
-                for(const auto& link : this->networkLinks())
-                {// sum stress field per segment
-                    if(   !link.second.lock()->hasZeroBurgers()
-                       )
+                const auto grains=this->pointGrains(point,node,ele,guess);
+                if(grains.size()==1)
+                {
+                    center.setZero();
+                    const auto& faces=(*grains.begin())->region.faces();
+                    for(const auto& face:faces) { center+=face.second->center(); }
+                    center/=faces.size();
+                }
+            }
+            const Eigen::VectorXd coordinates=ddBase.periodicLatticeBasis.colPivHouseholderQr().solve(point-center);
+            point-=ddBase.periodicLatticeBasis*(coordinates.array()+.5).floor().matrix();
+        }
+        ConcentrationTarget target;
+        for(int c=0;c<dim;++c) { target.position[c]=point[c]; }
+        for(const auto* grain:this->pointGrains(point,node,ele,guess)) { target.grains.push_back(grain->grainID); }
+        return mobileConcentrations({target}).row(0).transpose();
+    }
+
+    template<int dim>
+    Eigen::MatrixXd DislocationNetwork<dim>::mobileConcentrations(const std::vector<ConcentrationTarget>& targets) const
+    {
+        constexpr int m=MicrostructureBase<dim>::mSize;
+        Eigen::MatrixXd result=Eigen::MatrixXd::Zero(targets.size(),m);
+        if(!climbSolver || targets.empty()) { return result; }
+        const auto context=ddBase.fmmContext;
+        if(!context->usesFMM())
+        {
+            // Explicit direct mode only. FMM queries never fall back to image sums.
+            for(std::size_t t=0;t<targets.size();++t)
+            {
+                const auto& point=targets[t];
+                const VectorDim x(point.position[0],point.position[1],point.position[2]);
+                for(const auto& entry:this->networkLinks())
+                {
+                    const auto segment=entry.second.lock();
+                    if(segment->hasZeroBurgers() || segment->grains().size()!=1) { continue; }
+                    const auto grain=(*segment->grains().begin())->grainID;
+                    if(std::find(point.grains.begin(),point.grains.end(),grain)!=point.grains.end())
                     {
-                        
-                        const auto segment(link.second.lock());
-                        const auto segGrains(segment->grains());
-                        std::set<const Grain<dim>*> intersect;
-                        std::set_intersection(pointGrains.begin(), pointGrains.end(), segGrains.begin(), segGrains.end(),
-                                              std::inserter(intersect, intersect.begin()));
-                        if(intersect.size()==1)
-                        {
-                            //                            const int grainID((*intersect.begin())->region.regionID);
-                            //                            StraightDislocationSegment<3> ss(ddBase.poly,segment->source->get_P(),segment->sink->get_P(),segment->burgers());
-                            //                            for(const auto& shift : ddBase.periodicShifts)
-                            //                            {
-                            temp+=segment->clusterConcentration(x,climbSolver->CD->cdp);
-                            
-                            //                                temp+=ss.clusterConcentration(x+shift,grainID, segment->source->climbDirection(), segment->source->climbVelocityScalar , segment->sink->climbDirection(), segment->sink->climbVelocityScalar, climbSolver->CD->cdp);
-                            //                            }
-                        }
+                        result.row(t)+=segment->clusterConcentration(x,climbSolver->CD->cdp).transpose();
                     }
                 }
             }
+            return result;
         }
-        return temp;
+        // Source updates and geometry changes are exclusive; serialize lazy publication.
+        std::lock_guard<std::mutex> lock(concentrationPreparationMutex);
+        Eigen::MatrixXd strengths(this->networkNodes().size(),m);
+        for(const auto& entry:this->networkNodes())
+        {
+            const auto node=entry.second.lock();
+            strengths.row(node->gID())=node->climbVelocityScalar.matrix().transpose();
+        }
+        bool changed=!pointConcentrationEvaluator || pointConcentrationTreeRevision!=context->boxTree->revision();
+        if(changed)
+        {
+            ScreenedDislocationOptions options;
+            options.segmentSplits=segmentSplits();options.coreType=multipoleSettings.coreType;
+            options.screened=context->usesEwaldFMM();options.coreWidth=DislocationFieldBase<dim>::a;
+            options.screenWidth=multipoleSettings.ewaldWidth;options.interpolationOrder=context->interpolationOrder;
+            options.segmentChebyshevOrder=multipoleSettings.ewaldSegmentChebyshevOrder;
+            options.segmentTableResolution=multipoleSettings.ewaldSegmentTableResolution;
+            options.m2lUseSVD=context->m2lUseSVD;options.m2lSVDTolerance=context->m2lSVDTolerance;
+        options.translationCacheBytes=context->translationCacheBytes;
+            configureGrainDiffusionPeriodicity(ddBase,options);
+            pointConcentrationEvaluator=std::make_unique<DislocationConcentrationEvaluator>(context->manager,context->boxTree,
+                strengths.rows(),m,concentrationSources(*this,climbSolver->CD->cdp,false),std::vector<ConcentrationTarget>{},options,true,false,false,true);
+            pointConcentrationTreeRevision=context->boxTree->revision();
+        }
+        changed=changed || strengths.rows()!=pointConcentrationStrengths.rows() || strengths.cols()!=pointConcentrationStrengths.cols();
+        if(!changed) { changed=!(strengths.array()==pointConcentrationStrengths.array()).all(); }
+        if(changed)
+        {
+            for(int species=0;species<m;++species) { pointConcentrationEvaluator->evaluate(species,strengths.col(species)); }
+            pointConcentrationStrengths=strengths;
+        }
+        for(std::size_t t=0;t<targets.size();++t)
+        {
+            const auto& target=targets[t];
+            VectorDim x(target.position[0],target.position[1],target.position[2]);
+            if(ddBase.periodicLatticeBasis.cols() && x.allFinite() &&
+               !context->boxTree->contains(x,boxBoundaryTolerance(context->boxTree->lower(),context->boxTree->upper())))
+            {
+                VectorDim center=context->boxTree->physical(VectorDim::Constant(.5));
+                if(target.grains.size()==1)
+                {
+                    center.setZero();
+                    const auto& faces=ddBase.poly.grain(target.grains.front())->region.faces();
+                    for(const auto& face:faces) { center+=face.second->center(); }
+                    center/=faces.size();
+                }
+                const Eigen::VectorXd coordinates=ddBase.periodicLatticeBasis.colPivHouseholderQr().solve(x-center);
+                x-=ddBase.periodicLatticeBasis*(coordinates.array()+.5).floor().matrix();
+            }
+            for(int species=0;species<m;++species)
+            {
+                result(t,species)=pointConcentrationEvaluator->concentrationAt(species,x,target.grains);
+            }
+        }
+        return result;
     }
 
 
@@ -697,7 +754,14 @@ std::set<int> DislocationNetwork<dim>::getSubCyclingSet(const std::vector<int> &
       */
         if(ddBase.fmmContext->usesFMM())
         {
-            prepareFMMStress();
+            {
+                std::shared_lock<std::shared_mutex> lock(stressPreparationMutex);
+                if(fieldEvaluator.hasFMMStress() && fieldEvaluator.containsTarget(x))
+                { return fieldEvaluator.fmmStressAt(x); }
+            }
+            // Unbatched diagnostics remain correct; normal consumers register in bulk.
+            registerStressTargets({x});
+            std::shared_lock<std::shared_mutex> lock(stressPreparationMutex);
             return fieldEvaluator.fmmStressAt(x);
         }
   MatrixDim temp(MatrixDim::Zero());
@@ -1018,23 +1082,51 @@ void DislocationNetwork<dim>::registerSolvedQuantities(SolvedQuantityRegistry& r
     {
         // Sampling planes may make their first queries from parallel workers.
         // Publish only one completed plan. Geometry updates remain exclusive.
-        std::lock_guard<std::mutex> lock(stressPreparationMutex);
+        std::unique_lock<std::shared_mutex> lock(stressPreparationMutex);
+        prepareFMMStressUnlocked();
+    }
+    template<int dim>
+    void DislocationNetwork<dim>::registerStressTargets(const std::vector<VectorDim>& points) const
+    {
+        if(!ddBase.fmmContext->usesFMM() || points.empty()) { return; }
+        std::unique_lock<std::shared_mutex> lock(stressPreparationMutex);
+        fieldEvaluator.registerTargets(points);
+        prepareFMMStressUnlocked();
+    }
+    template<int dim>
+    void DislocationNetwork<dim>::prepareFMMStressUnlocked() const
+    {
         if(fieldEvaluator.hasFMMStress())
         {
             return;
         }
         const auto context=ddBase.fmmContext;
-        if(!context->usesFMM()) {
-    return;
-  }
-  if(ddBase.periodicLatticeBasis.cols()!=0) {
-    throw std::runtime_error("FMM modes currently supports free space only; use multipoleMode=none for periodic analytical segments");
-  }
-  ScreenedDislocationOptions options;
-        options.coreType=multipoleSettings.coreType;options.screened=context->usesEwaldFMM();options.coreWidth=DislocationFieldBase<dim>::a;options.screenWidth=multipoleSettings.ewaldWidth;options.interpolationOrder=context->interpolationOrder;
-            options.m2lUseSVD=context->m2lUseSVD;options.m2lSVDTolerance=context->m2lSVDTolerance;
-        options.segmentShortRange=true;options.segmentChebyshevOrder=multipoleSettings.ewaldSegmentChebyshevOrder;options.segmentTableResolution=multipoleSettings.ewaldSegmentTableResolution;
-        fieldEvaluator.rebuild(multipoleSettings.sourceDensity,multipoleSettings.sourceDensity,DislocationTargetPurpose::glide);
+        if(!context->usesFMM())
+        {
+            return;
+        }
+        ScreenedDislocationOptions options;
+        options.coreType=multipoleSettings.coreType;
+        options.screened=context->usesEwaldFMM();
+        options.coreWidth=DislocationFieldBase<dim>::a;
+        options.screenWidth=multipoleSettings.ewaldWidth;
+        options.interpolationOrder=context->interpolationOrder;
+        options.m2lUseSVD=context->m2lUseSVD;
+        options.m2lSVDTolerance=context->m2lSVDTolerance;
+        options.translationCacheBytes=context->translationCacheBytes;
+        options.segmentChebyshevOrder=multipoleSettings.ewaldSegmentChebyshevOrder;
+        options.segmentTableResolution=multipoleSettings.ewaldSegmentTableResolution;
+        if(ddBase.periodicLatticeBasis.cols()!=0)
+        {
+            if(options.screened)
+            {
+                throw std::runtime_error("Periodic stress requires multipoleMode=FMM");
+            }
+            options.periodicBasis=ddBase.periodicLatticeBasis;
+            options.localImageShifts=explicitFMMImageNeighborhood(*context->boxTree,ddBase.periodicLatticeBasis);
+            // Only fluctuating dislocation stress is evaluated here. The elastic
+            // load controller supplies the independent macroscopic stress.
+        }
         fieldEvaluator.prepareFMMStress(ddBase.poly.mu,ddBase.poly.nu,options);
     }
 
@@ -1098,6 +1190,21 @@ void DislocationNetwork<dim>::registerSolvedQuantities(SolvedQuantityRegistry& r
             }
         }
         
+        if(ddBase.fmmContext->usesFMM())
+        {
+            std::vector<VectorDim> stressTargets;
+            for(const auto& entry:this->networkLinks())
+            {
+                const auto link=entry.second.lock();
+                const int velGroup=(subcyclingBins.size() && !isClimbingStep)?link->velocityGroup(maxVelocity,subcyclingBins):1;
+                if((ddBase.simulationParameters.runID % velGroup)==0)
+                {
+                    for(const auto& qp:link->quadraturePoints()) { stressTargets.push_back(qp.r); }
+                }
+            }
+            for(const auto& physics:this->microstructures)
+            { physics->registerStressTargets(stressTargets); }
+        }
         quadratureTimer.start(std::string(profilingEnabled()?"DD quadrature field/force update (":"Velocity assembly: field/force update (")+std::to_string(nThreads)+" OpenMP threads)");
     #ifdef _OPENMP
     {
@@ -1590,6 +1697,19 @@ void DislocationNetwork<dim>::registerSolvedQuantities(SolvedQuantityRegistry& r
         // as boundary incidences. Reconstruct those positions on the actual
         // mesh/glide-plane intersection before committing network coordinates;
         // otherwise the tolerated 2D offset becomes a real exterior DD source.
+        const auto edgePositionTolerance=[&](const std::shared_ptr<Edge>& edge)
+        {
+            bool periodic=edge->deltaShift.squaredNorm()>0;
+            for(const auto* face:edge->meshIntersection->faces)
+            {
+                periodic=periodic && face->periodicFacePair.second &&
+                    face->regionIDs==face->periodicFacePair.second->regionIDs;
+            }
+            // Periodic seams partition space; they must not attract nearby
+            // interior junctions independently on their different glide planes.
+            return periodic ? 64*std::numeric_limits<double>::epsilon()*
+                std::max(1.0,(ddBase.mesh.xMax()-ddBase.mesh.xMin()).norm()) : tolerance;
+        };
         const auto mappedContourPosition=[&](const Plan& plan,const Record& record)->VectorDim
         {
             const auto patch=plan.loop->periodicGlidePlane->getPatch(std::get<1>(record));
@@ -1600,7 +1720,7 @@ void DislocationNetwork<dim>::registerSolvedQuantities(SolvedQuantityRegistry& r
             {
                 const VectorDim candidate=edge->meshIntersection->snap(mapped);
                 const double distance=(candidate-mapped).norm();
-                if(distance<=nearest)
+                if(distance<=nearest && distance<=edgePositionTolerance(edge))
                 {
                     nearest=distance;
                     snapped=candidate;
@@ -1708,7 +1828,7 @@ void DislocationNetwork<dim>::registerSolvedQuantities(SolvedQuantityRegistry& r
                     edges={nullptr,nullptr};
                     for(const auto& edge : patch->edges())
                     {
-                        if((edge->meshIntersection->snap(mapped)-mapped).norm()<=tolerance)
+                        if((edge->meshIntersection->snap(mapped)-mapped).norm()<=edgePositionTolerance(edge))
                         {
                             if(!edges.first)
                             {
@@ -1736,7 +1856,13 @@ void DislocationNetwork<dim>::registerSolvedQuantities(SolvedQuantityRegistry& r
                     auto& candidates=crossings[root(arcID)];
                     for(const auto& candidate : candidates)
                     {
-                        if(std::abs(candidate.parameter-t)<=1.e-8 && (candidate.node->get_P()-mapped).norm()<=tolerance)
+                        // A previous crossing may be reused only when its position is
+                        // unchanged to roundoff. The clipping tolerance is much
+                        // larger: reusing a stale coordinate within that tolerance
+                        // can leave opposite periodic faces with different endpoints.
+                        const double reuseTolerance=64*std::numeric_limits<double>::epsilon()*
+                            std::max(1.0,(ddBase.mesh.xMax()-ddBase.mesh.xMin()).norm());
+                        if(std::abs(candidate.parameter-t)<=1.e-8 && (candidate.node->get_P()-mapped).norm()<=reuseTolerance)
                         {
                             networkNode=candidate.node;
                             break;

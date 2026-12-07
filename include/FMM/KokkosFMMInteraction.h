@@ -8,6 +8,8 @@
 #include <memory>
 namespace model
 {
+    template<class Family,class=void> struct HasPeriodicFMMKernel:std::false_type {};
+    template<class Family> struct HasPeriodicFMMKernel<Family,std::void_t<decltype(std::declval<Family>().periodicKernel(std::declval<Eigen::MatrixXd>(),double{}))>>:std::true_type {};
     enum class FMMBoundaryMode { freeSpace, periodic };
     struct FMMInteractionOptions
     {
@@ -16,13 +18,16 @@ namespace model
         bool m2lUseSVD=false;
         double m2lSVDTolerance=1.e-6;
         int interpolationOrder=4;
+        double separationFactor=1.0; // Wider admissibility for caller-supplied, unsplit near fields.
         bool boxShortRange=true; // Shared leaf stencil; false only for legacy reference tests.
         bool interpolateScreenedNear=true; // False is a direct-reference/debug path.
         bool externalNear=false; // Caller supplies full segment near interactions in unscreened mode.
         bool buildShortNeighbors=true; // False for callers assembling their own sparse local operator.
         double shortCutoff=1; // Legacy radial reference path only; ignored with boxShortRange.
-        std::size_t translationCacheBytes=256u*1024u*1024u;
+        std::size_t translationCacheBytes=1024u*1024u*1024u;
         FMMBoundaryMode boundary=FMMBoundaryMode::freeSpace;
+        Eigen::MatrixXd periodicBasis=Eigen::MatrixXd(3,0);
+        double periodicTolerance=1.e-10;
     };
     // Geometry snapshots are owned, never borrowed from mutable physics arrays.
     // Source strengths and outputs stay caller-owned. No concurrent evaluations on one plan.
@@ -50,7 +55,7 @@ namespace model
                   const Family& family,const FMMInteractionOptions& opt)
                 :tree(std::move(t)),revision(checkedTree(tree).revision()),ns(src[0].size()),nt(tgt[0].size()),
                  sources("FMM source snapshot",ns,3),targets("FMM target snapshot",nt,3),scratch("FMM short result",nt,NF),
-                 plan(ex,*tree,src,tgt,opt.interpolationOrder,opt.localImageShifts)
+                 plan(ex,*tree,src,tgt,opt.interpolationOrder,opt.localImageShifts,opt.separationFactor)
             {
                 shifts=View("short image shifts",opt.localImageShifts.size(),3);
                 auto ih=Kokkos::create_mirror(shifts);
@@ -120,16 +125,34 @@ namespace model
             if(!options_.boxShortRange && (options_.localImageShifts.size()!=1 || !options_.localImageShifts.front().isZero()))
             { throw std::invalid_argument("Shifted interactions require box-local neighbors"); }
             if(!family_) { throw std::invalid_argument("Null FMM kernel family"); }
-            if(options_.boundary!=FMMBoundaryMode::freeSpace)
-            { throw std::invalid_argument("Periodic FMM correction is not implemented; refusing free-space substitution"); }
             if(family_->isSplit && !options_.boxShortRange && (!std::isfinite(options_.shortCutoff)||options_.shortCutoff<=0))
             { throw std::invalid_argument("FMM short cutoff must be finite and positive"); }
             rebuildGeometry(std::move(tree),src,tgt);
         }
         void rebuildGeometry(std::shared_ptr<const BoxTree<3>> tree,const Positions& src,const Positions& tgt)
         {
+            if(!tree) { throw std::invalid_argument("Null FMM tree"); }
+            if(options_.separationFactor!=1.0 && (!options_.externalNear || options_.buildShortNeighbors ||
+                family_->isSplit || options_.boundary!=FMMBoundaryMode::freeSpace))
+            { throw std::invalid_argument("Custom separation requires caller-supplied unsplit free-space near fields"); }
             ex_.fence();
+            std::shared_ptr<const FMMTranslationBlock> exterior;
+            if(options_.boundary==FMMBoundaryMode::periodic)
+            {
+                if constexpr(HasPeriodicFMMKernel<Family>::value)
+                {
+                    if(family_->isSplit) { throw std::invalid_argument("Periodic root operator requires unsplit kernels"); }
+                    const auto periodic=family_->periodicKernel(options_.periodicBasis,options_.periodicTolerance);
+                    // Caller must provide the same explicit neighborhood to near
+                    // segment assembly. Never infer it from periodicImageSize.
+                    if(options_.localImageShifts.size()<=1)
+                    { throw std::invalid_argument("Periodic FMM requires an explicit image neighborhood plus the exterior operator"); }
+                    exterior=periodic.rootOperator(*tree,options_.interpolationOrder,options_.localImageShifts);
+                }
+                else { throw std::invalid_argument("Kernel has no periodic exterior operator"); }
+            }
             auto replacement=std::make_unique<State>(ex_,std::move(tree),src,tgt,*family_,options_);
+            if(exterior) { replacement->plan.setPeriodicRootOperator(ex_,exterior->dense,options_.periodicBasis.cols()==3); }
             state_=std::move(replacement);
         }
         template<class Strengths,class Output> void evaluateLong(Strengths strengths,Output out)

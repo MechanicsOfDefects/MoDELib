@@ -14,4 +14,5 @@ diameterLognormalDistribution_A=1.05e-8; #[m] log-normal distribution parameter 
 crystalEigenDistortion = 0.003 0.0 0.0 0.0 0.003 0.0 0.0 0.0 0.003; # [-] inclusion eigendistortion components 11,12,13,21,22,23,31,32,33
 patternVector_SI=0.0 0.0 0.0e-7; # [m] defines a planar pattern for the inclusions. Direction is plane normal, magnitude is plane spacing. Zero to zero for no pattern 
 velocityReductionFactor=1; [-] multiplicative factor applied to dislocation velocity if inside inclusion
-phaseID=0; # ID of secondPhase 
+phaseName=incoherent; # inclusion phase name
+# phaseName selects incoherent or a crystal-structure phase with material data (e.g. chi, sigma, L12).

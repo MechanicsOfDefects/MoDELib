@@ -48,7 +48,7 @@
 namespace model
 {
 
-    bool PolyhedronInclusionsGenerator::generateSingle(MicrostructureGenerator& mg,const std::map<size_t,Eigen::Vector3d>& polyNodes,const std::map<size_t,std::vector<size_t>>& faceMap, const Eigen::Matrix<double,1,dim*dim>& eTrow, const double& vrc,const int&type)
+    bool PolyhedronInclusionsGenerator::generateSingle(MicrostructureGenerator& mg,const std::map<size_t,Eigen::Vector3d>& polyNodes,const std::map<size_t,std::vector<size_t>>& faceMap, const Eigen::Matrix<double,1,dim*dim>& eTrow, const double& vrc,const std::string& phaseName)
     {
         // Match the simulation loader: all boundary vertices must belong to one grain.
         std::set<size_t> grainIDs;
@@ -68,7 +68,9 @@ namespace model
         {
             throw std::runtime_error("Polyhedral inclusion must belong to a single grain");
         }
-        const auto &C2G = mg.ddBase.poly.grain(*grainIDs.begin())->C2G;
+        const auto& grain=mg.ddBase.poly.grain(*grainIDs.begin());
+        const int type=grain->phaseID(phaseName);
+        const auto &C2G = grain->C2G;
         const Eigen::Matrix<double,dim,dim> crystalET(
             Eigen::Map<const Eigen::Matrix<double,dim,dim>>(eTrow.data()).transpose());
         const Eigen::Matrix<double,dim,dim> eT = C2G * crystalET * C2G.transpose();
@@ -113,7 +115,7 @@ namespace model
                 
             }
             
-            generateSingle(mg,scaledNodes,faces, spec.crystalEigenDistortion, spec.velocityReductionFactor,spec.phaseID);
+            generateSingle(mg,scaledNodes,faces, spec.crystalEigenDistortion, spec.velocityReductionFactor,spec.phaseName);
         }
     }
 }

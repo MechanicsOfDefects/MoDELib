@@ -23,7 +23,7 @@ namespace model
             allowOverlap = parser->readScalar<int>("allowOverlap", true);
             allowOutside = parser->readScalar<int>("allowOutside", true);
             velocityReductionFactor = parser->readScalar<double>("velocityReductionFactor", true);
-            phaseID = parser->readScalar<int>("phaseID", true);
+            phaseName = parser->readString("phaseName", true);
             maxAttempts = parser->readScalar<size_t>("maxAttempts", true);
         }
     }

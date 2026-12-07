@@ -44,7 +44,6 @@ prismaticGammaSurfacePoints=
 glidePlaneNoise = none; 
 
 # Second Phases
-enabledSecondPhases=;
 
 #- ClusterDynamics -#
 doseRate_dpaPerSec=1.0e-7; 		# [dpa/s] irradiation dose rate

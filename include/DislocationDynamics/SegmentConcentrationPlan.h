@@ -22,6 +22,9 @@ namespace model
         };
         using Matrix=Eigen::SparseMatrix<double,Eigen::RowMajor>;
         std::vector<std::vector<Piece>> bins;
+        std::shared_ptr<const SegmentConcentrationKernelBase> pointKernel;
+        std::unique_ptr<ShiftedBoxNeighbors> pointNeighborhood;
+        std::vector<Eigen::Vector3d> pointShifts;
 
         Eigen::Vector3d lower,width;
         int n,p;
@@ -38,11 +41,8 @@ namespace model
             {
                 throw std::invalid_argument("Segment concentration interpolation order must be 2..6");
             }
-            if(!options.boxShortRange || (options.screened&&!options.interpolateScreenedNear))
-            {
-                throw std::invalid_argument("Segment concentration requires box-local FMM and screened near interpolation");
-            }
-            const ShiftedBoxNeighbors neighborhood(tree,options.localImageShifts);
+            pointNeighborhood=std::make_unique<ShiftedBoxNeighbors>(tree,options.localImageShifts);
+            const auto& neighborhood=*pointNeighborhood;
             bins.resize(std::size_t(n)*n*n);
             const double tolerance=boxBoundaryTolerance(lower,tree.upper());
             if(!options.segmentSplits || !options.segmentSplits->matches(tree))
@@ -99,12 +99,14 @@ namespace model
             moments.setFromTriplets(entries.begin(),entries.end());
             moments.makeCompressed();
             }
+            pointKernel=core->concentration(channel.diffusion);
+            pointShifts=options.localImageShifts;
             local.resize(targets[0].size(),nodeCount);
             if(!buildLocal)
             {
                 return;
             }
-            const auto kernel=core->concentration(channel.diffusion);
+            const auto& kernel=pointKernel;
             entries.clear();
             std::vector<std::vector<Eigen::Triplet<double>>> rowEntries(targets[0].size());
             std::exception_ptr error;
@@ -157,6 +159,29 @@ namespace model
             appendOrderedRows(entries,rowEntries);
             local.setFromTriplets(entries.begin(),entries.end());
             local.makeCompressed();
+        }
+        double nearAt(const BoxTree<3>& tree,const Eigen::Vector3d& x,const Eigen::VectorXd& v) const
+        {
+            if(!tree.contains(x,boxBoundaryTolerance(tree.lower(),tree.upper())))
+            {
+                throw std::out_of_range("Concentration query outside FMM tree");
+            }
+            const Eigen::Vector3d fractional=tree.fractional(x);
+            Eigen::Vector3i cell;
+            for(int c=0;c<3;++c) { cell[c]=std::clamp(int(fractional[c]*n),0,n-1); }
+            const auto leaf=cell[0]+n*(cell[1]+n*cell[2]);
+            double value=0;
+            for(const auto& entry:pointNeighborhood->rows[leaf])
+            {
+                const Eigen::Vector3d shifted=x-pointShifts[entry.image];
+                for(const auto& piece:bins[entry.source])
+                {
+                    const auto& s=piece.segment;
+                    const Eigen::Vector2d weights=pointKernel->concentrationIntegralsNear(s.p0,s.p1,shifted,piece.begin,piece.end);
+                    for(int k=0;k<2;++k) { value+=weights[k]*s.weights[k]*v[s.nodes[k]]; }
+                }
+            }
+            return value;
         }
     };
 }

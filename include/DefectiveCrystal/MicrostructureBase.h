@@ -65,6 +65,8 @@ namespace model
         virtual MatrixDim averagePlasticDistortionRate() const = 0;
         virtual VectorDim displacement(const VectorDim&, const NodeType* const, const ElementType* const,const SimplexDim* const) const = 0;
         virtual MatrixDim stress(const VectorDim&, const NodeType* const, const ElementType* const,const SimplexDim* const) const = 0;
+        // Consumers register their own stress query batches before parallel evaluation.
+        virtual void registerStressTargets(const std::vector<VectorDim>&) const {}
         virtual MatrixDim averageStress() const = 0;
         virtual VectorDim inelasticDisplacementRate(const VectorDim&, const NodeType* const, const ElementType* const,const SimplexDim* const) const = 0;
         virtual VectorMSize mobileConcentration(const VectorDim&, const NodeType* const, const ElementType* const,const SimplexDim* const) const = 0;

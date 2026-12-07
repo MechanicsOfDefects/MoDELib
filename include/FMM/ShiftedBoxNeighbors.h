@@ -59,14 +59,16 @@ namespace model
     {
         struct Entry { std::size_t source,image; };
         std::vector<std::vector<Entry>> rows;
-        ShiftedBoxNeighbors(const BoxTree<3>& tree,const std::vector<Eigen::Vector3d>& shifts)
+        ShiftedBoxNeighbors(const BoxTree<3>& tree,const std::vector<Eigen::Vector3d>& shifts,double separationFactor=1.0)
         {
             validateImageShifts(shifts);
             const int n=1<<tree.depth();
+            if(!std::isfinite(separationFactor)||separationFactor<1)
+            { throw std::invalid_argument("Invalid near-box separation factor"); }
             rows.resize(std::size_t(n)*n*n);
             Eigen::Vector3d radius;
             for(int c=0;c<3;++c)
-            { radius[c]=1.01*tree.cellDiameter(tree.depth())*tree.inverseBasis().row(c).norm()*n; }
+            { radius[c]=separationFactor*1.01*tree.cellDiameter(tree.depth())*tree.inverseBasis().row(c).norm()*n; }
             for(std::size_t b=0;b<rows.size();++b)
             {
                 const Eigen::Vector3d center=tree.cellCenter(tree.depth(),b);
@@ -82,7 +84,7 @@ namespace model
                     for(int z=lo[2];z<=hi[2];++z) { for(int y=lo[1];y<=hi[1];++y) { for(int x=lo[0];x<=hi[0];++x)
                     {
                         const std::size_t source=x+n*(y+n*z);
-                        if(!tree.admissible(center-tree.cellCenter(tree.depth(),source)-shifts[image],tree.depth()))
+                        if(!tree.admissible((center-tree.cellCenter(tree.depth(),source)-shifts[image])/separationFactor,tree.depth()))
                         { rows[b].push_back({source,image}); }
                     } } }
                 }

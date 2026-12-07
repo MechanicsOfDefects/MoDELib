@@ -89,7 +89,7 @@ namespace model
         candidate.allowOverlap = spec.allowOverlap;
         candidate.allowOutside = spec.allowOutside;
         candidate.velocityReductionFactor = spec.velocityReductionFactor;
-        candidate.phaseID = spec.phaseID;
+        candidate.phaseName = spec.phaseName;
         validateEllipsoid(candidate, b);
         const double volumeSI = mg.ddBase.mesh.volume() * std::pow(b, 3);
         const double requested = std::ceil(spec.targetDensity * volumeSI);
@@ -179,6 +179,7 @@ namespace model
             return;
         }
         const auto &grain = mg.ddBase.poly.grain(searchPair.second->region->regionID);
+        const int phaseID=grain->phaseID(spec.phaseName);
         const M strain = grain->C2G * crystalStrain * grain->C2G.transpose();
         const M axes = grain->C2G * crystalAxes;
         const M rotation = grain->C2G * crystalRotation;
@@ -267,7 +268,7 @@ namespace model
                 }
             }
         }
-        mg.insertInclusion(spec.center, axes, strain, spec.velocityReductionFactor, spec.phaseID);
+        mg.insertInclusion(spec.center, axes, strain, spec.velocityReductionFactor, phaseID);
         std::cout << "Generated ellipsoidal inclusion\n";
     }
 } // namespace model

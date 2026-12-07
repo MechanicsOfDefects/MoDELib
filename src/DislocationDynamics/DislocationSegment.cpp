@@ -1,4 +1,3 @@
-#include <DislocationDynamics/DislocationFieldSampling.h>
 #include <DislocationDynamics/StraightDislocationSegmentCai.h>
 /* This file is part of MoDELib, the Mechanics Of Defects Evolution Library.
  *

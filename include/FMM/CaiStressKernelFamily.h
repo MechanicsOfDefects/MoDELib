@@ -3,6 +3,7 @@
 #define model_CaiStressKernelFamily_H_
 #include <FMM/FMMKernelFamilyBase.h>
 #include <array>
+#include <FMM/CaiPeriodicKernel.h>
 #include <DislocationDynamics/CaiStressParticleKernel.h>
 namespace model
 {
@@ -49,6 +50,11 @@ namespace model
     public:
         static constexpr int sourceComponents=9,fieldComponents=6;
         CaiStressKernelFamily(double mu,double nu,double a,double,bool split=false):FMMKernelFamilyBase<CaiStressKernelFamily>(false),kernel_(mu,nu,a) { if(split) { throw std::invalid_argument("Cai has no Ewald split"); } }
+        CaiPeriodicKernel periodicKernel(const Eigen::MatrixXd& lattice,double tolerance) const
+        {
+            return CaiPeriodicKernel::stress(lattice,-8*3.14159265358979323846*kernel_.first,
+                1+2*kernel_.first/kernel_.second,std::sqrt(kernel_.a2),tolerance);
+        }
         auto fullKernel() const { return kernel_; }
         auto longKernel() const { return kernel_; }
         auto shortKernel() const { return kernel_; }

@@ -2,6 +2,7 @@
 #ifndef model_HelmholtzStressKernelFamily_H_
 #define model_HelmholtzStressKernelFamily_H_
 #include <FMM/FMMKernelFamilyBase.h>
+#include <FMM/PeriodicGreenKernel.h>
 #include <DislocationDynamics/LazarStressParticleKernel.h>
 #include <FMM/KokkosStressFMM.h>
 namespace model
@@ -21,6 +22,13 @@ namespace model
     public:
         static constexpr int sourceComponents=9,fieldComponents=6;
         HelmholtzStressKernelFamily(double mu,double nu,double a,double h,bool split=true):FMMKernelFamilyBase<HelmholtzStressKernelFamily>(split),full_(mu,nu,a,h),short_(mu,nu,a,h),long_(mu,nu,a,h) {}
+        PeriodicGreenKernel periodicKernel(const Eigen::MatrixXd& lattice,double tolerance) const
+        {
+            if(isSplit) { throw std::invalid_argument("Periodic Helmholtz currently requires unsplit FMM"); }
+            const auto key=full_.translationKey();
+            return PeriodicGreenKernel::stress(lattice,-8*3.14159265358979323846*key[2],
+                1+2*key[2]/key[3],key[0],tolerance,2,CoreType::Helmholtz);
+        }
         auto fullKernel() const { return full_; }
         auto shortKernel() const { return short_; }
         auto longKernel() const { return long_; }

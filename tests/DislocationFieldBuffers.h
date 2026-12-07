@@ -2,6 +2,7 @@
 #ifndef model_DislocationFieldBuffers_H_
 #define model_DislocationFieldBuffers_H_
 
+#include <DislocationDynamics/DislocationFieldArrays.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -65,63 +66,12 @@ namespace model
         }
     };
 
-    template<int components>
-    struct DislocationComponentArrays
-    {
-        std::array<std::vector<double>,components> values;
-        void reserve(std::size_t n)
-        {
-            for(auto& component : values)
-            {
-                if(n>component.capacity())
-                {
-                    component.reserve(std::max(n,component.capacity()*2));
-                }
-            }
-        }
-        void clear()
-        {
-            for(auto& component : values)
-            {
-                component.clear();
-            }
-        }
-        void append(const std::array<double,components>& value)
-        {
-            for(int i=0;i<components;++i)
-            {
-                values[i].push_back(value[i]);
-            }
-        }
-    };
-
     template<int dim>
     struct DislocationSourceArrays
     {
         DislocationComponentArrays<dim> positions;
         DislocationComponentArrays<dim*dim> weightedBurgersTensors;
         std::size_t size() const { return positions.values[0].size(); }
-    };
-
-    template<int dim>
-    struct DislocationTargetArrays
-    {
-        DislocationComponentArrays<dim> positions;
-        std::size_t size() const { return positions.values[0].size(); }
-    };
-
-    template<int dim>
-    struct DislocationStressArrays
-    {
-        // Full row-major tensor; no assumptions about a backend's packing.
-        DislocationComponentArrays<dim*dim> stresses;
-        void reset(std::size_t count)
-        {
-            for(auto& component : stresses.values)
-            {
-                component.assign(count,0.0);
-            }
-        }
     };
 
     // An evaluator-owned snapshot. CPU metadata stays separate from GPU arrays.

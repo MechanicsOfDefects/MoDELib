@@ -1,6 +1,7 @@
 /* This file is part of MoDELib, distributed under GNU GPL v2. */
 #include <CatmullRomSplineSegment.h>
-#include <math.h>
+#include <cmath>
+#include <stdexcept>
 
 namespace model
 {
@@ -28,6 +29,26 @@ namespace model
         : P((PointMatrixType() << P0, P1, P2, P3).finished()), M(get_M(P0, P1, P2, P3)), PM(P * M)
     {
         // std::cout<<P<<std::endl;
+    }
+
+    template <int dim>
+    CatmullRomSplineSegment<dim>::CatmullRomSplineSegment(const CatmullRomSplineSegment& parent,
+                                                        double first, double last)
+        : P(parent.P), M(parent.M), PM([&]() -> PointMatrixType
+        {
+            const double span=last-first;
+            PointMatrixType coefficients;
+            coefficients.col(0)=parent.get_r(first);
+            coefficients.col(1)=span*parent.get_ru(first);
+            coefficients.col(2)=0.5*span*span*parent.get_ruu(first);
+            coefficients.col(3)=span*span*span*parent.PM.col(3);
+            return coefficients;
+        }())
+    {
+        if(!std::isfinite(first) || !std::isfinite(last) || last<=first)
+        {
+            throw std::runtime_error("Invalid cubic restriction interval");
+        }
     }
 
     template <int dim> auto CatmullRomSplineSegment<dim>::get_r(const double &u) const -> VectorDim

@@ -51,7 +51,6 @@ namespace model
         const double C4;        // 0.5*C2;
 
         const std::set<std::string> enabledSlipSystems;
-        const std::set<std::string> enabledSecondPhases;
         
         static const std::string& getMaterialFile(const std::string& fileName);
         PolycrystallineMaterialBase(const std::string& fileName,const double& absoluteTemperature);

@@ -782,7 +782,7 @@ PYBIND11_MODULE(pyMoDELib,m)
         .def_readwrite("allowOverlap", &SphericalInclusionDensitySpecification::allowOverlap)
         .def_readwrite("allowOutside", &SphericalInclusionDensitySpecification::allowOutside)
         .def_readwrite("velocityReductionFactor", &SphericalInclusionDensitySpecification::velocityReductionFactor)
-        .def_readwrite("phaseID", &SphericalInclusionDensitySpecification::phaseID)
+        .def_readwrite("phaseName", &SphericalInclusionDensitySpecification::phaseName)
     ;
     
     py::class_<SphericalInclusionIndividualSpecification
@@ -811,7 +811,7 @@ PYBIND11_MODULE(pyMoDELib,m)
                     }
                 )
         .def_readwrite("velocityReductionFactors", &SphericalInclusionIndividualSpecification::velocityReductionFactors)
-        .def_readwrite("phaseIDs", &SphericalInclusionIndividualSpecification::phaseIDs)
+        .def_readwrite("phaseNames", &SphericalInclusionIndividualSpecification::phaseNames)
         .def_readwrite("allowOverlap", &SphericalInclusionIndividualSpecification::allowOverlap)
         .def_readwrite("allowOutside", &SphericalInclusionIndividualSpecification::allowOutside)
     ;
@@ -828,7 +828,7 @@ PYBIND11_MODULE(pyMoDELib,m)
         .def_readwrite("allowOverlap", &EllipsoidalInclusionDensitySpecification::allowOverlap)
         .def_readwrite("allowOutside", &EllipsoidalInclusionDensitySpecification::allowOutside)
         .def_readwrite("velocityReductionFactor", &EllipsoidalInclusionDensitySpecification::velocityReductionFactor)
-        .def_readwrite("phaseID", &EllipsoidalInclusionDensitySpecification::phaseID)
+        .def_readwrite("phaseName", &EllipsoidalInclusionDensitySpecification::phaseName)
         .def_readwrite("maxAttempts", &EllipsoidalInclusionDensitySpecification::maxAttempts)
     ;
 
@@ -839,7 +839,7 @@ PYBIND11_MODULE(pyMoDELib,m)
         .def_readwrite("crystalAxes_SI", &EllipsoidalInclusionIndividualSpecification::crystalAxes_SI)
         .def_readwrite("crystalEigenDistortion", &EllipsoidalInclusionIndividualSpecification::crystalEigenDistortion)
         .def_readwrite("velocityReductionFactor", &EllipsoidalInclusionIndividualSpecification::velocityReductionFactor)
-        .def_readwrite("phaseID", &EllipsoidalInclusionIndividualSpecification::phaseID)
+        .def_readwrite("phaseName", &EllipsoidalInclusionIndividualSpecification::phaseName)
         .def_readwrite("allowOverlap", &EllipsoidalInclusionIndividualSpecification::allowOverlap)
         .def_readwrite("allowOutside", &EllipsoidalInclusionIndividualSpecification::allowOutside)
     ;
@@ -880,7 +880,7 @@ PYBIND11_MODULE(pyMoDELib,m)
                     }
                 )
         .def_readwrite("velocityReductionFactor", &PolyhedronInclusionIndividualSpecification::velocityReductionFactor)
-        .def_readwrite("phaseID", &PolyhedronInclusionIndividualSpecification::phaseID)
+        .def_readwrite("phaseName", &PolyhedronInclusionIndividualSpecification::phaseName)
     ;
 
 

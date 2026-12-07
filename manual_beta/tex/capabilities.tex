@@ -1,0 +1,149 @@
+\chapter{Capabilities}\label{chap:capabilities}
+MoDELib combines discrete defects and continuum fields in crystalline materials.
+A simulation can select individual physics or couple several of them on the
+same geometry. This chapter gives an overview of what can be modeled; the
+later chapters describe assumptions, input parameters and numerical methods.
+
+\section{Individual physics}
+\paragraph{Discrete dislocation dynamics.}
+DDD represents dislocations as connected line segments organized into loops.
+It computes elastic interactions, forces and velocities and evolves the network
+through glide or diffusion-coupled climb. Remeshing, junction formation and loop
+removal update the discrete geometry. Crystal structure, slip systems, mobility
+laws, loading and boundary conditions determine the particular simulation.
+Examples include dipole motion, deformation under prescribed loading and loop
+annealing. See Chapter~\ref{chap:ddd}.
+
+\paragraph{Elastic deformation.}
+The elastic module supplies applied loading and the continuum response. Uniform
+controllers support stress, strain and mixed loading. A finite-element
+formulation supplies spatial correction fields for finite-domain boundary-value
+problems. The current formulation uses isotropic elasticity; anisotropic
+elasticity with grain-side correction fields and GB coupling remains future
+work. See Chapter~\ref{chap:elastic}.
+
+\paragraph{Inclusions.}
+Spherical, ellipsoidal and convex polyhedral inclusions generate stress from
+prescribed transformation eigenstrain. Their elastic fields act on dislocations;
+phase-specific fault energies and mobility reduction provide additional local
+interactions. Current inclusion geometry is static. These eigenstrain fields
+do not by themselves constitute a general stiffness-contrast solver or a model
+of precipitate growth. See Chapter~\ref{chap:inclusions}.
+
+\paragraph{Cluster dynamics.}
+CD describes mobile and immobile defect populations, with diffusion, reactions,
+production and sinks controlled by the selected material model. Spatial CD uses
+the shared FEM infrastructure, including grain-specific diffusion and boundary
+conditions. Its concentrations can drive dislocation climb, while the evolving
+dislocations contribute sources and sinks to the coupled problem. The CD chapter
+records the current interfaces while the formulation is being revised; species
+counts must match the build and material input. See Chapter~\ref{chap:cd}.
+
+\section{Multiphysics combinations}
+The physics exchange fields and solved quantities through a common simulation
+container. Coupled iterations resolve mutually dependent quantities before the
+configuration advances in physical time. Selecting several physics is therefore
+more than superposing independently generated pictures.
+
+\begin{center}
+\begin{tabular}{p{0.29\textwidth}p{0.61\textwidth}}
+\textbf{Combination} & \textbf{What is coupled}\\\hline
+DDD and elastic deformation & Applied loading and elastic boundary corrections
+act on the network; dislocation plastic distortion contributes to the macroscopic
+response.\\[0.7em]
+DDD and inclusions & Eigenstrain stress changes dislocation forces; local phase
+properties modify fault-energy forces and mobility. Inclusion geometry remains
+fixed in the current model.\\[0.7em]
+DDD and cluster dynamics & Mobile concentrations influence climb; dislocation
+source strengths and motion feed back into the concentration problem. This is
+the central coupling in diffusion-driven loop annealing.\\[0.7em]
+DDD, CD and elastic deformation & Defect transport, dislocation motion and the
+mechanical response evolve together under the selected loading and boundary
+conditions.\\
+\end{tabular}
+\end{center}
+Different grains share geometric and material context, but not necessarily all
+field unknowns. Stress couples across grains. The dislocation concentration and
+climb operators are grain-local; physical GB conditions connect the diffusion
+problems. The distinction is described in Chapters~\ref{chap:fem} and
+\ref{chap:multiphysics}.
+
+\section{Shared numerical capabilities}
+\begin{itemize}
+ \item \textbf{Geometry and materials:} single crystals and polycrystals,
+ simplicial volume meshes, convex grain geometry, and supported periodic face
+ identifications in one, two or three directions.
+ \item \textbf{Finite elements:} common interpolation, integration, assembly
+ and constraint machinery for several physics; continuous, grain-continuous or
+ element-local node connectivity as required by the field.
+ \item \textbf{Fast multipole evaluation:} accelerated dislocation stress,
+ concentration/climb operators and inclusion stress, with direct evaluation
+ available for comparison. Shared interpolation, translation caching and optional
+ SVD compression serve different physical kernels.
+ \item \textbf{Parallel computation and inspection:} CPU parallel execution,
+ portable Kokkos components, configuration/history output and the DDqt viewer
+ for geometry and field inspection. Availability of a portable component does
+ not imply that every production path is GPU accelerated.
+\end{itemize}
+FMM and FEM are complementary: FMM evaluates nonlocal particular fields, while
+FEM supplies spatial solutions and boundary corrections. Neither selects the
+physical constitutive laws. Chapters~\ref{chap:fem} and \ref{chap:fmm} explain
+these shared methods before the individual physics chapters.
+
+\section{Scope and current validation}
+Capabilities depend on the chosen combination of geometry, physics and numerical
+mode. Ordinary Cai/Helmholtz dislocation FMM and inclusion FMM have finite-domain
+and fixed-source periodic checks. The finite-domain Ewald-split dislocation path
+is available but its optimization is deferred; periodic DD Ewald-split FMM is
+unsupported. Fully periodic single-grain CD and rank-three self-connected
+diffusion grains are rejected. Long evolving periodic coupled trajectories
+remain under qualification. These restrictions are detailed in the relevant
+physics chapters rather than inferred from a successful static field test.
+
+\section{Simulation gallery}\label{sec:capabilityGallery}
+The gallery will present user-selected simulation figures in two groups:
+\begin{description}
+ \item[Individual physics:] dislocation configurations and motion, elastic
+ deformation fields, inclusion stress fields, and spatial defect populations.
+ \item[Multiphysics:] dislocation--inclusion interactions, mechanically loaded
+ dislocation networks, and diffusion-coupled loop annealing.
+\end{description}
+Figures will identify the active physics, loading/boundary conditions, displayed
+quantity and units, and the relevant tutorial or simulation case. No figures
+are included in this edition of the gallery.
+
+\subsection{Reproducible tutorial-to-gallery workflow}
+The intended gallery source is a successfully completed tutorial, not a manually
+assembled screenshot without associated inputs. Each gallery tutorial should
+provide a post-processing entry point that reads its saved configurations and
+history and generates the corresponding publication-quality figures. This is
+the convention to adopt when extending the tutorials; it is not yet a uniform
+interface implemented by every existing tutorial.
+
+The workflow should separate three operations:
+\begin{enumerate}
+ \item \textbf{Prepare and run.} Generate the input deck and initial state in
+ a fresh run directory. Record the code revision, input files, material/build
+ settings and any random seed or saved initial microstructure.
+ \item \textbf{Validate completion.} Require successful solver termination,
+ the intended final step/time, finite output values and case-specific checks.
+ For a coupled example, require the relevant solve groups to converge. Merely
+ finding an output file is insufficient: an interrupted run can leave plausible
+ partial results.
+ \item \textbf{Generate figures.} Read the validated saved data without rerunning
+ the simulation. Use fixed quantities, units, color scales and camera settings
+ where comparisons require them. Write vector PDF for plots and suitable
+ high-resolution images for rendered configurations, together with a manifest
+ identifying the run, selected frames and plotting settings.
+\end{enumerate}
+A tutorial should distinguish a short smoke-test configuration from the gallery
+configuration if the scientific example requires a longer simulation. Both
+should use the same documented workflow, but a smoke-test pass must not be
+presented as completion of the full gallery case. Plot generation must preserve
+raw results and fail clearly when required fields or frames are missing.
+
+The manual should consume explicitly selected, validated figure artifacts;
+compiling the manual should neither launch simulations nor silently pick the
+latest run. Captions should be derived from the recorded case information.
+This makes the same tutorial useful for learning, regression checks and
+regenerating the capabilities gallery after code changes.

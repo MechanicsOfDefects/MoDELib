@@ -1,7 +1,7 @@
 /* This file is part of MoDELib, distributed under GNU GPL v2. */
 #ifndef model_DislocationFieldSampling_H_
 #define model_DislocationFieldSampling_H_
-#include <DislocationDynamics/DislocationFieldBuffers.h>
+#include "DislocationFieldBuffers.h"
 #include <DislocationDynamics/DislocationSegment.h>
 #include <DislocationDynamics/DislocationQuadraturePoint.h>
 

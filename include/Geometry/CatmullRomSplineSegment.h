@@ -29,6 +29,9 @@ namespace model
       public:
         CatmullRomSplineSegment(const VectorDim &P0, const VectorDim &P1, const VectorDim &P2, const VectorDim &P3);
 
+        // Exact affine restriction of an existing cubic, without refitting its control points.
+        CatmullRomSplineSegment(const CatmullRomSplineSegment& parent, double first, double last);
+
         VectorDim get_r(const double &u) const;
 
         VectorDim get_ru(const double &u) const;

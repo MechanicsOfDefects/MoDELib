@@ -1,5 +1,6 @@
+#include "TestParticleSnapshot.h"
 #include <DislocationDynamics/CaiStressParticleKernel.h>
-#include <DislocationDynamics/KokkosDislocationFieldBuffers.h>
+#include "KokkosDislocationFieldBuffers.h"
 #include <DefectiveCrystal/DefectiveCrystal.h>
 #include <DislocationDynamics/DislocationNetwork.h>
 #include <DislocationDynamics/DislocationFieldBase.h>
@@ -24,8 +25,9 @@ int main(int argc,char** argv)
         network.initializeConfiguration(config,std::ofstream(),std::ofstream());
         network.updateGeometry();
         const double density=model::TextFileParser(base.simulationParameters.traitsIO.inputFilesFolder+"/DD.txt").readScalar<double>("quadPerLength",true);
-        network.fieldEvaluator.rebuild(density,density,model::DislocationTargetPurpose::glide);
-        const auto& buffers=network.fieldEvaluator.buffers();
+        model::TestParticleSnapshot<3> particles(network,base.fmmContext->boxTree);
+        particles.rebuild(density,density,model::DislocationTargetPurpose::glide);
+        const auto& buffers=particles.buffers();
         model::DislocationTargetArrays<3> targets;
         const auto count=std::min(requested,buffers.targets().size());
         if(!count || !buffers.sources().size()) { throw std::runtime_error("Benchmark requires sources and targets"); }
@@ -71,8 +73,8 @@ int main(int argc,char** argv)
         for(double factor:{1.0,2.0,4.0,8.0,16.0})
         {
             if(factor*density*maxLength>1024) { std::cout<<"CAI_ACCURACY skipped_density="<<factor*density<<" max_length="<<maxLength<<" (quadrature order limit)"<<std::endl; continue; }
-            network.fieldEvaluator.rebuild(factor*density,density,model::DislocationTargetPurpose::glide);
-            const auto& snapshot=network.fieldEvaluator.buffers();
+            particles.rebuild(factor*density,density,model::DislocationTargetPurpose::glide);
+            const auto& snapshot=particles.buffers();
             device.uploadSources(snapshot.sources());
             const auto particles=[&]
             {

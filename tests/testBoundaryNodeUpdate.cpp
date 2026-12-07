@@ -278,6 +278,72 @@ int main(int argc, char** argv)
                 stale.reset();
                 require(sharedNetwork->loopNodes().size()==2,"Replacing stale subdivision broke junction sharing");
                 require(network.danglingBoundaryLoopNodes.empty(),"Dangling node registry not cleared");
+                // An interior anchor closer than the geometric contact tolerance
+                // must not be attracted to a periodic seam. Different glide
+                // planes would project a shared junction to different points.
+                const V nearFace(0.5*length-2.e-9*length,0.12*length,0);
+                const auto interior=network.networkNodes().create(nearFace);
+                const auto nearLoop=network.loops().create(burgers,plane);
+                network.insertLoop(nearLoop,std::vector<std::shared_ptr<Network::LoopNodeType>>{
+                    makeNode(nearLoop,interior,nearFace),
+                    makeNode(nearLoop,network.networkNodes().create(length*V(.2,.12,0)),length*V(.2,.12,0)),
+                    makeNode(nearLoop,network.networkNodes().create(length*V(.3,.22,0)),length*V(.3,.22,0))});
+                network.updateBoundaryNodes();
+                require((interior->get_P()-nearFace).norm()<1.e-12*length,
+                        "Interior anchor was snapped to a periodic seam");
+
+
+                // A crossing can drift by less than the polygon clipping
+                // tolerance after contraction. Reconciliation must not retain
+                // that stale network coordinate on just one periodic face.
+                const auto sourceContent=[&]()
+                {
+                    Eigen::Matrix3d result=Eigen::Matrix3d::Zero();
+                    for(const auto& entry:network.networkLinks())
+                    {
+                        const auto segment=entry.second.lock();
+                        result+=segment->burgers()*(segment->sink->get_P()-segment->source->get_P()).transpose();
+                    }
+                    return result;
+                };
+                const Eigen::Matrix3d beforeDrift=sourceContent();
+                const V crossingPosition=sharedNetwork->get_P();
+                sharedNetwork->set_P(crossingPosition+2.e-9*length*V::UnitY());
+                require((sourceContent()-beforeDrift).norm()>1.e-9,"Drift fixture did not change source balance");
+                network.updateBoundaryNodes();
+                require((sourceContent()-beforeDrift).norm()<1.e-11*length,
+                        "Boundary reconciliation retained a stale periodic crossing");
+                // Remeshing must project new network nodes to the common glide
+                // plane even when endpoint network/loop coordinates have a
+                // small normal mismatch. The old loop coordinates remain valid.
+                Network remeshNetwork(container);
+                const auto remeshLoop=remeshNetwork.loops().create(burgers,plane);
+                std::vector<std::shared_ptr<Network::LoopNodeType>> ring;
+                std::vector<std::shared_ptr<Network::NetworkNodeType>> oldNodes;
+                for(const V& point:std::vector<V>{length*V(-.45,-.45,0),length*V(.45,.45,0),length*V(-.45,.45,0)})
+                {
+                    const auto n=remeshNetwork.networkNodes().create(point);
+                    oldNodes.push_back(n);
+                    ring.push_back(remeshNetwork.loopNodes().create(remeshLoop,n,point,
+                        remeshLoop->periodicGlidePlane->getPatch(V::Zero()),
+                        std::make_pair(std::shared_ptr<model::PeriodicPlaneEdge<3>>(),std::shared_ptr<model::PeriodicPlaneEdge<3>>())));
+                }
+                remeshNetwork.insertLoop(remeshLoop,ring);
+                for(const auto& n:oldNodes) { n->set_P(n->get_P()+1.e-5*V::UnitZ()); }
+                remeshNetwork.updateGeometry();
+                remeshNetwork.networkRemesher.remeshByExpansion();
+                require(remeshNetwork.loopNodes().size()>ring.size(),"Off-plane remesh fixture did not expand");
+                for(const auto& entry:remeshNetwork.loopNodes())
+                {
+                    const auto n=entry.second.lock();
+                    require(plane->distanceTo(n->get_P())<1.e-10,
+                            "Remeshing inserted an off-plane loop node");
+                }
+                for(const auto& n:oldNodes) { n->set_P(n->get_P()-1.e-5*V::UnitZ()); }
+                remeshNetwork.updateBoundaryNodes();
+
+
+
             }
         }
         std::filesystem::remove_all(folder);

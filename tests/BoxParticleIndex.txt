@@ -41,21 +41,8 @@ Original tutorial settings/configuration files were not changed.
 
 Network-owned evaluator
 =======================
-DislocationNetwork<dim>::fieldEvaluator owns a DislocationFieldEvaluator<dim>.
-Its implementation is split into .h/.cpp with explicit dimension-3 instantiation.
-The evaluator shares the FMMContext tree and owns the CPU buffers, leaf index,
-and lazy Kokkos storage behind an implementation pointer. No Kokkos headers or
-initialization are required to construct a network. Application code must own
-Kokkos initialization if upload() is used and destroy the network or call
-releaseDevice() before Kokkos finalization.
-
-Call fieldEvaluator.rebuild(sourceDensity,targetDensity,purpose) after geometry
-updates and before consuming the snapshot. This samples unique network links
-and builds both indices transactionally, returning separate phase timings.
-A successful rebuild discards stale device data; a failed rebuild retains the
-old snapshot. Tree changes invalidate leafIndex()/upload(). Geometry changes
-require an explicit rebuild; snapshots do not track arbitrary node edits.
-buffers()/leafIndex() are const accessors. clear() drops the snapshot/device.
-With Kokkos disabled, host rebuilds still work and upload() reports an error.
-The benchmark now uses this network-owned evaluator. No production force solve
-calls the evaluator yet; kernels and result scattering remain future work.
+Historical particle sampling is isolated in tests/TestParticleSnapshot.h and
+DislocationFieldSampling.h. These test-only helpers preserve the original
+quadrature references and leaf-assignment benchmarks. Production
+DislocationFieldEvaluator owns only a segment-based stress plan; it no longer
+constructs particle buffers, accepts quadrature densities, or uploads them.

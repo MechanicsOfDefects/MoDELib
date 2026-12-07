@@ -266,7 +266,7 @@ namespace model
 
     typename FCClattice<3>::SecondPhaseContainerType FCClattice<3>::secondPhases(const PolycrystallineMaterialBase& material,
                                                                                  const Lattice<dim>& lat,
-                                                                                 const PlaneNormalContainerType& plN)
+                                                                                 const PlaneNormalContainerType& plN,const std::string& phaseName)
     {
         
         LatticeVectorType a1((VectorDimI()<<1,0,0).finished(),lat);
@@ -280,7 +280,7 @@ namespace model
         
         SecondPhaseContainerType temp;
         
-        for(const std::string& sp : material.enabledSecondPhases)
+        for(const std::string& sp : std::vector<std::string>{phaseName})
         {
             if(sp=="L12")
             {

@@ -26,7 +26,7 @@ namespace model
         Eigen::Matrix<double,Eigen::Dynamic,3> centers;
         Eigen::Matrix<double,Eigen::Dynamic,3*3> crystalEigenDistortions; // Crystal-frame components, one row per sphere.
         std::vector<double> velocityReductionFactors;
-        std::vector<int> phaseIDs;
+        std::vector<std::string> phaseNames;
         bool allowOverlap;
         bool allowOutside;
 

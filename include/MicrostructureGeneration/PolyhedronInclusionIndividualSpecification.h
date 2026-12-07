@@ -27,7 +27,7 @@ namespace model
         Eigen::Matrix<double,3,3> F;
         Eigen::Matrix<double,1,3*3> crystalEigenDistortion; // Crystal-frame components, row-major.
         double velocityReductionFactor;
-        int phaseID;
+        std::string phaseName;
 
 
         PolyhedronInclusionIndividualSpecification();

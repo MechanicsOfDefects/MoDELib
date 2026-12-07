@@ -3,9 +3,6 @@
 \code{DislocationNetwork} implements the DDD microstructure. The generic loop-network layer represents oriented loops and their shared network nodes and links. A dislocation loop carries crystallographic and slip-surface information; a network segment represents a geometric line portion that may participate in several loops. Keeping these identities separate makes junctions and topology changes representable without losing the individual loop bookkeeping.
 
 The DDD base context supplies shared dislocation-specific services and parameters. Geometry and grains remain owned by the common crystal context. Glide planes connect lattice planes to grain geometry, and periodic glide planes extend that representation to translated patches. The nodal geometry, quadrature data, velocities and event operations then form the evolving network state.
-\sourcefile{include/DislocationDynamics/DislocationNetwork.h}
-\sourcefile{include/DislocationDynamics/DislocationDynamicsBase.h}
-\sourcefile{include/LoopNetwork/LoopNetwork.h}
 
 \section{Forces, velocities and updates}
 At a conceptual level the method evaluates stress, computes line forces, applies mobility laws, determines nodal velocities and advances the network. The Peach--Koehler force per unit length is
@@ -17,7 +14,6 @@ where $\bm b$ is the Burgers vector and $\bm\xi$ the unit tangent. Local mobilit
 \code{solve()} prepares and solves the active motion problem. \code{getDt()} supplies a DDD restriction through the time stepper. \code{updateConfiguration()} moves nodes and performs the network's discrete-event processing. Remeshing controls segment resolution; junctions and cross slip change topology or slip-plane assignment. These operations have different physical meanings and should not be conflated with the continuous motion step. Periodic boundary-node reconstruction must preserve the loop contour across translated patches.
 
 Climb couples to cluster-dynamics concentrations through a solved-quantity group. The group iterates until the unrelaxed physics-based convergence criteria are satisfied; a fixed number of coupling passes is not used. The coupled scheduling and tolerances are described in the multiphysics chapter.
-\sourcefile{src/DislocationDynamics/DislocationNetwork.cpp}
 
 \section{Periodic dislocation continuity and image fields}\label{sec:dddPeriodicity}
 DDD uses the same translation lattice for a different task: representing a loop as connected pieces on translated glide-plane patches. \code{PeriodicGlidePlane} manages those patches. Each \code{PeriodicPlaneEdge} has perimeter neighbors, a possible twin on an adjacent patch, and a translation change. A physical free surface is not a periodic patch crossing. Remeshing and node motion must preserve this distinction and the continuity of the underlying loop.
@@ -28,9 +24,6 @@ Geometric identification and elastic-image summation are separate controls. \cod
 \qquad N_{\mathrm{shifts}}=\prod_{k=1}^{p}(2|m_k|+1).
 \end{equation}
 Zero extents retain only the central image without disabling geometric periodicity. Nonzero extents increase the number of field evaluations; convergence of the chosen field observable must be checked separately. The Ewald split used by the multipole framework is a separate field-acceleration choice; it does not select periodic faces (Chapter~\ref{chap:fmm}).
-\sourcefile{src/DefectiveCrystal/DefectiveCrystalBase.cpp}
-\sourcefile{include/GlidePlanes/PeriodicGlidePlane.h}
-\sourcefile{include/DislocationDynamics/PeriodicVelocityConstraints.h}
 
 For a fully periodic cube, use an image-size vector with three entries. For a partially periodic domain, supply exactly one image extent per active basis column; a length mismatch raises an error. If a loop behaves incorrectly at a boundary, distinguish a physical endpoint from an artificial periodic subdivision. Relevant checks include \code{testPartialPeriodicRemesh.cpp} and \code{testPeriodicVelocityConstraints.cpp}.
 
@@ -50,3 +43,56 @@ The following appendices keep the previous manual's equations with the physics t
 The purpose is to connect implementation choices to their theory without requiring a reader to begin with a long Green-function derivation. Some inherited passages remain incomplete or unverified and are explicitly marked. In particular, general anisotropic formulas do not establish that the active numerical kernel is anisotropic.
 
 Chapter~\ref{chap:loopAreaMultipoles} develops a proposed closed slip-patch multipole solver: exact surface moments, line-moment conversion, child-to-parent translation, and cache/periodicity requirements. It is a design derivation, not an implemented field backend.
+
+\section{FMM kernels and source representation}\label{sec:dddFMM}
+Chapter~\ref{chap:fmm} describes the common hierarchy. DDD supplies line-supported
+stress and mobile-species concentration kernels, with Cai or Helmholtz physical
+cores selected by \code{coreType}. Ordinary FMM uses the same full core in near,
+far and periodic closure; it does not replace the far field by a classical tail.
+Direct mode uses the corresponding segment expressions. Stress has six
+independent tensor outputs. Concentration is scalar for each grain/species
+channel and is also the Green operator applied during climb GMRES iterations.
+The source strengths change during GMRES while the geometry and plans remain
+fixed. Flux is the diffusion-tensor-weighted negative concentration gradient;
+endpoint/table evaluators belong to the same core-specific segment classes.
+
+For segment-based evaluation, straight segments are split at leaf faces.
+A segment crossing several boxes contributes one piece to each intersected
+box. Splitting changes the integration bookkeeping, not the physical network.
+The shared split cache is rebuilt when segment geometry or the tree changes;
+stress, concentration and climb reuse the same pieces. Roundoff-equivalent
+crossings at a box edge or vertex are merged to avoid spurious tiny pieces.
+
+Source coefficients are integrated along each piece. The interpolation basis
+restricted to a straight line is polynomial, so suitable Gaussian rules
+integrate these coefficients exactly up to floating-point error. This does
+not assert that Gaussian quadrature integrates the physical near-field kernel
+exactly. Near interactions use the corresponding segment kernel, including
+endpoint/table formulas where available.
+
+
+The finite-domain \code{ewaldFMM} path implements Helmholtz full, short and
+smooth kernels; Cai does not provide this Ewald split. Its smoothing width is
+\begin{equation}
+ h=\texttt{ewaldWidthFactor}\;2^{-d}
+       \min_i\frac{1}{\|\text{row}_i(\mathsf H^{-1})\|}.
+\end{equation}
+The physical core length and $h$ play different roles. Segment Helmholtz
+endpoint formulas use cached Chebyshev/tail tables; these local endpoint tables
+are distinct from the box interpolation basis of Chapter~\ref{chap:fmm}.
+The unsplit case uses the full kernel on near pairs; the split case uses the
+short kernel there and includes smooth translations from all boxes. Ewald FMM
+optimization remains deferred; ordinary FMM with the Cai core is the default.
+
+Stress is coupled across grains. Concentration and climb operators are
+assembled independently within each grain using its diffusion tensor; cross-grain
+coupling is through the physical GB conditions and FEM corrections, not a sum
+of one grain's Green function in another. The CD chapter describes this use.
+
+Unsplit Cai/Helmholtz stress supports periodic exterior operators in ranks
+one through three, subject to Burgers compatibility and the chosen macroscopic
+convention; applied loading remains separate. Periodic DD Ewald-split FMM is
+not supported. Fixed-source periodic tests do not establish convergence of long
+boundary-crossing/remeshing trajectories, which remain under qualification.
+Energy acceleration is not implied by stress support: direct energy expressions
+and a periodic FMM energy operator are separate capabilities.

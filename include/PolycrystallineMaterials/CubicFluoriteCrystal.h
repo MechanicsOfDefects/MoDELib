@@ -45,7 +45,7 @@ namespace model
         static Eigen::Matrix<double,dim,dim> getLatticeBasis();
         static PlaneNormalContainerType planeNormals(const PolycrystallineMaterialBase& material,const LatticeType& lat);
         static SlipSystemContainerType slipSystems(const PolycrystallineMaterialBase& material,const LatticeType& lat,const PlaneNormalContainerType& plN);
-        static SecondPhaseContainerType secondPhases(const PolycrystallineMaterialBase& material,const LatticeType& lat,const PlaneNormalContainerType& plN);
+        static SecondPhaseContainerType secondPhases(const PolycrystallineMaterialBase& material,const LatticeType& lat,const PlaneNormalContainerType& plN,const std::string& phaseName);
     };
 }
 #endif

@@ -1,9 +1,10 @@
+#include "TestParticleSnapshot.h"
 #ifdef MODELIB_BENCHMARK_KOKKOS
 #include <FMM/KokkosBoxParticleIndex.h>
-#include <DislocationDynamics/KokkosDislocationFieldBuffers.h>
+#include "KokkosDislocationFieldBuffers.h"
 #endif
 #include <DefectiveCrystal/DefectiveCrystal.h>
-#include <DislocationDynamics/DislocationFieldSampling.h>
+#include "DislocationFieldSampling.h"
 #include <FMM/BoxParticleIndex.h>
 #include <chrono>
 #include <iomanip>
@@ -49,7 +50,7 @@ int main(int argc,char** argv)
         std::cout<<"LEGACY_QUADRATURE frame="<<argv[2]<<" points="<<legacyCount
                  <<" first_ms="<<legacyFirst<<" creation_ms="<<legacyAverage
                  <<" elastic_energy="<<network.computeElasticEnergyPerLength<<std::endl;
-        auto& evaluator=network.fieldEvaluator;
+        model::TestParticleSnapshot<3> evaluator(network,base.fmmContext->boxTree);
         double sampling=0,assignment=0;
         const auto firstTimes=evaluator.rebuild(density,density,model::DislocationTargetPurpose::glide);
         const double first=firstTimes.assignmentMilliseconds;

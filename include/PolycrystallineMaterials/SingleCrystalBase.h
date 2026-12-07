@@ -41,14 +41,14 @@ namespace model
         static MatrixDim latticeBasis(const PolycrystallineMaterialBase& material);
         static PlaneNormalContainerType planeNormals(const PolycrystallineMaterialBase& material, const LatticeType& lat);
         static SlipSystemContainerType slipSystems(const PolycrystallineMaterialBase& material, const LatticeType& lat,const PlaneNormalContainerType&);
-        static SecondPhaseContainerType secondPhases(const PolycrystallineMaterialBase& material, const LatticeType& lat,const PlaneNormalContainerType&);
+        static std::shared_ptr<SecondPhase<dim>> createPhase(const PolycrystallineMaterialBase& material, const LatticeType& lat,const PlaneNormalContainerType&,const std::string& name);
     };
 
     template<int dim>
     struct SingleCrystalBase : public Lattice<dim>
     /*                  */,private TypeTraits<SingleCrystalBase<dim>>::PlaneNormalContainerType
     /*                  */,private TypeTraits<SingleCrystalBase<dim>>::SlipSystemContainerType
-    /*                  */,private TypeTraits<SingleCrystalBase<dim>>::SecondPhaseContainerType
+
     {
         
         typedef typename TypeTraits<SingleCrystalBase<dim>>::LatticeType LatticeType;
@@ -57,14 +57,20 @@ namespace model
         typedef typename TypeTraits<SingleCrystalBase<dim>>::SlipSystemContainerType SlipSystemContainerType;
         typedef typename TypeTraits<SingleCrystalBase<dim>>::SecondPhaseContainerType SecondPhaseContainerType;
 
+    private:
+        const PolycrystallineMaterialBase phaseMaterial; // Own the data needed by later phase requests.
+        mutable SecondPhaseContainerType phaseCache;
+    public:
         SingleCrystalBase(const PolycrystallineMaterialBase& material,
                           const MatrixDim& Q);
         const PlaneNormalContainerType& planeNormals() const;
         const SlipSystemContainerType& slipSystems() const;
-        const SecondPhaseContainerType& secondPhases() const;
+        SecondPhaseContainerType secondPhases() const;
+        std::shared_ptr<SecondPhase<dim>> secondPhasePtr(const size_t& id) const;
         const GlidePlaneBase& planeBase(const size_t&) const;
         const SlipSystem& slipSystem(const size_t&) const;
         const SecondPhase<dim>& secondPhase(const size_t&) const;
+        size_t phaseID(const std::string& name) const;
     };
 }
 #endif

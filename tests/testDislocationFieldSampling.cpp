@@ -1,9 +1,10 @@
+#include "TestParticleSnapshot.h"
 #ifdef MODELIB_TEST_EVALUATOR_KOKKOS
 #include <cfloat>
 #include <Kokkos_Core.hpp>
 #endif
 #include "ClusterPeriodicFixture.h"
-#include <DislocationDynamics/DislocationFieldSampling.h>
+#include "DislocationFieldSampling.h"
 #include <DislocationDynamics/GalerkinClimbSolver.h>
 #ifdef MODELIB_TEST_EVALUATOR_KOKKOS
 void checkEwaldInput()
@@ -46,7 +47,7 @@ void checkEwaldInput()
         require((settings.coreType==CoreType::Cai)==(name=="Cai"),"none ignored coreType");
         require(settings.ewaldSegmentChebyshevOrder==10&&settings.ewaldSegmentTableResolution==32,"none ignored endpoint table settings");
     }
-    for(const auto& key:{std::string("coreType=bad"),std::string("fmmStressCore=Cai")})
+    for(const auto& key:{std::string("coreType=bad"),std::string("fmmStressCore=Cai"),std::string("fmmSourcePointsPerLength=0.2"),std::string("climbPreconditionerCutoff=64")})
     {
         std::ofstream(dd)<<"coreSize=2;\n"<<key<<";\n";
         bool bad=false;
@@ -59,6 +60,21 @@ void checkEwaldInput()
             bad=true;
         }
         require(bad,"Invalid or retired core selector accepted");
+    }
+    for(const auto* entry:{"", "fmmTranslationCacheMiB=0;", "fmmTranslationCacheMiB=512;"})
+    {
+        std::ofstream(dc)<<"multipoleMode=none;\nfmmTreeDepth=0;\n"<<entry<<'\n';
+        FMMContext<3> cache(Eigen::Vector3d::Zero(),Eigen::Vector3d::Ones(),dc.string());
+        const std::size_t expected=std::string(entry).empty()?1024:(std::string(entry).find("512")!=std::string::npos?512:0);
+        require(cache.translationCacheBytes==expected*1024u*1024u,"Incorrect translation-cache input/default");
+    }
+    for(const auto* value:{"-1","0.5","nan","inf","1e100","garbage","512;\nfmmTranslationCacheMiB=256"})
+    {
+        std::ofstream(dc)<<"multipoleMode=none;\nfmmTreeDepth=0;\nfmmTranslationCacheMiB="<<value<<";\n";
+        bool rejected=false;
+        try { FMMContext<3> cache(Eigen::Vector3d::Zero(),Eigen::Vector3d::Ones(),dc.string()); }
+        catch(const std::invalid_argument&) { rejected=true; }
+        require(rejected,"Invalid translation-cache budget accepted");
     }
     fs::remove_all(folder);
 }
@@ -86,7 +102,6 @@ void check(const fs::path& root, int rank, int master=0)
     parameter(dd,"coreType","Helmholtz");
     // Root minimum width is 50*sqrt(3); preserve h=8 for this fixture.
     parameter(dd,"ewaldWidthFactor","0.09237604307034013");
-    parameter(dd,"climbPreconditionerCutoff","50");
     std::ofstream(folder / "inputFiles/DD.txt") << dd;
     DefectiveCrystalBase<3> base(folder.string());
     MicrostructureGenerator generator(base);
@@ -154,7 +169,7 @@ void check(const fs::path& root, int rank, int master=0)
     require(expected>0 && buffers.sources().size()==expected,"Missing stationary or shared sources");
     require(buffers.targets().size()==0,"Sessile loop emitted glide targets");
     require(buffers.segments().size()==network.networkLinks().size(),"Unique network-link mapping");
-    auto& evaluator=network.fieldEvaluator;
+    TestParticleSnapshot<3> evaluator(network,base.fmmContext->boxTree);
     require(!evaluator.hasSnapshot(),"Evaluator must allocate lazily");
     evaluator.rebuild(0.2,0.1,DislocationTargetPurpose::glide);
     require(evaluator.buffers().sources().positions.values==buffers.sources().positions.values,"Evaluator source positions differ");
@@ -173,19 +188,14 @@ void check(const fs::path& root, int rank, int master=0)
     require(failed,"Evaluator accepted stale tree");
 #ifdef MODELIB_TEST_EVALUATOR_KOKKOS
     evaluator.rebuild(0.2,0.1,DislocationTargetPurpose::climb);
-    ScreenedDislocationOptions options;options.coreWidth=2;options.screenWidth=8;options.shortCutoff=50;
+    ScreenedDislocationOptions options;options.coreWidth=2;options.screenWidth=8;
     if(rank==0)
     {
         const auto sharedSplits=network.segmentSplits();
         const auto splitBuilds=network.segmentSplitCache.buildCount();
-        evaluator.prepareFMMStress(1,.3,options);
-        const auto stresses=evaluator.evaluateFMMStress();
-        require(stresses.stresses.values[0].size()==evaluator.buffers().targets().size(),"Missing screened stresses");
-        for(const auto& component:stresses.stresses.values) {
-      for(double x:component) {
-        require(std::isfinite(x),"Nonfinite screened stress");
-      }
-    }
+        network.fieldEvaluator.registerTargets({Eigen::Vector3d(1,2,3)});
+        network.fieldEvaluator.prepareFMMStress(1,.3,options);
+        require(network.fieldEvaluator.fmmStressAt(Eigen::Vector3d(1,2,3)).allFinite(),"Nonfinite segment stress");
     for(const auto& entry:network.networkLinks()) {
       entry.second.lock()->createQuadraturePoints(true);
     }
@@ -274,7 +284,7 @@ void check(const fs::path& root, int rank, int master=0)
     }
     else
     {
-        bool rejected=false;try{evaluator.prepareFMMStress(1,.3,options);}catch(const std::logic_error&){rejected=true;}
+        bool rejected=false;try{network.fieldEvaluator.prepareFMMStress(1,.3,options);}catch(const std::logic_error&){rejected=true;}
         require(rejected,"Periodic screened stress must reject unsupported correction");
         GalerkinClimbSolver<3> solver(network,cd.get());rejected=false;
         try{solver.screenedAssemblySnapshot();}catch(const std::logic_error&){rejected=true;}

@@ -1,148 +1,95 @@
 #include <cfloat>
-#include <Utilities/ParallelFor.h>
-#ifdef MODELIB_FIELD_EVALUATOR_KOKKOS
-#include <DislocationDynamics/KokkosDislocationFieldBuffers.h>
-#include <FMM/KokkosBoxParticleIndex.h>
-#endif
+#include <FMM/BoxBoundaryTolerance.h>
 #include <DislocationDynamics/DislocationFieldEvaluator.h>
-#include <DislocationDynamics/DislocationFieldSampling.h>
 #include <DislocationDynamics/DislocationNetwork.h>
-#include <chrono>
 namespace model
 {
-    template<int dim> struct DislocationFieldEvaluator<dim>::State
+    template <int dim>
+    DislocationFieldEvaluator<dim>::DislocationFieldEvaluator(const DislocationNetwork<dim> &network,
+                                                              std::shared_ptr<BoxTree<dim>> tree)
+        : network_(network), tree_(std::move(tree))
     {
-        DislocationFieldBuffers<dim> buffers;
-        BoxParticleIndex<dim> index;
-        std::unique_ptr<FMMStressEvaluator> stress;
-    };
-    template<int dim> struct DislocationFieldEvaluator<dim>::Device
-    {
-#ifdef MODELIB_FIELD_EVALUATOR_KOKKOS
-        KokkosDislocationFieldBuffers<dim> buffers;
-        KokkosBoxParticleIndex<dim> index;
-#endif
-    };
-    template<int dim>
-    DislocationFieldEvaluator<dim>::DislocationFieldEvaluator(const DislocationNetwork<dim>& network,
-                                                             std::shared_ptr<BoxTree<dim>> tree)
-        :network_(network),tree_(std::move(tree))
-    {
-        if(!tree_) { throw std::invalid_argument("Field evaluator requires a box tree"); }
-    }
-    template<int dim> DislocationFieldEvaluator<dim>::~DislocationFieldEvaluator()=default;
-    template<int dim> typename DislocationFieldEvaluator<dim>::Timings
-    DislocationFieldEvaluator<dim>::rebuild(double sourceDensity,double targetDensity,DislocationTargetPurpose purpose)
-    {
-        if(!std::isfinite(sourceDensity) || sourceDensity<=0 || !std::isfinite(targetDensity) || targetDensity<=0)
-        { throw std::invalid_argument("Positive finite quadrature densities required"); }
-        using Clock=std::chrono::steady_clock;
-        auto next=std::make_unique<State>();
-        const auto start=Clock::now();
-        std::vector<std::shared_ptr<DislocationSegment<dim>>> segments;
-        segments.reserve(network_.networkLinks().size());
-        for(const auto& entry:network_.networkLinks())
+        if (!tree_)
         {
-            const auto segment=entry.second.lock();
-            if(!segment) { throw std::logic_error("Expired network segment during field sampling"); }
-            segments.push_back(segment);
+            throw std::invalid_argument("Field evaluator requires a box tree");
         }
-        using Sampling=DislocationFieldSampling<dim>;
-        std::vector<typename Sampling::Prepared> samples(segments.size());
-        independentParallelFor(segments.size(),[&](std::size_t i)
+    }
+    template <int dim> DislocationFieldEvaluator<dim>::~DislocationFieldEvaluator() = default;
+    template <int dim>
+    void DislocationFieldEvaluator<dim>::prepareFMMStress(double mu, double nu,
+                                                          const ScreenedDislocationOptions &options)
+    {
+        if (network_.ddBase.periodicLatticeBasis.cols() != 0 &&
+            (options.screened || options.periodicBasis.rows() != 3 ||
+             options.periodicBasis.cols() != network_.ddBase.periodicLatticeBasis.cols() ||
+             !options.periodicBasis.isApprox(network_.ddBase.periodicLatticeBasis)))
         {
-            samples[i]=Sampling::prepare(*segments[i],sourceDensity,targetDensity,purpose);
-        });
-        std::size_t sources=0,targets=0;
-        for(const auto& sample:samples)
-        {
-            sources+=sample.sources.size();targets+=sample.targets.size();
+            throw std::logic_error("Periodic stress requires a matching exterior operator");
         }
-        next->buffers.reserve(sources,targets);
-        for(const auto& sample:samples) { sample.append(next->buffers,purpose); }
-        const auto sampled=Clock::now();
-        next->index.rebuild(*tree_,next->buffers.sources().positions.values,next->buffers.targets().positions.values);
-        const auto indexed=Clock::now();
-        // Publish only after sampling and assignment both succeed.
-        releaseDevice();
-        state_=std::move(next);
-        return {std::chrono::duration<double,std::milli>(sampled-start).count(),
-                std::chrono::duration<double,std::milli>(indexed-sampled).count()};
-    }
-    template<int dim> bool DislocationFieldEvaluator<dim>::hasSnapshot() const { return bool(state_); }
-    template<int dim> const DislocationFieldBuffers<dim>& DislocationFieldEvaluator<dim>::buffers() const
-    {
-        if(!state_) { throw std::logic_error("Rebuild field evaluator before accessing its snapshot"); }
-        return state_->buffers;
-    }
-    template<int dim> const BoxParticleIndex<dim>& DislocationFieldEvaluator<dim>::leafIndex() const
-    {
-        if(!state_ || !state_->index.matches(*tree_)) { throw std::logic_error("Missing or stale field leaf index"); }
-        return state_->index;
-    }
-    template<int dim> const BoxTree<dim>& DislocationFieldEvaluator<dim>::tree() const { return *tree_; }
-    template<int dim> bool DislocationFieldEvaluator<dim>::kokkosEnabled()
-    {
-#ifdef MODELIB_FIELD_EVALUATOR_KOKKOS
-        return true;
-#else
-        return false;
-#endif
-    }
-    template<int dim> void DislocationFieldEvaluator<dim>::upload()
-    {
-        leafIndex();
-#ifdef MODELIB_FIELD_EVALUATOR_KOKKOS
-        if(!device_) { device_=std::make_unique<Device>(); }
-        device_->buffers.uploadSources(buffers().sources());
-        device_->buffers.uploadTargets(buffers().targets());
-        device_->index.upload(leafIndex(),*tree_);
-#else
-        throw std::logic_error("MoDELib was built without Kokkos");
-#endif
-    }
-    template<int dim>
-    void DislocationFieldEvaluator<dim>::prepareFMMStress(double mu,double nu,const ScreenedDislocationOptions& options)
-    {
-        leafIndex();
-        if(network_.ddBase.periodicLatticeBasis.cols()!=0)
-        { throw std::logic_error("Screened stress periodic correction is not implemented"); }
+        if(targets_.empty()) { return; }
         std::vector<helmholtzSegment::Segment> segments;
-        if(options.segmentShortRange) {
-    for(const auto& entry:network_.networkLinks())
-        {const auto seg=entry.second.lock();if(!seg) {
-        throw std::logic_error("Expired stress segment");
-      }
-      if(!seg->hasZeroBurgers()) {
-        segments.push_back({seg->source->get_P(),seg->sink->get_P(),seg->burgers()});
-      }
+        for (const auto &entry : network_.networkLinks())
+        {
+            const auto segment = entry.second.lock();
+            if (!segment)
+            {
+                throw std::logic_error("Expired stress segment");
+            }
+            if (!segment->hasZeroBurgers())
+            {
+                segments.push_back({segment->source->get_P(), segment->sink->get_P(), segment->burgers()});
+            }
+        }
+        auto sharedOptions = options;
+        sharedOptions.segmentSplits = network_.segmentSplits();
+        DislocationTargetArrays<dim> targets;
+        for(const auto& entry:targets_) { const auto& x=entry.second; targets.positions.append({x[0],x[1],x[2]}); }
+        auto next =
+            std::make_unique<FMMStressEvaluator>(network_.ddBase.fmmContext->manager, tree_,
+                                                 targets, mu, nu, sharedOptions, segments);
+        next->evaluate();
+        stress_ = std::move(next);
     }
-  }
-  auto sharedOptions=options;
-        sharedOptions.segmentSplits=network_.segmentSplits();
-        auto next=std::make_unique<FMMStressEvaluator>(network_.ddBase.fmmContext->manager,tree_,
-            buffers().sources(),buffers().targets(),mu,nu,sharedOptions,segments);
-        next->evaluate(); // Publish complete, read-only leaf locals for threaded field queries.
-        state_->stress=std::move(next);
-    }
-    template<int dim> DislocationStressArrays<dim> DislocationFieldEvaluator<dim>::evaluateFMMStress()
+    template <int dim> bool DislocationFieldEvaluator<dim>::hasFMMStress() const
+    { return bool(stress_) && targetRevision_==tree_->revision(); }
+    template <int dim> std::size_t DislocationFieldEvaluator<dim>::targetLeaf(const Eigen::Matrix<double,dim,1>& point) const
     {
-        leafIndex();
-        if(!state_->stress) {
-    throw std::logic_error("Prepare screened stress after rebuilding the snapshot");
-  }
-  return state_->stress->evaluate();
+        auto x=point;
+        const auto& lattice=network_.ddBase.periodicLatticeBasis;
+        const auto tolerance=boxBoundaryTolerance(tree_->lower(),tree_->upper());
+        if(lattice.cols() && x.allFinite() && !tree_->contains(x,tolerance))
+        {
+            const Eigen::VectorXd q=lattice.colPivHouseholderQr().solve(x-tree_->physical(Eigen::Vector3d::Constant(.5)));
+            x-=lattice*(q.array()+.5).floor().matrix();
+        }
+        if(!x.allFinite() || !tree_->contains(x,tolerance))
+        { throw std::out_of_range("Stress target outside FMM root"); }
+        const auto q=tree_->fractional(x);const int n=1<<tree_->depth();
+        return std::clamp(int(q[0]*n),0,n-1)+n*(std::clamp(int(q[1]*n),0,n-1)+n*std::clamp(int(q[2]*n),0,n-1));
     }
-    template<int dim> bool DislocationFieldEvaluator<dim>::hasFMMStress() const { return state_&&bool(state_->stress); }
-    template<int dim> Eigen::Matrix<double,dim,dim> DislocationFieldEvaluator<dim>::fmmStressAt(const Eigen::Matrix<double,dim,1>& x) const
-    {leafIndex();if(!hasFMMStress()) {
-    throw std::logic_error("Prepare FMM stress before field queries");
-  }
-  return state_->stress->stressAt(x);}
-    template<int dim> void DislocationFieldEvaluator<dim>::releaseDevice() { if(state_) {
-    state_->stress.reset();
-  }
-  device_.reset(); }
-    template<int dim> void DislocationFieldEvaluator<dim>::clear() { releaseDevice(); state_.reset(); }
+    template <int dim> bool DislocationFieldEvaluator<dim>::containsTarget(const Eigen::Matrix<double,dim,1>& x) const
+    { return targetRevision_==tree_->revision() && targets_.count(targetLeaf(x)); }
+    template <int dim> void DislocationFieldEvaluator<dim>::registerTargets(const std::vector<Eigen::Matrix<double,dim,1>>& points)
+    {
+        if(targetRevision_!=tree_->revision()) { clear();targetRevision_=tree_->revision(); }
+        // Validate the whole batch before changing a prepared plan.
+        std::vector<std::size_t> leaves;leaves.reserve(points.size());
+        for(const auto& x:points) { leaves.push_back(targetLeaf(x)); }
+        bool changed=false;
+        for(const auto leaf:leaves)
+        { changed=targets_.emplace(leaf,tree_->cellCenter(tree_->depth(),leaf)).second || changed; }
+        if(changed) { stress_.reset(); }
+    }
+    template <int dim>
+    Eigen::Matrix<double, dim, dim>
+    DislocationFieldEvaluator<dim>::fmmStressAt(const Eigen::Matrix<double, dim, 1> &x) const
+    {
+        if (!stress_)
+        {
+            throw std::logic_error("Prepare FMM stress before field queries");
+        }
+        return stress_->stressAt(x);
+    }
+    template <int dim> void DislocationFieldEvaluator<dim>::clear() { stress_.reset();targets_.clear(); }
     template class DislocationFieldEvaluator<3>;
-}
+} // namespace model

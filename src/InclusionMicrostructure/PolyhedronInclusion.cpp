@@ -724,7 +724,9 @@ double PolyhedronInclusion<dim>::eshelbyTensorComponent(const int&i,const int&j,
     template <int dim>
     typename PolyhedronInclusion<dim>::MatrixDim PolyhedronInclusion<dim>::strain(const VectorDim& x) const
     {
-        return this->eTNorm>std::numeric_limits<float>::epsilon()? voigtTraits.v2m(eshelbyTensorVoigt(x)*voigtTraits.m2v(this->eT,true),true) : MatrixDim::Zero();
+        // Eshelby rows contain tensor strain, not engineering shear strain.
+        // Input shear is doubled to contract both symmetric tensor indices.
+        return this->eTNorm>std::numeric_limits<float>::epsilon()? voigtTraits.v2m(eshelbyTensorVoigt(x)*voigtTraits.m2v(this->eT,true),false) : MatrixDim::Zero();
     }
 
     template <int dim>

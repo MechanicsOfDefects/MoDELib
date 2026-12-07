@@ -5,9 +5,9 @@ Entry points
 ------------
 MoDELib_manual.tex is the master source; MoDELib_manual.pdf is the reviewed PDF.
 The chapters under tex/ follow the construction of a simulation:
-mesh architecture -> periodicity -> materials/polycrystals -> FEM ->
-multiphysics -> user workflow -> elastic deformation -> inclusions ->
-DDD architecture and theory -> cluster dynamics.
+Quick Start (build and run) -> Capabilities and simulation gallery -> mesh architecture -> periodicity -> materials/polycrystals ->
+multiphysics and simulation configuration -> shared FEM -> shared FMM -> individual physics
+(DDD -> elastic deformation -> inclusions -> cluster dynamics) -> theory appendices.
 
 The architecture reflects the working tree inspected on 21 October 2026,
 including the in-progress unification of mesh regions and faces as Polyhedron

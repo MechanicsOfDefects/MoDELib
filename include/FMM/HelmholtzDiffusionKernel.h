@@ -2,6 +2,7 @@
 #ifndef model_HelmholtzDiffusionKernel_H_
 #define model_HelmholtzDiffusionKernel_H_
 #include <FMM/FMMKernelFamilyBase.h>
+#include <FMM/PeriodicGreenKernel.h>
 #include <DislocationDynamics/CoreType.h>
 #include <Kokkos_Core.hpp>
 #include <Eigen/Dense>
@@ -54,15 +55,16 @@ namespace model
         }
         KOKKOS_INLINE_FUNCTION double value(const double* r) const
         {
-            const double rho=distance(r),z=rho/a_;
+            const double rho=distance(r);
             if constexpr(Part==HelmholtzDiffusionPart::full)
             {
                 if(coreType_==CoreType::Cai)
                 {
                     return factor_/Kokkos::sqrt(rho*rho+a_*a_);
                 }
-                return rho==0?factor_/a_:factor_*(-Kokkos::expm1(-z))/rho;
+                return rho==0?factor_/a_:factor_*(-Kokkos::expm1(-rho/a_))/rho;
             }
+            const double z=rho/a_;
             if constexpr(Part==HelmholtzDiffusionPart::shortRange)
             {
                 return rho==0?factor_/(a_*(1+ratio_)):
@@ -97,6 +99,15 @@ namespace model
         {
             Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> es((D+D.transpose())*.5);
             radiusScale_=std::sqrt(es.eigenvalues().maxCoeff()/std::exp(es.eigenvalues().array().log().mean()));
+        }
+        PeriodicGreenKernel periodicKernel(const Eigen::MatrixXd& lattice,double tolerance) const
+        {
+            const auto key=full_.translationKey();
+            if(isSplit)
+            { throw std::invalid_argument("Periodic exterior operator currently requires unsplit FMM"); }
+            Eigen::Matrix3d metric;
+            for(int i=0;i<3;++i) { for(int j=0;j<3;++j) { metric(i,j)=key[3*i+j]; } }
+            return PeriodicGreenKernel::concentration(lattice,key[11]*metric.inverse(),key[9],tolerance,2,static_cast<CoreType>(int(key[12])/4));
         }
         auto fullKernel() const { return full_; }
         auto shortKernel() const { return short_; }

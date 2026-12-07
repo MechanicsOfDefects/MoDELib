@@ -108,7 +108,7 @@ principalEigenDistortion = np.array([1e-2, -5e-3, 2e-2])
 # setInputVector(inclusionFile, 'crystalEigenDistortion', crystalEigenDistortion.flatten(),
 #                'dimensionless crystal-frame tensor: 11 12 13 21 22 23 31 32 33')
 # setInputVariable(inclusionFile, 'velocityReductionFactor', '1.0')
-# setInputVariable(inclusionFile, 'phaseID', '0')
+# setInputVariable(inclusionFile, 'phaseName', 'incoherent')
 # setInputVariable(inclusionFile, 'allowOverlap', '0')
 # setInputVariable(inclusionFile, 'allowOutside', '0')
 # microstructureFiles.append('ellipsoidalInclusionIndividual.txt')
@@ -140,7 +140,7 @@ for family, crystalAxes in plateletFamilies:
     setInputVector(inclusionFile, 'crystalEigenDistortion', crystalEigenDistortion.flatten(),
                    'dimensionless crystal-frame tensor: 11 12 13 21 22 23 31 32 33')
     setInputVariable(inclusionFile, 'velocityReductionFactor', '1.0')
-    setInputVariable(inclusionFile, 'phaseID', '0')
+    setInputVariable(inclusionFile, 'phaseName', 'incoherent')
     setInputVariable(inclusionFile, 'allowOverlap', '0')
     setInputVariable(inclusionFile, 'allowOutside', '0')
     setInputVariable(inclusionFile, 'maxAttempts', '10000')

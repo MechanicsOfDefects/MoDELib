@@ -11,7 +11,7 @@ namespace model
     center(Eigen::Matrix<double,dim,1>::Zero()),
     crystalAxes_SI(Eigen::Matrix<double,dim,dim>::Zero()),
     crystalEigenDistortion(Eigen::Matrix<double,1,dim*dim>::Zero()),
-    velocityReductionFactor(1.0), phaseID(0), allowOverlap(false), allowOutside(false)
+    velocityReductionFactor(1.0), phaseName("incoherent"), allowOverlap(false), allowOutside(false)
     {
     }
 
@@ -21,7 +21,7 @@ namespace model
     crystalAxes_SI(this->parser->readMatrix<double>("crystalAxes_SI",dim,dim,true)),
     crystalEigenDistortion(this->parser->readMatrix<double>("crystalEigenDistortion",1,dim*dim,true)),
     velocityReductionFactor(this->parser->readScalar<double>("velocityReductionFactor",true)),
-    phaseID(this->parser->readScalar<int>("phaseID",true)),
+    phaseName(this->parser->readString("phaseName",true)),
     allowOverlap(this->parser->readScalar<int>("allowOverlap",true)),
     allowOutside(this->parser->readScalar<int>("allowOutside",true))
     {

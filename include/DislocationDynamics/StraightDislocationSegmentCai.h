@@ -44,16 +44,54 @@ namespace model
         const Eigen::Matrix<Scalar,3,1>& t,const Eigen::Matrix<Scalar,3,1>& bCrossT,
         const Scalar a2,const Scalar oneMinusNu,const Scalar prefactor)
     {
-        const Eigen::Matrix<Scalar,6,1> value=prefactor*(
-            caiSegmentEndpointStress<Scalar>(p1-x,b,t,bCrossT,a2,oneMinusNu)
-           -caiSegmentEndpointStress<Scalar>(p0-x,b,t,bCrossT,a2,oneMinusNu));
+        using Vector=Eigen::Matrix<Scalar,3,1>;
+        const Scalar length=(p1-p0).norm();
+        if(length==0)
+        {
+            return Eigen::Matrix<Scalar,3,3>::Zero();
+        }
+        // Integrate the particle kernel with r=perpendicular+u*t. Taking
+        // differences of its primitive stress tensors is ill-conditioned near
+        // the negative tangent axis, even when both endpoints are far away.
+        const Vector r=x-p0;
+        const Scalar hi=r.dot(t),lo=hi-length;
+        const Vector perpendicular=r-hi*t;
+        const Scalar h2=perpendicular.squaredNorm()+a2;
+        const Scalar R0=std::sqrt(lo*lo+h2),R1=std::sqrt(hi*hi+h2);
+        const Scalar s0=lo/R0,s1=hi/R1;
+        Scalar I3,complement;
+        if(lo*hi>0)
+        {
+            // Rationalized (hi/R1-lo/R0)/h2 and (1-s0*s1)/h2.
+            // Use the geometric length, not subtraction of distant projections.
+            I3=length*(hi+lo)/(R0*R1*(hi*R0+lo*R1));
+            complement=(lo*lo+hi*hi+h2)/((R0*R1+lo*hi)*R0*R1);
+        }
+        else
+        {
+            I3=(s1-s0)/h2;
+            complement=(1-s0*s1)/h2;
+        }
+        const Scalar deltaR=length*(hi+lo)/(R0+R1);
+        const Scalar J3=deltaR/(R0*R1);
+        const Scalar I5=I3*(1/(R0*R0)+1/(R1*R1)+complement)/3;
+        const Scalar J5=deltaR*(R0*R0+R0*R1+R1*R1)/(3*R0*R0*R0*R1*R1*R1);
+        const Scalar K5=I3*(s0*s0+s0*s1+s1*s1)/3;
+        const Vector v=(-prefactor*oneMinusNu/2)*
+            ((2*I3+3*a2*I5)*perpendicular.cross(b)-(2*J3+3*a2*J5)*bCrossT);
+        const Vector w=-prefactor*(I3*perpendicular+J3*t);
+        const Scalar dot=bCrossT.dot(perpendicular);
+        const Scalar rr=3*prefactor*dot,diagonal=prefactor*dot*(I3+3*a2*I5);
         Eigen::Matrix<Scalar,3,3> result;
-        int k=0;
         for(int i=0;i<3;++i)
         {
             for(int j=i;j<3;++j)
             {
-                result(i,j)=result(j,i)=value[k++];
+                result(i,j)=result(j,i)=t[i]*v[j]+t[j]*v[i]
+                    +bCrossT[i]*w[j]+bCrossT[j]*w[i]
+                    +rr*(I5*perpendicular[i]*perpendicular[j]
+                        +J5*(perpendicular[i]*t[j]+t[i]*perpendicular[j])+K5*t[i]*t[j])
+                    +(i==j?diagonal:Scalar(0));
             }
         }
         return result;
@@ -132,8 +170,23 @@ namespace model
     {
         const Scalar ba=b/a,ca=c/a;
         const Scalar R1=std::sqrt(1+ba+ca),R0=std::sqrt(ca);
-        const Scalar logarithm=std::log((2*R1+2+ba)/(2*R0+ba));
-        return {(1+Scalar(.5)*ba)*logarithm-R1+R0,-Scalar(.5)*ba*logarithm+R1-R0};
+        // The line-potential integral is 2*atanh(1/(R0+R1)). This
+        // avoids cancellation in R+u for distant, nearly axial targets.
+        const Scalar z=1/(R0+R1),potential=std::atanh(z);
+        Scalar remainder;
+        if(z<Scalar(.1))
+        {
+            // atanh(z)-z; direct subtraction would lose the first moment.
+            const Scalar z2=z*z;
+            remainder=z*z2*(Scalar(1)/3+z2*(Scalar(1)/5+z2*(Scalar(1)/7+
+                z2*(Scalar(1)/9+z2*(Scalar(1)/11+z2*(Scalar(1)/13+z2*Scalar(1)/15))))));
+        }
+        else
+        {
+            remainder=potential-z;
+        }
+        const Scalar firstMoment=(1+ba)*remainder;
+        return {potential+firstMoment,potential-firstMoment};
     }
 
     // -D grad of the line integral with source(u)=source0+(source1-source0)*u.

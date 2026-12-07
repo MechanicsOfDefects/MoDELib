@@ -11,6 +11,7 @@
 #include <InclusionMicrostructure.h>
 #include <InclusionMicrostructure/EllipsoidalInclusion.h>
 #include <limits>
+#include <mutex>
 
 namespace model
 {
@@ -26,6 +27,11 @@ namespace model
     {
         this->lastUpdateTime=this->ddBase.simulationParameters.totalTime;
         
+        {
+            std::unique_lock<std::shared_mutex> lock(inclusionStressMutex);
+            inclusionStressEvaluator.reset();
+        }
+
         // IDs are shared across inclusion shapes. Reject collisions before loading.
         std::set<size_t> inclusionIDs;
         const auto checkIDs=[&](const auto& inclusions)
@@ -57,9 +63,9 @@ namespace model
             {
                 
                 const auto& grain(this->ddBase.poly.grain(searchPair.second->region->regionID));
-                if(inclusion.phaseID<int(grain->secondPhases().size()))
+                if(inclusion.phaseID>=0)
                 {
-                    const auto secondPhase(grain->secondPhases().at(inclusion.phaseID));
+                    const auto secondPhase(grain->secondPhasePtr(inclusion.phaseID));
                     EshelbyInclusionBase<dim>::force_count(inclusion.inclusionID);
                     std::shared_ptr<EshelbyInclusionBase<dim>> iptr(new SphericalInclusion<dim>(inclusion.C,inclusion.a,inclusion.eT,this->ddBase.poly.nu,this->ddBase.poly.mu,inclusion.mobilityReduction,inclusion.phaseID,secondPhase));
                     this->eshelbyInclusions().emplace(inclusion.inclusionID,iptr);
@@ -77,15 +83,15 @@ namespace model
             if(searchPair.first)
             {
                 const auto& grain(this->ddBase.poly.grain(searchPair.second->region->regionID));
-                const auto phaseIter(grain->secondPhases().find(inclusion.phaseID));
-                if(phaseIter==grain->secondPhases().end())
+                if(inclusion.phaseID<0)
                 {
                     throw std::runtime_error("Ellipsoidal inclusion phaseID does not exist in grain.");
                 }
+                const auto phase=grain->secondPhasePtr(inclusion.phaseID);
                 EshelbyInclusionBase<dim>::force_count(inclusion.inclusionID);
                 auto iptr=std::make_shared<EllipsoidalInclusion<dim>>(
                     inclusion.C,inclusion.axes,inclusion.eT,this->ddBase.poly.nu,
-                    this->ddBase.poly.mu,inclusion.mobilityReduction,inclusion.phaseID,phaseIter->second);
+                    this->ddBase.poly.mu,inclusion.mobilityReduction,inclusion.phaseID,phase);
                 this->eshelbyInclusions().emplace(inclusion.inclusionID,iptr);
             }
         }
@@ -144,9 +150,9 @@ namespace model
                     if(grainIDs.size()==1)
                     {
                         const auto& grain(this->ddBase.poly.grain(*grainIDs.begin()));
-                        if(inclusion.phaseID<int(grain->secondPhases().size()))
+                        if(inclusion.phaseID>=0)
                         {
-                            const auto secondPhase(grain->secondPhases().at(inclusion.phaseID));
+                            const auto secondPhase(grain->secondPhasePtr(inclusion.phaseID));
                             EshelbyInclusionBase<dim>::force_count(inclusion.inclusionID);
                             std::shared_ptr<EshelbyInclusionBase<dim>> iptr(new PolyhedronInclusion<dim>(this->polyhedronInclusionNodes(),faces,inclusion.eT,this->ddBase.poly.nu,this->ddBase.poly.mu,inclusion.mobilityReduction,inclusion.phaseID,secondPhase));
                             this->eshelbyInclusions().emplace(inclusion.inclusionID,iptr);
@@ -180,13 +186,14 @@ namespace model
     template<int dim>
     void InclusionMicrostructure<dim>::solve()
     {
-
+        registerStressTargets({}); // Validate immutable source snapshots without preparing unused fields.
     }
 
 
     template<int dim>
     void InclusionMicrostructure<dim>::updateConfiguration()
     {
+        registerStressTargets({});
         this->lastUpdateTime=this->ddBase.simulationParameters.totalTime;
     }
 
@@ -261,8 +268,38 @@ namespace model
     }
 
     template<int dim>
+    void InclusionMicrostructure<dim>::registerStressTargets(const std::vector<VectorDim>& points) const
+    {
+        const auto context=this->ddBase.fmmContext;
+        if(!context->usesFMM()) { return; }
+        std::unique_lock<std::shared_mutex> lock(inclusionStressMutex);
+        InclusionStressEvaluator::Sources sources;
+        for(const auto& item:this->eshelbyInclusions()) { sources.push_back(item.second); }
+        if(inclusionStressEvaluator && !inclusionStressEvaluator->matches(*context->boxTree,sources))
+        { inclusionStressEvaluator.reset(); }
+        if(sources.empty() || (points.empty() && !inclusionStressEvaluator)) { return; }
+        if(!inclusionStressEvaluator)
+        {
+            inclusionStressEvaluator=std::make_unique<InclusionStressEvaluator>(context->manager,context->boxTree,
+                sources,context->interpolationOrder,context->translationCacheBytes,context->m2lUseSVD,context->m2lSVDTolerance,this->ddBase.periodicLatticeBasis);
+        }
+        inclusionStressEvaluator->registerTargets(points);
+    }
+
+    template<int dim>
     typename InclusionMicrostructure<dim>::MatrixDim InclusionMicrostructure<dim>::stress(const VectorDim& x,const NodeType* const,const ElementType* const,const SimplexDim* const) const
     {
+        if(this->ddBase.fmmContext->usesFMM() && !this->eshelbyInclusions().empty())
+        {
+            {
+                std::shared_lock<std::shared_mutex> lock(inclusionStressMutex);
+                if(inclusionStressEvaluator && inclusionStressEvaluator->hasTarget(x))
+                { return inclusionStressEvaluator->stressAt(x); }
+            }
+            registerStressTargets({x});
+            std::shared_lock<std::shared_mutex> lock(inclusionStressMutex);
+            return inclusionStressEvaluator->stressAt(x);
+        }
         MatrixDim temp(MatrixDim::Zero());
         for(const auto& inclusion : this->eshelbyInclusions() )
         {

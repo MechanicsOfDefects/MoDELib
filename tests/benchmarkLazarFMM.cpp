@@ -1,5 +1,6 @@
+#include "TestParticleSnapshot.h"
 #include <DislocationDynamics/LazarStressParticleKernel.h>
-#include <DislocationDynamics/KokkosDislocationFieldBuffers.h>
+#include "KokkosDislocationFieldBuffers.h"
 #include <DefectiveCrystal/DefectiveCrystal.h>
 #include <DislocationDynamics/DislocationNetwork.h>
 #include <DislocationDynamics/DislocationFieldBase.h>
@@ -26,8 +27,9 @@ int main(int argc,char** argv)
         network.initializeConfiguration(config,std::ofstream(),std::ofstream());
         network.updateGeometry();
         const double density=model::TextFileParser(base.simulationParameters.traitsIO.inputFilesFolder+"/DD.txt").readScalar<double>("quadPerLength",true);
-        network.fieldEvaluator.rebuild(density,density,model::DislocationTargetPurpose::glide);
-        const auto& buffers=network.fieldEvaluator.buffers();
+        model::TestParticleSnapshot<3> particles(network,base.fmmContext->boxTree);
+        particles.rebuild(density,density,model::DislocationTargetPurpose::glide);
+        const auto& buffers=particles.buffers();
         model::DislocationTargetArrays<3> targets;
         const auto count=std::min(requested,buffers.targets().size());
         if(!count || !buffers.sources().size()) { throw std::runtime_error("Benchmark requires sources and targets"); }
@@ -59,7 +61,7 @@ int main(int argc,char** argv)
         for(int mode:{0,1,2})
         {
             const auto start=Clock::now();
-            model::KokkosStressFMM<> fmm(device.executionSpace(),network.fieldEvaluator.tree(),buffers.sources().positions.values,targets.positions.values,order);
+            model::KokkosStressFMM<> fmm(device.executionSpace(),particles.tree(),buffers.sources().positions.values,targets.positions.values,order);
             fmm.setTranslationCacheBudget(mode==0?0:256*1024*1024);
             fmm.setInterpolateNear(mode==2);
             fmm.setProfiling(true);
@@ -87,7 +89,7 @@ int main(int argc,char** argv)
                 err+=pt; maxError=std::max(maxError,std::sqrt(pt));
             }
             if(!std::isfinite(err)) { throw std::runtime_error("Nonfinite FMM error"); }
-            std::cout<<std::setprecision(10)<<"FMM_BENCH frame="<<argv[2]<<" depth="<<network.fieldEvaluator.tree().depth()<<" order="<<order
+            std::cout<<std::setprecision(10)<<"FMM_BENCH frame="<<argv[2]<<" depth="<<particles.tree().depth()<<" order="<<order
                      <<" sources="<<device.sourceCount()<<" targets="<<count<<" far_box_pairs="<<fmm.farBoxPairs()<<" near_box_pairs="<<fmm.nearBoxPairs()
                      <<" mode="<<mode<<" cache_bytes="<<fmm.translationCacheBytes()<<" first_ms="<<firstMs<<" setup_ms="<<setup<<" median_ms="<<times[repeats/2]<<" direct_single_ms="<<directMs
                      <<" upward_last_ms="<<fmm.lastTimings()[1]<<" downward_last_ms="<<fmm.lastTimings()[2]<<" near_last_ms="<<fmm.lastTimings()[3]

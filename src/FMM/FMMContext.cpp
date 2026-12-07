@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <cmath>
 #include <iostream>
+#include <limits>
 namespace model
 {
     namespace
@@ -38,6 +39,17 @@ namespace model
             if(v<=0 || v>=1) { throw std::invalid_argument("fmmM2LSVDTolerance must be between 0 and 1"); }
             return v;
         }
+        std::size_t cacheBytes(const std::string& file)
+        {
+            const double value=setting(file,"fmmTranslationCacheMiB",1024);
+            constexpr std::size_t MiB=1024u*1024u;
+            if(value<0 || std::floor(value)!=value ||
+               static_cast<long double>(value)>std::numeric_limits<std::size_t>::max()/MiB)
+            {
+                throw std::invalid_argument("fmmTranslationCacheMiB must be a nonnegative integer representable in bytes");
+            }
+            return static_cast<std::size_t>(value)*MiB;
+        }
         int order(const std::string& file)
         {const auto value=setting(file,"fmmInterpolationOrder",4);if(value<2||value>6||std::floor(value)!=value) {
     throw std::invalid_argument("fmmInterpolationOrder must be an integer 2..6");
@@ -55,7 +67,7 @@ namespace model
   }
   for(const auto* key:{"fmmCoreWidth","fmmScreenWidth","fmmEwaldWidth","fmmShortCutoff","fmmBoxWidthFactor","ewaldWidthFactor","fmmSourcePointsPerLength","climbPreconditionerCutoff"}) {
     if(!parser.readStringVector(key).empty()) {
-      throw std::invalid_argument(std::string("DD-specific setting ")+key+" does not belong in DefectiveCrystal.txt; use DD.txt: coreSize, ewaldWidthFactor, fmmSourcePointsPerLength, climbPreconditionerCutoff");
+      throw std::invalid_argument(std::string("DD-specific setting ")+key+" does not belong in DefectiveCrystal.txt; use DD.txt: coreSize, ewaldWidthFactor");
     }
   }
   const auto values=parser.readStringVector("multipoleMode");
@@ -131,6 +143,7 @@ namespace model
           interpolationOrder(usesFMM()?order(inputFile):4),
           m2lUseSVD(svdEnabled(inputFile)),
           m2lSVDTolerance(svdTolerance(inputFile)),
+          translationCacheBytes(cacheBytes(inputFile)),
           fmmTreeDepth(readFmmTreeDepth<dim>(inputFile)),
           boxTree(makeLatticeBoxTree<dim>(lower,upper,fmmTreeDepth,periodicBasis,points))
     {

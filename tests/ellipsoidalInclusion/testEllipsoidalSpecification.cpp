@@ -21,7 +21,7 @@ int main(int argc, char **argv)
         const Spec defaults;
         check(defaults.type == "EllipsoidalInclusion" && defaults.style == "Individual" && !defaults.parser &&
                   defaults.center.isZero() && defaults.crystalAxes_SI.isZero() && defaults.crystalEigenDistortion.isZero() &&
-                  defaults.velocityReductionFactor == 1.0 && defaults.phaseID == 0 && !defaults.allowOverlap &&
+                  defaults.velocityReductionFactor == 1.0 && defaults.phaseName == "incoherent" && !defaults.allowOverlap &&
                   !defaults.allowOutside,
               "Incorrect specification defaults");
         const Spec parsed(argv[1]);
@@ -31,14 +31,14 @@ int main(int argc, char **argv)
         expectedStrain << 1e-3, 2e-4, 0, 2e-4, -2e-3, 0, 0, 0, 3e-3;
         check(parsed.center.isApprox(Eigen::Vector3d(200, 0, 0)) && parsed.crystalAxes_SI.isApprox(expectedAxes) &&
                   parsed.crystalEigenDistortion(1) == 2e-4 && parsed.crystalEigenDistortion(8) == 3e-3 &&
-                  parsed.velocityReductionFactor == 1.0 && parsed.phaseID == 0 && !parsed.allowOverlap &&
+                  parsed.velocityReductionFactor == 1.0 && parsed.phaseName == "incoherent" && !parsed.allowOverlap &&
                   !parsed.allowOutside,
               "Example parsing failed");
         const Eigen::Matrix3d strain = Eigen::Map<const Eigen::Matrix3d>(parsed.crystalEigenDistortion.data()).transpose();
         check(strain.isApprox(expectedStrain), "Eigen-distortion ordering failed");
         const double b_SI = 2.5e-10;
         const model::EllipsoidalInclusion<3> inclusion(parsed.center, parsed.crystalAxes_SI / b_SI, strain, .31, 43.0,
-                                                       parsed.velocityReductionFactor, parsed.phaseID, nullptr);
+                                                       parsed.velocityReductionFactor, 0, nullptr);
         check(inclusion.contains(parsed.center) && inclusion.stress(parsed.center).allFinite(),
               "Specification cannot construct an inclusion");
 
@@ -63,11 +63,11 @@ int main(int argc, char **argv)
             std::ofstream out(file);
             out << "center=1 2 3;\ncrystalAxes_SI=1e-8 0 0 0 2e-8 0 0 0 3e-8;\n"
                 << "crystalEigenDistortion=0 0 0 0 0 0 0 0 0;\n"
-                << "velocityReductionFactor=.75;\nphaseID=4;\nallowOverlap=1;\nallowOutside=1;\n";
+                << "velocityReductionFactor=.75;\nphaseName=L12;\nallowOverlap=1;\nallowOutside=1;\n";
         }
         const Spec custom(file.string());
         check(custom.center.isApprox(Eigen::Vector3d(1, 2, 3)) && custom.velocityReductionFactor == .75 &&
-                  custom.phaseID == 4 && custom.allowOverlap && custom.allowOutside,
+                  custom.phaseName == "L12" && custom.allowOverlap && custom.allowOutside,
               "Custom metadata parsing failed");
         std::filesystem::remove(file);
         std::cout

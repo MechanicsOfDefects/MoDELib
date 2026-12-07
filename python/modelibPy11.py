@@ -95,7 +95,7 @@ spec.patternVector_SI=[0.0,0.0,0.0e-7]; # [m] defines a planar pattern for the i
 spec.allowOverlap=0;
 spec.allowOutside=0;
 spec.velocityReductionFactor=1.0;
-spec.phaseID=0;
+spec.phaseName="incoherent";
 #microstructureGenerator.addSphericalInclusionDensity(spec)
 
 spec=pyMoDELib.SphericalInclusionIndividualSpecification()
@@ -103,7 +103,7 @@ spec.radii_SI=[27.0e-9,27.0e-9]
 spec.centers=np.array([[200.0,0.0,0.0],[-200.0,0.0,0.0]])
 spec.crystalEigenDistortions=np.array([[1.0e-3,0.0,0.0,0.0,1.0e-3,0.0,0.0,0.0,1.0e-3],[2.0e-3,0.0,0.0,0.0,2.0e-3,0.0,0.0,0.0,2.0e-3]])
 spec.velocityReductionFactors=[1.0,1.0]
-spec.phaseIDs=[0,0]
+spec.phaseNames=["incoherent","incoherent"]
 spec.allowOverlap=0
 spec.allowOutside=0
 #microstructureGenerator.addSphericalInclusionIndividual(spec)
@@ -114,7 +114,7 @@ spec.X0=np.array([[300.0,100.0,0.0],[-200.0,0.0,0.0]])
 spec.F=np.array([[200.0,0.0,0.0],[0.0,200.0,0.0],[0.0,0.0,200.0]])
 spec.crystalEigenDistortion=np.array([[1.0e-3,0.0,0.0,0.0,1.0e-3,0.0,0.0,0.0,1.0e-3]])
 spec.velocityReductionFactor=1.0
-spec.phaseID=0
+spec.phaseName="incoherent"
 microstructureGenerator.addPolyhedronInclusionIndividual(spec)
 
 microstructureGenerator.writeConfigFiles(1) # write evel_0.txt (optional)

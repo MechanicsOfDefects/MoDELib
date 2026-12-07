@@ -14,3 +14,9 @@ target_sources(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/PolyhedronInclusionNodeIO.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/PolyhedronInclusionEdgeIO.cpp
 )
+
+target_sources(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/InclusionStressEvaluator.cpp)
+if(MODELIB_ENABLE_KOKKOS)
+    set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/InclusionStressEvaluator.cpp
+        TARGET_DIRECTORY MoDELib PROPERTIES COMPILE_DEFINITIONS MODELIB_FIELD_EVALUATOR_KOKKOS)
+endif()

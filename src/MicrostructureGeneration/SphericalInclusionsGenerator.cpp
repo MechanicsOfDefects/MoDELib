@@ -87,7 +87,7 @@ namespace model
                     const VectorDimD O(pointHeigth*globalVector);
                     P-=(P-O).dot(globalDir)*globalDir;
                 }
-                if(generateSingle(mg,P,radius,spec.crystalEigenDistortion,spec.velocityReductionFactor,spec.phaseID,spec.allowOutside,spec.allowOverlap))
+                if(generateSingle(mg,P,radius,spec.crystalEigenDistortion,spec.velocityReductionFactor,spec.phaseName,spec.allowOutside,spec.allowOverlap))
                 {
                     density+=1.0/mg.ddBase.mesh.volume()/std::pow(mg.ddBase.poly.b_SI,3);
                     std::cout<<"inclusion density="<<density<<std::endl;
@@ -119,7 +119,7 @@ namespace model
             
             for(size_t k=0;k<spec.radii_SI.size();++k)
             {
-                if(generateSingle(mg,spec.centers.row(k),spec.radii_SI[k]/mg.ddBase.poly.b_SI,spec.crystalEigenDistortions.row(k),spec.velocityReductionFactors[k],spec.phaseIDs[k],spec.allowOutside,spec.allowOverlap))
+                if(generateSingle(mg,spec.centers.row(k),spec.radii_SI[k]/mg.ddBase.poly.b_SI,spec.crystalEigenDistortions.row(k),spec.velocityReductionFactors[k],spec.phaseNames[k],spec.allowOutside,spec.allowOverlap))
                 {
                     std::cout<<"generated inclusion"<<std::endl;
                 }
@@ -128,7 +128,7 @@ namespace model
         
     }
 
-    bool SphericalInclusionsGenerator::generateSingle(MicrostructureGenerator& mg,const VectorDimD& C,const double& R, const Eigen::Matrix<double,1,dim*dim>& eTrow, const double& vrc,const int&type, const bool& allowOutside, const bool& allowOverlap)
+    bool SphericalInclusionsGenerator::generateSingle(MicrostructureGenerator& mg,const VectorDimD& C,const double& R, const Eigen::Matrix<double,1,dim*dim>& eTrow, const double& vrc,const std::string& phaseName, const bool& allowOutside, const bool& allowOverlap)
     {
         
         const auto searchPair = mg.ddBase.mesh.search(C);
@@ -137,7 +137,9 @@ namespace model
             std::cout << "Spherical inclusion center outside mesh; cannot determine crystal frame; not generated\n";
             return false;
         }
-        const auto &C2G = mg.ddBase.poly.grain(searchPair.second->region->regionID)->C2G;
+        const auto& grain=mg.ddBase.poly.grain(searchPair.second->region->regionID);
+        const int type=grain->phaseID(phaseName);
+        const auto &C2G = grain->C2G;
         const Eigen::Matrix<double,dim,dim> crystalET(
             Eigen::Map<const Eigen::Matrix<double,dim,dim>>(eTrow.data()).transpose());
         const Eigen::Matrix<double,dim,dim> eT = C2G * crystalET * C2G.transpose();

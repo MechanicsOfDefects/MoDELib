@@ -370,7 +370,6 @@ void checkLatticeSegments()
     std::vector<helmholtzSegment::Segment> segments{
         {point(.05,.2,.3),point(.95,.8,.7),Eigen::Vector3d(1,0,0)},
         {point(.2,.9,.1),point(.8,.1,.8),Eigen::Vector3d(0,1,0)}};
-    DislocationSourceArrays<3> sources;
     DislocationTargetArrays<3> targets;
     std::vector<ConcentrationTarget> concentrationTargets;
     for(const auto& q:std::vector<Eigen::Vector3d>{point(.1,.1,.8),point(.8,.9,.2),point(.5,.4,.95),point(.01,.9,.6)})
@@ -383,7 +382,7 @@ void checkLatticeSegments()
     { channel.segments.push_back({segments[i].p0,segments[i].p1,{2*i,2*i+1},{1.,.7}}); }
     auto manager=std::make_shared<FMMManager>();
     ScreenedDislocationOptions options;options.coreType=CoreType::Cai;
-    options.screened=false;options.segmentShortRange=true;options.interpolationOrder=6;options.coreWidth=.05;
+    options.screened=false;options.interpolationOrder=6;options.coreWidth=.05;
     Eigen::VectorXd velocity(4);velocity<<1,-.3,.4,.8;
     DislocationStressArrays<3> reference;
     Eigen::VectorXd cref;
@@ -406,7 +405,7 @@ void checkLatticeSegments()
             }
             require(std::abs(length-(seg.p1-seg.p0).norm())<1.e-13,"Lattice split lost length");
         }
-        FMMStressEvaluator stress(manager,tree,sources,targets,1,.3,options,segments);
+        FMMStressEvaluator stress(manager,tree,targets,1,.3,options,segments);
         const auto actual=stress.evaluate();
         DislocationConcentrationEvaluator concentration(manager,tree,4,1,{channel},concentrationTargets,options);
         const Eigen::VectorXd c=concentration.evaluate(0,velocity);
@@ -433,7 +432,7 @@ void checkShiftedSegments()
         std::vector<helmholtzSegment::Segment> segments{
             {point(.02,.1,.3),point(.9,.8,.6),Eigen::Vector3d(1,0,0)},
             {point(.2,.9,.05),point(.7,.05,.9),Eigen::Vector3d(0,1,0)}};
-        DislocationSourceArrays<3> src;DislocationTargetArrays<3> targets;
+        DislocationTargetArrays<3> targets;
         std::vector<ConcentrationTarget> ct;
         for(const auto& x:std::vector<Eigen::Vector3d>{point(.99,.1,.3),point(.01,.8,.6),point(.6,.98,.1),point(.1,.3,.99)})
         { targets.positions.append({x[0],x[1],x[2]});ct.push_back({{x[0],x[1],x[2]}, {}}); }
@@ -442,7 +441,7 @@ void checkShiftedSegments()
         for(std::size_t i=0;i<segments.size();++i)
         { const auto& a=segments[i];channel.segments.push_back({a.p0,a.p1,{2*i,2*i+1},{1.,.7}});endpoints.emplace_back(a.p0,a.p1); }
         ScreenedDislocationOptions opt;opt.coreType=CoreType::Cai;opt.screened=false;
-        opt.segmentShortRange=true;opt.interpolationOrder=4;opt.coreWidth=.03;
+        opt.interpolationOrder=4;opt.coreWidth=.03;
         opt.segmentSplits=std::make_shared<SegmentSplitSnapshot>(*tree,SegmentSplitSnapshot::geometry(endpoints));
         SegmentCoreParameters parameters;parameters.coreWidth=.03;parameters.mu=1;parameters.nu=.3;
         const auto core=makeStraightDislocationSegmentCore(CoreType::Cai,false,parameters);
@@ -454,7 +453,7 @@ void checkShiftedSegments()
             opt.localImageShifts.clear();
             for(int z=rank>=3?-1:0;z<=(rank>=3?1:0);++z) { for(int y=rank>=2?-1:0;y<=(rank>=2?1:0);++y) { for(int x=-1;x<=1;++x)
             { opt.localImageShifts.push_back(H*Eigen::Vector3d(x,y,z)); } } }
-            FMMStressEvaluator stress(manager,tree,src,targets,1,.3,opt,segments);
+            FMMStressEvaluator stress(manager,tree,targets,1,.3,opt,segments);
             const auto actual=stress.evaluate();
             DislocationConcentrationEvaluator concentration(manager,tree,4,1,{channel},ct,opt);
             const auto c=concentration.evaluate(0,v);Eigen::VectorXd expectedC=Eigen::VectorXd::Zero(ct.size());
@@ -527,7 +526,7 @@ void checkIndependentGrainClimb()
     }
     ScreenedDislocationOptions options;
     options.coreWidth=.05;options.screenWidth=.2;options.interpolationOrder=4;
-    options.shortCutoff=2;
+
     options.segmentSplits=cache.get(*tree,inputs);
     const auto groups=partitionClimbByGrain(snapshot);
     require(groups.size()==2 && groups[0].nodes.size()==2 && groups[1].nodes.size()==2,"Grain partition dimensions");
@@ -573,6 +572,35 @@ void checkIndependentGrainClimb()
     std::cout<<"Independent grain concentration/climb and GMRES checks passed"<<std::endl;
 }
 
+void checkRegisteredStressTargets()
+{
+    auto tree=std::make_shared<BoxTree<3>>(Eigen::Vector3d::Zero(),Eigen::Vector3d::Ones(),2);
+    const std::vector<helmholtzSegment::Segment> segments{
+        {{.2,.2,.4},{.7,.2,.4},{0,0,1}},{{.7,.2,.4},{.7,.7,.4},{0,0,1}},
+        {{.7,.7,.4},{.2,.7,.4},{0,0,1}},{{.2,.7,.4},{.2,.2,.4},{0,0,1}}};
+    DislocationTargetArrays<3> targets;targets.positions.append({.13,.16,.42});targets.positions.append({0,.3,.5});
+    auto full=targets;
+    for(std::size_t leaf=0;leaf<64;++leaf)
+    { const auto x=tree->cellCenter(2,leaf);full.positions.append({x[0],x[1],x[2]}); }
+    for(int mode=0;mode<3;++mode)
+    {
+        ScreenedDislocationOptions options;options.coreType=mode==0?CoreType::Cai:CoreType::Helmholtz;
+        options.screened=mode==2;options.coreWidth=.01;options.screenWidth=.1;options.interpolationOrder=3;
+        FMMStressEvaluator registered(std::make_shared<FMMManager>(),tree,targets,1,.3,options,segments);
+        FMMStressEvaluator all(std::make_shared<FMMManager>(),tree,full,1,.3,options,segments);
+        registered.evaluate();all.evaluate();
+        for(std::size_t t=0;t<targets.size();++t)
+        {
+            const Eigen::Vector3d x(targets.positions.values[0][t],targets.positions.values[1][t],targets.positions.values[2][t]);
+            const auto reference=all.stressAt(x);
+            require((registered.stressAt(x)-reference).norm()<1.e-12*reference.norm(),"Target pruning changed stress");
+        }
+        bool rejected=false;
+        try { registered.stressAt(Eigen::Vector3d(.95,.95,.95)); }
+        catch(const std::logic_error&) { rejected=true; }
+        require(rejected,"Unregistered stress leaf silently returned an incomplete field");
+    }
+}
 int main()
 {
     try
@@ -587,323 +615,6 @@ int main()
         checkCoreSelection();
         checkDiffusionEndpointTables();
         auto manager=std::make_shared<FMMManager>();
-        auto tree=std::make_shared<BoxTree<3>>(Eigen::Vector3d::Zero(),Eigen::Vector3d::Ones(),0);
-        ScreenedDislocationOptions opt;opt.boxShortRange=false;opt.interpolateScreenedNear=false;opt.coreWidth=.02;opt.screenWidth=.15;opt.shortCutoff=.3;
-        std::mt19937 random(301);std::uniform_real_distribution<double> u(.01,.99);
-        ClimbAssemblySnapshot snapshot;snapshot.nodeCount=7;snapshot.speciesCount=2;
-        snapshot.rhs={Eigen::VectorXd::Ones(7),2*Eigen::VectorXd::Ones(7)};
-        for(int t=0;t<19;++t)
-        {
-            ClimbQuadratureMap p;p.position={u(random),u(random),u(random)};p.nodes={std::size_t(t%7),std::size_t((t+1)%7)};
-            p.weights={.03*(1-u(random)),-.01*u(random)};snapshot.targets.push_back(p);
-        }
-        for(int c=0;c<3;++c)
-        {
-            ClimbKernelChannel channel;channel.species=c%2;
-            const auto R=Eigen::AngleAxisd(.4*c,Eigen::Vector3d(1,2,3).normalized()).toRotationMatrix();
-            channel.diffusion=R*Eigen::Vector3d(.5+c,1+c,2+c).asDiagonal()*R.transpose();
-            for(int s=0;s<27;++s)
-            {
-                ClimbQuadratureMap p;p.position={u(random),u(random),u(random)};p.nodes={std::size_t(s%7),std::size_t((s+2)%7)};
-                p.weights={.04*(1-u(random)),.02*u(random)};channel.sources.push_back(p);
-            }
-            channel.sources[0].position=snapshot.targets[0].position; // Finite self interaction.
-            snapshot.channels.push_back(channel);
-        }
-        std::vector<Eigen::MatrixXd> shortRef(2,Eigen::MatrixXd::Zero(7,7)),longRef=shortRef;
-        for(const auto& ch:snapshot.channels)
-        {
-            HelmholtzDiffusionFamily family(ch.diffusion,opt.coreWidth,opt.screenWidth);
-            for(const auto& target:snapshot.targets) {
-        for(const auto& source:ch.sources)
-            {
-                double r[3];for(int c=0;c<3;++c) {
-            r[c]=target.position[c]-source.position[c];
-          }
-          const double sh=family.shortKernel().distance(r)<=opt.shortCutoff?family.shortKernel().value(r):0;
-                const double lo=family.longKernel().value(r);
-                for(int i=0;i<2;++i) {
-            for(int j=0;j<2;++j)
-                {shortRef[ch.species](target.nodes[i],source.nodes[j])+=target.weights[i]*sh*source.weights[j];longRef[ch.species](target.nodes[i],source.nodes[j])+=target.weights[i]*lo*source.weights[j];}
-          }
-        }
-      }
-    }
-        Eigen::VectorXd v(7);for(int i=0;i<7;++i) {
-      v(i)=u(random)-.5;
-    }
-    {
-            ScreenedClimbAssembly assembly(manager,tree,snapshot,opt);
-            require(manager->interactionCount()==3,"Missing material/species registration");
-            for(int s=0;s<2;++s)
-            {
-                require((Eigen::MatrixXd(assembly.shortMatrix(s))-shortRef[s]).norm()<1e-13,"Sparse local assembly mismatch");
-                const auto ref=(shortRef[s]+longRef[s])*v;
-                require((assembly.apply(s,v)-ref).norm()<1e-13,"Projected FMM operator mismatch");
-                require((assembly.applyLong(s,2*v)-2*assembly.applyLong(s,v)).norm()<1e-13,"Long operator linearity");
-                require((assembly.rhs(s)-snapshot.rhs[s]).norm()==0,"RHS changed");
-            }
-        }
-        require(manager->interactionCount()==0&&manager->kernelCount()==0,"Assembly registration leak");
-        // A nontrivial hierarchy uses the same assembled maps and sparse matrix.
-        tree->setDepth(2);
-        {
-            ScreenedClimbAssembly assembly(manager,tree,snapshot,opt);
-            for(int s=0;s<2;++s)
-            {
-                const Eigen::VectorXd ref=longRef[s]*v;
-                const double error=(assembly.applyLong(s,v)-ref).norm()/ref.norm();
-                std::cout<<"Climb long relative error species "<<s<<": "<<error<<'\n';
-                require(error<.01,"Hierarchical Galerkin accuracy");
-            }
-        }
-        // The sparse climb operator and concentration field must use identical
-        // source/target box stencils, also for rotated anisotropic diffusion.
-        {
-            auto settings=opt;settings.boxShortRange=true;settings.interpolateScreenedNear=true;settings.screenWidth=4.;settings.interpolationOrder=6;
-            settings.shortCutoff=1.e-30; // Unused by the production stencil.
-            ScreenedClimbAssembly assembly(manager,tree,snapshot,settings);
-            std::vector<ConcentrationTarget> targets;
-            for(const auto& t:snapshot.targets){ConcentrationTarget p;p.position=t.position;targets.push_back(p);}
-            DislocationConcentrationEvaluator field(manager,tree,7,2,snapshot.channels,targets,settings,false);
-            for(int species=0;species<2;++species)
-            {
-                Eigen::MatrixXd reference=Eigen::MatrixXd::Zero(7,7);
-                for(const auto& channel:snapshot.channels) {
-          if(channel.species==species)
-                {
-                    const auto kernel=HelmholtzDiffusionFamily(channel.diffusion,settings.coreWidth,settings.screenWidth).shortKernel();
-                    for(const auto& t:snapshot.targets) {
-              for(const auto& s:channel.sources)
-                    {
-                        bool adjacent=true;double r[3];
-                        for(int c=0;c<3;++c){adjacent=adjacent && std::abs(int(t.position[c]*4)-int(s.position[c]*4))<=1;r[c]=t.position[c]-s.position[c];}
-                        if(adjacent) {
-                  for(int i=0;i<2;++i) {
-                    for(int j=0;j<2;++j) {
-                      reference(t.nodes[i],s.nodes[j])+=t.weights[i]*kernel.value(r)*s.weights[j];
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-        require((Eigen::MatrixXd(assembly.shortMatrix(species))-reference).norm()<1.e-13,"Climb box sparse assembly mismatch");
-                const auto values=field.evaluate(species,v);Eigen::VectorXd projected=Eigen::VectorXd::Zero(7);
-                for(std::size_t i=0;i<snapshot.targets.size();++i) {
-          for(int j=0;j<2;++j) {
-            projected(snapshot.targets[i].nodes[j])+=snapshot.targets[i].weights[j]*values(i);
-          }
-        }
-        require((assembly.apply(species,v)-projected).norm()<1.e-12,"Climb and concentration use different box operators");
-            }
-        }
-        // Unscreened mode applies the full kernel once; its local matrix is only a preconditioner.
-        std::vector<Eigen::MatrixXd> fullRef(2,Eigen::MatrixXd::Zero(7,7));
-        for(const auto& ch:snapshot.channels)
-        {
-            HelmholtzDiffusionFamily family(ch.diffusion,opt.coreWidth,opt.screenWidth);
-            for(const auto& target:snapshot.targets) {
-        for(const auto& source:ch.sources)
-            {
-                double r[3];for(int c=0;c<3;++c) {
-            r[c]=target.position[c]-source.position[c];
-          }
-          const double g=family.fullKernel().value(r);
-                for(int i=0;i<2;++i) {
-            for(int j=0;j<2;++j) {
-              fullRef[ch.species](target.nodes[i],source.nodes[j])+=target.weights[i]*g*source.weights[j];
-            }
-          }
-        }
-      }
-    }
-        for(int depth:{0,2})
-        {
-            tree->setDepth(depth);auto fullOpt=opt;fullOpt.screened=false;
-            ScreenedClimbAssembly assembly(manager,tree,snapshot,fullOpt);
-            for(int species=0;species<2;++species)
-            {
-                const Eigen::VectorXd ref=fullRef[species]*v;
-                require((assembly.apply(species,v)-ref).norm()/ref.norm()<(depth?0.01:1e-12),"Full FMM climb mismatch or double counting");
-                require((assembly.apply(species,v)-assembly.applyLong(species,v)).norm()<1e-13,"Unscreened local matrix added twice");
-            }
-        }
-        // Field evaluation filters each grain channel, including shared-boundary targets.
-        for(std::size_t i=0;i<snapshot.channels.size();++i) {
-      snapshot.channels[i].grain=i+1;
-    }
-    std::vector<ConcentrationTarget> fieldTargets;
-        for(std::size_t i=0;i<snapshot.targets.size();++i)
-        {
-            ConcentrationTarget target;target.position=snapshot.targets[i].position;
-            if(i%3==0) {
-        target.grains={1,2,3}; // Shared grain boundary.
-      } else if(i%3==1) {
-        target.grains={2}; // One grain.
-      } else {
-        target.grains={99}; // No eligible source.
-      }
-      fieldTargets.push_back(target);
-        }
-        tree->setDepth(0);
-        for(bool screened:{true,false})
-        {
-            auto settings=opt;settings.screened=screened;
-            DislocationConcentrationEvaluator field(manager,tree,7,2,snapshot.channels,fieldTargets,settings,true);
-            for(std::size_t species=0;species<2;++species)
-            {
-                Eigen::VectorXd reference=Eigen::VectorXd::Zero(fieldTargets.size());
-                for(const auto& ch:snapshot.channels) {
-          if(ch.species==species)
-                {
-                    HelmholtzDiffusionFamily family(ch.diffusion,opt.coreWidth,opt.screenWidth);
-                    for(std::size_t t=0;t<fieldTargets.size();++t)
-                    {
-                        const auto& target=fieldTargets[t];
-                        if(std::find(target.grains.begin(),target.grains.end(),ch.grain)==target.grains.end()) {
-                continue;
-              }
-              for(const auto& source:ch.sources)
-                        {
-                            double r[3];for(int c=0;c<3;++c) {
-                  r[c]=target.position[c]-source.position[c];
-                }
-                double g=family.fullKernel().value(r);
-                            if(screened) {
-                  g=family.longKernel().value(r)+(family.shortKernel().distance(r)<=opt.shortCutoff?family.shortKernel().value(r):0);
-                }
-                reference(t)+=g*(source.weights[0]*v(source.nodes[0])+source.weights[1]*v(source.nodes[1]));
-                        }
-                    }
-                }
-        }
-        require((field.evaluate(species,v)-reference).norm()<1e-12*reference.norm(),"Concentration grain filter/direct kernel mismatch");
-                require((field.evaluate(species,2*v)-2*reference).norm()<2e-12*reference.norm(),"Concentration velocity update mismatch");
-            }
-        }
-        // Stress assembly returns the full symmetric tensor and sums the same split.
-        DislocationSourceArrays<3> src;DislocationTargetArrays<3> tgt;
-        for(int s=0;s<31;++s){src.positions.append({u(random),u(random),u(random)});std::array<double,9> q;for(auto& x:q) {
-        x=.01*(u(random)-.5);
-      }
-      src.weightedBurgersTensors.append(q);}
-        for(int t=0;t<11;++t) {
-      tgt.positions.append({u(random),u(random),u(random)});
-    }
-    tree->setDepth(2);
-        for(bool screened:{true,false})
-        {
-            opt.screened=screened;
-            FMMStressEvaluator stress(manager,tree,src,tgt,1,.3,opt);
-            const auto actual=stress.evaluate();HelmholtzStressKernelFamily family(1,.3,opt.coreWidth,opt.screenWidth);
-            for(int t=0;t<11;++t)
-            {
-                double sum[6]={};
-                for(int s=0;s<31;++s){double r[3],q[9];for(int c=0;c<3;++c) {
-            r[c]=tgt.positions.values[c][t]-src.positions.values[c][s];
-          }
-          for(int c=0;c<9;++c) {
-            q[c]=src.weightedBurgersTensors.values[c][s];
-          }
-          if(screened){family.longKernel().add(r,q,sum);if(family.shortKernel().distance(r)<=opt.shortCutoff) {
-              family.shortKernel().add(r,q,sum);
-            }
-          }else {
-            family.fullKernel().add(r,q,sum);
-          }
-        }
-                Eigen::Vector3d x;for(int axis=0;axis<3;++axis) {
-          x[axis]=tgt.positions.values[axis][t];
-        }
-        const auto queried=stress.stressAt(x);
-                for(int i=0;i<3;++i) {
-          for(int j=0;j<3;++j) {
-            require(std::abs(queried(i,j)-actual.stresses.values[3*i+j][t])<1e-11,"Cached point query differs from FMM batch");
-          }
-        }
-        int c=0;for(int i=0;i<3;++i) {
-          for(int j=i;j<3;++j){require(std::abs(actual.stresses.values[3*i+j][t]-sum[c++])<.005,"Stress split mismatch");require(actual.stresses.values[3*i+j][t]==actual.stresses.values[3*j+i][t],"Stress symmetry");}
-        }
-      }
-        }
-        // Production smooth-near path must agree between cached scalar and batch queries.
-        opt.boxShortRange=true;opt.interpolateScreenedNear=true;opt.screened=true;opt.screenWidth=4.0;opt.interpolationOrder=6;
-        for(int depth : {0,2})
-        {
-            tree->setDepth(depth);
-            FMMStressEvaluator smooth(manager,tree,src,tgt,1,.3,opt);
-            const auto batch=smooth.evaluate();
-            require(smooth.stressAt(Eigen::Vector3d(-std::numeric_limits<double>::epsilon(),.5,.5)).allFinite(),"Boundary roundoff rejected");
-            bool outsideRejected=false;try{smooth.stressAt(Eigen::Vector3d(-.01,.5,.5));}catch(const std::out_of_range&){outsideRejected=true;}
-            require(outsideRejected,"Genuinely outside stress target accepted");
-            opt.interpolateScreenedNear=false;
-            FMMStressEvaluator direct(manager,tree,src,tgt,1,.3,opt);
-            const auto reference=direct.evaluate();
-            opt.interpolateScreenedNear=true;
-            double e=0,n=0;
-            for(int t=0;t<11;++t)
-            {
-                Eigen::Vector3d x;for(int c=0;c<3;++c) {
-          x[c]=tgt.positions.values[c][t];
-        }
-        const auto point=smooth.stressAt(x);
-                for(int c=0;c<9;++c)
-                {
-                    const double value=batch.stresses.values[c][t],ref=reference.stresses.values[c][t];
-                    require(std::abs(point(c/3,c%3)-value)<1.e-10,"Smooth cached stress double counts neighbors");
-                    e+=(value-ref)*(value-ref);n+=ref*ref;
-                }
-            }
-            std::cout<<"Smooth stress relative error "<<std::sqrt(e/n)<<std::endl;
-            require(std::sqrt(e/n)<.003,"Smooth stress all-box accuracy");
-        }
-        opt.screenWidth=.15;opt.boxShortRange=false;opt.interpolateScreenedNear=false;
-        opt.coreType=CoreType::Cai;opt.screened=false;
-        for(int depth : {0,2})
-        {
-            tree->setDepth(depth);
-            FMMStressEvaluator stress(manager,tree,src,tgt,1,.3,opt);
-            const auto actual=stress.evaluate();
-            CaiStressParticleKernel direct(1,.3,opt.coreWidth);
-            double error2=0,reference2=0;
-            for(int t=0;t<11;++t)
-            {
-                double sum[6]={};
-                for(int s=0;s<31;++s)
-                {
-                    double r[3],q[9];
-                    for(int c=0;c<3;++c) {
-            r[c]=tgt.positions.values[c][t]-src.positions.values[c][s];
-          }
-          for(int c=0;c<9;++c) {
-            q[c]=src.weightedBurgersTensors.values[c][s];
-          }
-          direct.addSymmetric(r,q,sum);
-                }
-                Eigen::Vector3d x;for(int c=0;c<3;++c) {
-          x[c]=tgt.positions.values[c][t];
-        }
-        const auto queried=stress.stressAt(x);
-                int c=0;
-                for(int i=0;i<3;++i) {
-          for(int j=i;j<3;++j)
-                {
-                    const double value=actual.stresses.values[3*i+j][t];
-                    require(std::abs(queried(i,j)-value)<1.e-11,"Cai cached stress query mismatch");
-                    error2+=(value-sum[c])*(value-sum[c]);reference2+=sum[c]*sum[c];++c;
-                }
-        }
-      }
-            require(std::sqrt(error2/reference2)<(depth==0?1.e-12:.01),"Cai FMM disagrees with direct particles");
-        }
-        opt.screened=true;
-        bool rejected=false;
-        try { FMMStressEvaluator invalid(manager,tree,src,tgt,1,.3,opt); }
-        catch(const std::invalid_argument&) { rejected=true; }
-        require(rejected,"Cai must reject unsupported Ewald screening");
-        require(manager->interactionCount()==0&&manager->kernelCount()==0,"Stress registration leak");
         // Segment sources retain linear endpoint velocities across leaf boundaries.
         {
             ClimbKernelChannel channel;
@@ -933,6 +644,18 @@ int main()
                     auto segmentTree=std::make_shared<BoxTree<3>>(Eigen::Vector3d::Zero(),Eigen::Vector3d::Ones(),depth);
                     DislocationConcentrationEvaluator evaluator(manager,segmentTree,4,1,{channel},points,options);
                     const Eigen::VectorXd actual=evaluator.evaluate(0,velocity);
+                    DislocationConcentrationEvaluator query(manager,segmentTree,4,1,{channel},{},options,true,false,false,true);
+                    query.evaluate(0,velocity);
+                    for(std::size_t i=0;i<points.size();++i)
+                    {
+                        const Eigen::Vector3d x=Eigen::Map<const Eigen::Vector3d>(points[i].position.data());
+                        require(std::abs(query.concentrationAt(0,x,{0})-actual[i])<1.e-11,"Cached point query differs from segment batch");
+                        require(query.concentrationAt(0,x,{1})==0,"Cached point query leaks across grains");
+                    }
+                    bool outsideRejected=false;
+                    try { query.concentrationAt(0,Eigen::Vector3d(-.1,.5,.5),{0}); }
+                    catch(const std::out_of_range&) { outsideRejected=true; }
+                    require(outsideRejected,"Outside concentration query silently fell back to direct evaluation");
                     require((evaluator.evaluate(0,2*velocity)-2*actual).norm()<1e-12,"Segment source moments were not refreshed for new velocities");
                     HelmholtzDiffusionFamily family(channel.diffusion,options.coreWidth,options.screenWidth);
                     Eigen::VectorXd reference=Eigen::VectorXd::Zero(points.size());
@@ -986,6 +709,7 @@ int main()
                 }
             }
         }
+        checkRegisteredStressTargets();
         std::cout<<"Screened stress and climb assembly tests passed\n";
     }
     catch(const std::exception& e){std::cerr<<e.what()<<std::endl;return 1;}

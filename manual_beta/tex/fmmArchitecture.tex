@@ -20,8 +20,6 @@ in a box on an interpolation basis. They play the role of moments, but are not
 a spherical-harmonic or Cartesian Taylor expansion of a particular kernel.
 This makes it possible to register different kernel families with the same
 FMM framework.
-\sourcefile{include/FMM/FMMManager.h}
-\sourcefile{include/FMM/KokkosParticleFMM.h}
 
 \section{A lattice-aligned box hierarchy}
 Write a physical point as
@@ -58,9 +56,6 @@ It must not be confused with an automatic identification of opposite tree
 faces or with a periodic-image summation. In particular, the covering cell of
 a general partially periodic domain need not itself be a fundamental periodic
 cell.
-\sourcefile{include/FMM/BoxTree.h}
-\sourcefile{include/FMM/LatticeBoxTree.h}
-\sourcefile{src/DefectiveCrystal/DefectiveCrystalBase.cpp}
 
 \subsection{Source and target assignment}
 Source and field roles are distinct. A segment can contribute a field even
@@ -70,21 +65,12 @@ Burgers vectors, stresses, diffusion tensors and physical line lengths remain
 in Cartesian coordinates. An affine coordinate map for the tree does not
 change the physical kernel.
 
-For segment-based evaluation, straight segments are split at leaf faces.
-A segment crossing several boxes contributes one piece to each intersected
-box. Splitting changes the integration bookkeeping, not the physical network.
-The shared split cache is rebuilt when segment geometry or the tree changes;
-stress, concentration and climb reuse the same pieces. Roundoff-equivalent
-crossings at a box edge or vertex are merged to avoid spurious tiny pieces.
-
-Source coefficients are integrated along each piece. The interpolation basis
-restricted to a straight line is polynomial, so suitable Gaussian rules
-integrate these coefficients exactly up to floating-point error. This does
-not assert that Gaussian quadrature integrates the physical near-field kernel
-exactly. Near interactions use the corresponding segment kernel, including
-endpoint/table formulas where available.
-\sourcefile{include/DislocationDynamics/SegmentSplitCache.h}
-\sourcefile{include/DislocationDynamics/StraightDislocationSegmentMoments.h}
+Extended sources need not be reduced to point samples. A physics supplies
+integrals of the interpolation basis over its source support. Segment pieces
+and whole inclusions use different ownership rules, described in their physics
+chapters. Targets are registered separately: DDomp requests force/FEM targets;
+DDqt registers visualization points only when needed. Empty source boxes and
+boxes with no registered targets need no associated interaction work.
 
 \section{Near interactions and physical admissibility}
 Index-space proximity is insufficient for a skewed cell: two boxes separated
@@ -110,7 +96,84 @@ elongated cells can require more neighbors. A strongly distorted lattice is
 therefore supported conservatively but may increase direct work considerably.
 The geometric acceptance test is not itself a prescribed field-error
  tolerance; interpolation order and kernel smoothness still determine accuracy.
-\sourcefile{include/FMM/LeafBoxNeighbors.h}
+
+\section{Chebyshev interpolation and integrated moments}
+The implementation uses $p$ Chebyshev--Lobatto nodes per coordinate, not $p$
+as the polynomial degree:
+\begin{equation}
+ \zeta_a=\cos\frac{a\pi}{p-1},\quad a=0,\ldots,p-1,
+ \qquad T_k(\cos\theta)=\cos(k\theta).
+\end{equation}
+The clustered nodes control polynomial interpolation near interval endpoints.
+The code evaluates the cardinal Lagrange basis on these nodes (using barycentric
+weights), rather than storing coefficients in the $T_k$ basis:
+\begin{equation}
+ l_a(\zeta)=\prod_{b\ne a}\frac{\zeta-\zeta_b}{\zeta_a-\zeta_b},
+ \qquad L_{\bm a}(\bm\zeta)=l_{a_1}(\zeta_1)l_{a_2}(\zeta_2)l_{a_3}(\zeta_3).
+\end{equation}
+There are $P=p^3$ nodes and degree $p-1$ in each coordinate. With the affine map
+of a source box $S$, define generalized source coefficients
+\begin{equation}
+ \bm Q_b^S=\sum_{s\in S}L_b^S(\bm y_s)\bm q_s
+ \quad\hbox{or}\quad
+ \bm Q_b^S=\int_{\Omega_S}L_b^S(\bm y)\bm q(\bm y)\,\mathrm d\omega.
+ \label{eq:fmmIntegratedMoments}
+\end{equation}
+Here $\mathrm d\omega$ can be line or volume measure. Polynomial-exact source
+integration removes quadrature error in these coefficients; it does not remove
+kernel interpolation error. A child-to-parent transfer is
+$\bm Q_a^{\rm parent}=\sum_{C,b}L_a^{\rm parent}(\bm y_b^C)\bm Q_b^C$.
+This nesting uses the same polynomial space on both levels.
+
+For an accepted target/source box pair, double interpolation gives
+\begin{equation}
+ \mathsf K(\bm x-\bm y)\simeq
+ \sum_{a,b}L_a^T(\bm x)\,
+ \underbrace{\mathsf K(\bm x_a^T-\bm y_b^S)}_{\mathsf M^{TS}_{ab}}
+ L_b^S(\bm y),\qquad
+ \bm U_a^T\mathrel{+}=\sum_b\mathsf M^{TS}_{ab}\bm Q_b^S.
+\end{equation}
+If the kernel has $n_s$ source and $n_t$ output components, the M2L matrix is
+$(n_tP)\times(n_sP)$. This explains the strong order dependence: an uncompressed
+dense translation has $O(n_sn_t p^6)$ entries. Kernel smoothness and physical
+separation determine how rapidly increasing $p$ improves accuracy.
+
+\section{Cached M2L matrices, grouped products and SVD}
+Equal relative offsets and kernel/box parameters share one translation.
+For all pairs using a matrix $\mathsf M$, source coefficient columns are packed
+into $\mathsf Q$ and evaluated as $\mathsf U=\mathsf M\mathsf Q$. The grouped
+matrix--matrix product reuses matrix data and optimized CPU dense algebra.
+Grouping is cached while interaction geometry is unchanged. Cached operators
+can persist between timesteps even when individual source strengths change.
+Kernel parameters, lattice/box geometry and interpolation order enter the cache
+key; changing them requires a different operator.
+
+Optional singular-value decomposition (SVD) constructs
+\begin{equation}
+ \mathsf M=\mathsf U\mathsf\Sigma\mathsf V^{\mathsf T}
+ \simeq \underbrace{\mathsf U_r\mathsf\Sigma_r}_{\mathsf A}
+         \underbrace{\mathsf V_r^{\mathsf T}}_{\mathsf B},\qquad
+ \mathsf M\mathsf Q\simeq\mathsf A(\mathsf B\mathsf Q).
+\end{equation}
+The retained rank satisfies the relative Frobenius criterion
+\begin{equation}
+ \sum_{j>r}\sigma_j^2\le\varepsilon_{\rm SVD}^2\sum_j\sigma_j^2.
+\end{equation}
+For an $m\times n$ block, storage/work becomes approximately $r(m+n)$ instead
+of $mn$. The implementation retains factors only if $r(m+n)<0.8mn$; otherwise
+it keeps the dense block. It does not cache both redundant representations.
+SVD is a setup cost, not a per-iteration operation, but eviction or parameter
+changes can require rebuilding a block. Compression tolerance bounds the
+matrix approximation in this norm, not the relative stress or velocity error.
+
+\code{fmmM2LUseSVD} enables compression, and
+\code{fmmM2LSVDTolerance} selects its tolerance. The Library templates enable compression with tolerance $10^{-2}$; setting
+\code{fmmM2LUseSVD=0} selects dense products.
+\code{fmmTranslationCacheMiB} budgets retained translation bytes per interaction
+(default 1024 MiB); work buffers and local/source arrays are additional.
+The process-wide reuse cache also has its own 512 MiB retention bound. Cache
+accounting uses the retained dense or factored size. Compact inclusion operators
+have a separate precontraction and are currently uncompressed.
 
 \section{How the hierarchy evaluates the far field}
 For interpolation order $p$, each box has $p^3$ interpolation nodes. The
@@ -152,10 +215,9 @@ near and far interactions:
  +\operatorname{FMM}_{\mathcal F_t}[\mathsf K\bm q].
 \end{equation}
 Here $\mathcal N_t$ and $\mathcal F_t$ partition the source interactions.
-The chosen \code{coreType}, currently Cai or Helmholtz, specifies the physical
-regularization. Ordinary FMM does not introduce an additional screening length.
-With \code{multipoleMode=none}, the accelerated evaluation is bypassed and the
-selected core's direct segment evaluation is used instead.
+The physics chooses its full kernel and any physical regularization. Ordinary
+FMM introduces no extra screening length. With \code{multipoleMode=none}, the
+physics uses its direct source evaluation instead.
 
 \subsection{Ewald-split FMM}
 With \code{multipoleMode=ewaldFMM}, the framework uses a decomposition
@@ -174,21 +236,14 @@ essential: excluding them would omit part of the full interaction. Cached
 self/neighbor translations avoid evaluating the smooth kernel separately for
 every nearby source--target pair.
 
-The current Ewald path uses the Helmholtz core and screening formulation.
-The physical core length $\ell$ and numerical Ewald width $h$ have different
-roles. The former regularizes the physical field; the latter controls the
-split and should not alter the full field in an exact evaluation. The input
-\code{ewaldWidthFactor} determines $h$ from the minimum leaf face spacing:
-\begin{equation}
- h=\texttt{ewaldWidthFactor}\;2^{-d}
-       \min_i\frac{1}{\|\text{row}_i(\mathsf H^{-1})\|}.
-\end{equation}
-A smaller width makes the short field more local but leaves a less smooth far
-field to interpolate. Larger widths improve smoothness while increasing the
-short tail omitted beyond the stencil. Short-field truncation and long-field
-interpolation are separate errors and must be measured separately. Ewald FMM
-optimization is currently deferred; ordinary FMM with the Cai core is the
-working default.
+The physical regularization and numerical smoothing length have different
+roles: regularization defines the physical kernel, whereas smoothing controls
+how the same kernel is divided. A smaller smoothing width makes the short field
+more local but leaves a less smooth long field to interpolate. A larger width
+improves interpolation but increases the short tail omitted outside the near
+stencil. Short-field truncation, long-field interpolation and optional matrix
+compression are distinct error sources. No single interpolation order bounds
+all three. The physics chapters identify which splits are implemented.
 
 \subsection{A common interface}
 Kernel families expose full, near and far evaluations and declare whether
@@ -199,8 +254,6 @@ and recombining it. Segment-specific stress and concentration formulas live
 in the corresponding Cai, Helmholtz and Helmholtz--Ewald classes, with
 polynomial moment integration in a shared helper. New physics should supply
 its kernel and source representation while reusing the hierarchy and plans.
-\sourcefile{include/DislocationDynamics/StraightDislocationSegmentBase.h}
-\sourcefile{include/DislocationDynamics/SegmentConcentrationPlan.h}
 
 \section{Periodicity: geometry versus image summation}
 For $r$ active periodic vectors collected in $\mathsf A$, the intended periodic
@@ -213,19 +266,33 @@ subject to the kernel's compatibility conditions and summation convention.
 For partial periodicity, translations occur only in the active directions;
 physical boundaries in the remaining directions are not wrapped.
 
-The lattice-aligned tree implements the geometry needed for this extension.
-It does \emph{not} yet implement the periodic-image field. Periodic FMM
-requests remain explicitly rejected rather than silently returning free-space
-results. The next layer must account for nearby translated boxes and the
-remaining image lattice, without double counting images or central-cell
-interactions. A finite image sum must be validated against the same finite
-image set in direct evaluation. It must not be presented as a converged
-infinite periodic sum without a convergence study. Infinite sums additionally
-require the appropriate neutrality/compatibility conditions and macroscopic
-or zero-mode convention for each kernel.
+The periodic implementation combines an explicit, geometry-selected near
+image neighborhood with an exterior root-moment to root-local operator for the
+remaining infinite lattice. Subtracting the explicit images from that operator
+prevents double counting. Translations shift source queries and moments, not
+copies of the physical geometry. The root operator is cached using its lattice,
+geometry, interpolation order and kernel parameters.
+
+The input \code{periodicImageSize} controls direct finite image sums only in
+\code{multipoleMode=none}. It is not the accuracy parameter of periodic FMM.
+An infinite sum also requires a physical zero-mode/summation convention and,
+for some kernels, source compatibility. These are physics-specific: see the
+DDD, inclusion and CD sections. An Ewald identity used internally to construct
+a periodic closure is distinct from selecting \code{multipoleMode=ewaldFMM}.
 
 This separation also matters for FEM coupling: periodic identification of
 mesh degrees of freedom, periodic continuation of the dislocation network,
 and periodic evaluation of its fields are distinct operations. Aligning the
 FMM tree solves their geometric coordination, not the field boundary-value
 problem by itself.
+
+\section{Working defaults and error interpretation}
+The Library defaults are ordinary FMM, Cai dislocation core, tree depth four,
+interpolation order three, a translation budget of 1024 MiB per interaction,
+and SVD compression disabled. These defaults are not a uniform accuracy bound.
+The finite-domain initial annealing benchmark gives concentration/velocity
+relative $L^2$ errors of $0.0705\%/0.351\%$ at order three and
+$0.0109\%/0.0585\%$ at order four. Both use the same geometry and a reliably
+converged direct reference. A nearly singular climb operator can amplify small
+field errors; the GMRES residual tolerance does not bound the error in velocity.
+Periodic fixtures can require higher interpolation orders than these defaults.

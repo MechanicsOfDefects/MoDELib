@@ -25,6 +25,7 @@
 
 #include <DislocationNetwork.h>
 #include <DislocationDynamics/DislocationConcentrationSources.h>
+#include <DislocationDynamics/GrainDiffusionPeriodicity.h>
 
 namespace model
 {
@@ -123,13 +124,10 @@ namespace model
     std::unique_ptr<ScreenedClimbAssembly> GalerkinClimbSolver<dim>::assembleScreened(
         const ScreenedDislocationOptions& options) const
     {
-        if(this->DN.ddBase.periodicLatticeBasis.cols()!=0)
-        {
-            throw std::logic_error("Periodic FMM climb is not implemented");
-        }
         auto snapshot=screenedAssemblySnapshot();
         const auto context=this->DN.ddBase.fmmContext;
         auto sharedOptions=options;
+        configureGrainDiffusionPeriodicity(this->DN.ddBase,sharedOptions);
         sharedOptions.segmentSplits=this->DN.segmentSplits();
         return std::make_unique<ScreenedClimbAssembly>(context->manager,context->boxTree,snapshot,sharedOptions);
     }
@@ -168,10 +166,6 @@ namespace model
     void GalerkinClimbSolver<dim>::computeGrainClimbVelocities(bool updateStiffness,bool useFMM)
     {
         const auto context=this->DN.ddBase.fmmContext;
-        if(useFMM && this->DN.ddBase.periodicLatticeBasis.cols()!=0)
-        {
-            throw std::runtime_error("Periodic FMM climb is not implemented; set multipoleMode=none");
-        }
         const auto count=this->DN.networkNodes().size();
         const bool rebuild=updateStiffness||!systemsReady||cachedNodeCount!=count||cachedFMM!=useFMM;
         if(rebuild)
@@ -186,10 +180,14 @@ namespace model
             options.screened=context->usesEwaldFMM();
             options.coreWidth=DislocationFieldBase<dim>::a;
             options.screenWidth=this->DN.multipoleSettings.ewaldWidth;
-            options.shortCutoff=this->DN.multipoleSettings.preconditionerCutoff;
             options.interpolationOrder=context->interpolationOrder;
             options.m2lUseSVD=context->m2lUseSVD;options.m2lSVDTolerance=context->m2lSVDTolerance;
-            if(useFMM) { options.segmentSplits=this->DN.segmentSplits(); }
+        options.translationCacheBytes=context->translationCacheBytes;
+            if(useFMM)
+            {
+                options.segmentSplits=this->DN.segmentSplits();
+                configureGrainDiffusionPeriodicity(this->DN.ddBase,options);
+            }
             std::vector<GrainSystem> next;
             for(std::size_t g=0;g<groups.size();++g)
             {

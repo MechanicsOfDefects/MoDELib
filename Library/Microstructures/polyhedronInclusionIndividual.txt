@@ -12,4 +12,6 @@ F=200 0 0
   0 0 100];
 crystalEigenDistortion=0.03 0 0 0 0.03 0 0 0 0.03;
 velocityReductionFactor=1;
-phaseID=0; # ID of secondPhase 
+phaseName=incoherent; # inclusion phase name
+
+# phaseName selects incoherent or a crystal-structure phase with material data (e.g. chi, sigma, L12).

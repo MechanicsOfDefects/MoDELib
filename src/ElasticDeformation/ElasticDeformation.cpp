@@ -236,6 +236,21 @@ void ElasticDeformation<dim>::solveDisplacementRate()
                     surfaces.push_back({&entry.second,face,{},{},{},{}});
                 }
             }
+            std::vector<VectorDim> stressTargets;
+            for(const auto& face:surfaces)
+            {
+                for(size_t k=0;k<Q::quadratureOrder;++k)
+                {
+                    const auto faceBary=BarycentricTraits<dim-1>::x2l(Q::abscissa(k));
+                    const auto bary=BarycentricTraits<dim>::face2domainBary(faceBary,face.face);
+                    stressTargets.push_back(face.element->position(bary));
+                }
+            }
+            for(const auto& physics:this->microstructures)
+            {
+                if(physics.get()!=static_cast<const MicrostructureBase<dim>*>(this))
+                { physics->registerStressTargets(stressTargets); }
+            }
             // Geometry and physics stay fixed. Each worker owns one face buffer;
             // no worker writes the shared nodal load or stress moment.
 #ifdef _OPENMP

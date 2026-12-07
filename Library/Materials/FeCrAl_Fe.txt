@@ -20,7 +20,7 @@ mobility_a/2<111>{110}s= kinkPair 0.94280904158 25 2.6e-4 0.0 5e-4 0.76 0.593 1.
 glidePlaneNoise = none; # solid solution noise file
 
 # Second Phases
-enabledSecondPhases=;
+# Fixed phase IDs: incoherent=0; BCC chi=1, sigma=2; FCC L12=1 (constructed on demand).
 
 # ClusterDynamics
 doseRate_dpaPerSec=0.0e-7; 		# [dpa/s] irradiation dose rate
@@ -48,3 +48,4 @@ otherSinks_SI=0.0;
 #a1=0.61;            # [-]        non-Schmid coefficient
 #a2=0.23;            # [-]        non-Schmid coefficient
 #a3=0.55;            # [-]        non-Schmid coefficient
+gammaObstacle=1.0; # phaseID=0 nonzero-slip barrier, in units mu*b (dimensionless fraction)

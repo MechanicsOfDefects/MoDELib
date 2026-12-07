@@ -1,5 +1,5 @@
 #include <DislocationDynamics/CaiStressParticleKernel.h>
-#include <DislocationDynamics/KokkosDislocationFieldBuffers.h>
+#include "KokkosDislocationFieldBuffers.h"
 #include <DislocationDynamics/StraightDislocationSegment.h>
 #include <Eigen/Geometry>
 #include <DislocationDynamics/StraightDislocationSegmentCai.h>

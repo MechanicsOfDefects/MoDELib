@@ -144,8 +144,15 @@ struct UniformSource : ElasticDeformation<3>
 {
     Eigen::Matrix3d plastic=Eigen::Matrix3d::Zero();
     mutable std::atomic<size_t> stressEvaluations{0};
+    mutable std::set<std::array<double,3>> registeredStressPoints;
+    void registerStressTargets(const std::vector<VectorDim>& points) const override
+    {
+        registeredStressPoints.clear();
+        for(const auto& x:points) { registeredStressPoints.insert({x[0],x[1],x[2]}); }
+    }
     MatrixDim stress(const VectorDim& x,const NodeType* const node,const ElementType* const element,const SimplexDim* const guess) const override
     {
+        require(registeredStressPoints.count({x[0],x[1],x[2]})!=0,"FEM stress point was not registered before parallel evaluation");
         ++stressEvaluations;
         return ElasticDeformation<3>::stress(x,node,element,guess);
     }

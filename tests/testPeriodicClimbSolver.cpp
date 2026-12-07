@@ -95,14 +95,19 @@ void checkSegmentFlux(DislocationNetwork<3>& network,const ClusterDynamicsParame
     throw std::runtime_error("No active segment for flux regression");
 }
 
-void climb(const fs::path &root, int rank)
+void climb(const fs::path &root, int rank,bool fmm=false)
 {
     const auto folder = fixture(root, rank, 0, false);
     auto dc = read(folder / "inputFiles/DefectiveCrystal.txt");
     parameter(dc, "physics", "ClusterDynamics DislocationDynamics");
+    if(fmm)
+    {
+        parameter(dc,"fmmTreeDepth","1");
+        dc+="\nmultipoleMode=FMM;\nfmmInterpolationOrder=4;\n";
+    }
     if(rank>0)
     {
-        parameter(dc,"periodicImageSize",rank==1?"1":"1 0 0");
+        parameter(dc,"periodicImageSize",rank==1?"1":(rank==2?"1 0":"1 0 0"));
     }
     std::ofstream(folder / "inputFiles/DefectiveCrystal.txt") << dc;
     fs::copy_file(root / "Library/DislocationDynamics/DD.txt", folder / "inputFiles/DD.txt");
@@ -125,7 +130,9 @@ void climb(const fs::path &root, int rank)
     MicrostructureContainer<3> container(base);
     auto cd = std::make_shared<ClusterDynamics<3>>(container);
     container.push_back(cd);
-    DislocationNetwork<3> network(container);
+    auto owner=std::make_shared<DislocationNetwork<3>>(container);
+    container.push_back(owner);
+    auto& network=*owner;
     network.initializeConfiguration(generator.config(), std::ofstream(), std::ofstream());
     const auto original = network.loops().begin()->second.lock();
     const auto duplicate = network.loops().create(original->burgers(), original->glidePlane);
@@ -189,6 +196,25 @@ void climb(const fs::path &root, int rank)
     network.climbSolver->computeClimbScalarVelocities(false);
     require((network.climbSolver->getNodeVelocities() - velocity).norm() < 1.e-10 * velocity.norm(),
             "Cached climb solve changed velocities");
+    if(fmm)
+    {
+        size_t index=0;
+        for(const auto& entry:network.networkNodes())
+        {
+            entry.second.lock()->climbVelocityScalar=network.climbSolver->scalarVelocities()[index++];
+        }
+        auto& fem=*cd->clusterDynamicsFEM;
+        fem.initializeSolver();
+        cd->applyBoundaryConditions();
+        fem.solveMobileClusters(true);
+        require(fem.mobileClusters->dofVector().allFinite(),"Periodic CD correction is nonfinite");
+        const auto total=fem.mobileClusters->dofVector()-fem.mobileClusters->periodicNodalOffset();
+        constexpr int m=ClusterDynamicsParameters<3>::mSize;
+        for(const auto& pair:fem.fe->periodicNodePairs())
+        {
+            require((total.template segment<m>(m*pair.source)-total.template segment<m>(m*pair.sink)).norm()<1.e-8*std::max(1.e-30,total.norm()),"Total CD concentration is not periodic");
+        }
+    }
     size_t index = 0;
     for (const auto &entry : network.networkNodes())
     {
@@ -277,9 +303,9 @@ std::map<int,double> mixedAnnealing(const fs::path& root,int selection)
 }
 // Actual bicrystal network: changing the drive in grain 2 must not enter
 // grain 1's climb operator. Boundary/elastic fields are held fixed here.
-void independentGrainNetwork(const fs::path& root,const std::string& mode)
+void independentGrainNetwork(const fs::path& root,const std::string& mode,int rank=0)
 {
-    const auto folder=fixture(root,0,0,false,"bicrystal_48.msh");
+    const auto folder=fixture(root,rank,0,false,"bicrystal_48.msh");
     auto dc=read(folder/"inputFiles/DefectiveCrystal.txt");
     parameter(dc,"physics","ClusterDynamics DislocationDynamics");
     parameter(dc,"fmmTreeDepth","2");
@@ -360,11 +386,14 @@ int main(int argc, char **argv)
     try
     {
         require(argc == 2, "Expected repository root");
-        for (int rank : {0, 1, 3})
+        for (int rank : {0, 1, 2})
         {
             climb(argv[1], rank);
         }
+        climb(argv[1],1,true);
+        climb(argv[1],2,true);
         for(const std::string mode:{"none","FMM","ewaldFMM"}) { independentGrainNetwork(argv[1],mode); }
+        independentGrainNetwork(argv[1],"FMM",3);
         const auto vacancy=mixedAnnealing(argv[1],1);
         const auto interstitial=mixedAnnealing(argv[1],-1);
         const auto mixed=mixedAnnealing(argv[1],0);

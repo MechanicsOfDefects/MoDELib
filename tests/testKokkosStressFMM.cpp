@@ -1,5 +1,5 @@
 #include <DislocationDynamics/LazarStressParticleKernel.h>
-#include <DislocationDynamics/KokkosDislocationFieldBuffers.h>
+#include "KokkosDislocationFieldBuffers.h"
 #include <FMM/KokkosStressFMM.h>
 #include <iostream>
 #include <random>

@@ -70,6 +70,9 @@ namespace model
 template <int dim>
 std::vector<Eigen::Matrix<double,dim,dim>> MicrostructureBase<dim>::stress(Eigen::Ref<const Eigen::Matrix<double,Eigen::Dynamic,dim>> points) const
 {
+    std::vector<VectorDim> targets;
+    for(long int k=0;k<points.rows();++k) { targets.push_back(points.row(k).transpose()); }
+    registerStressTargets(targets);
     std::vector<Eigen::Matrix<double,dim,dim>> temp(points.rows(),Eigen::Matrix<double,dim,dim>::Zero());
     #ifdef _OPENMP
     #pragma omp parallel for

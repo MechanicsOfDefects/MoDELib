@@ -91,7 +91,7 @@ the same writable fields as the C++ struct:
   crystalAxes_SI: 3x3 matrix, columns are orthogonal crystal-frame semiaxis vectors [m]
   crystalEigenDistortion: crystal-frame 1x9 row, dimensionless, ordered 11,12,13,21,22,23,31,32,33
   velocityReductionFactor: scalar (default 1)
-  phaseID: integer (default 0)
+  phaseName: string (default incoherent); converted to phaseID in saved records
   allowOverlap, allowOutside: booleans (default false)
 Default geometry and eigen-distortion are zero; set geometry before use.
 File constructors require all seven fields and check matrix dimensions via

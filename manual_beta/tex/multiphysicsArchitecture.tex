@@ -16,9 +16,6 @@
 \end{tikzpicture}
 \caption{Dependency-based multiphysics solution. Geometry and time remain fixed during the solve groups.}
 \end{figure}
-\sourcefile{include/DefectiveCrystal/DefectiveCrystalBase.h}
-\sourcefile{include/DefectiveCrystal/MicrostructureBase.h}
-\sourcefile{src/DefectiveCrystal/MicrostructureContainer.cpp}
 
 \section{Lifecycle and common field queries}
 The interface includes initialization from a configuration, \code{solve()}, \code{getDt()}, \code{output()} and \code{updateConfiguration()}. It also exposes stress, displacement, inelastic displacement rate, mobile concentrations, immobile clusters, and volume-average quantities. A physics contributes the quantities it represents and returns the appropriate zero contribution for others.
@@ -38,8 +35,6 @@ A \code{SolvedQuantityContribution} describes one update operation: its provider
 At the start of each solve, the registry evaluates conditional dependencies and constructs the directed dependency graph. It finds strongly connected components and orders them so that prerequisites are available first. An acyclic operation is solved once. Operations connected by a dependency cycle form a coupled group and are iterated to convergence. The graph can change between glide and climb steps: concentration feedback is active during climb, but not during glide.
 
 Within a coupled group, operations execute sequentially in a deterministic order, using the latest available results from earlier operations in the same iteration. This is a block fixed-point iteration of Gauss--Seidel type, not a monolithic Newton solve. A group must converge before downstream groups execute.
-\sourcefile{include/DefectiveCrystal/SolvedQuantityRegistry.h}
-\sourcefile{src/DefectiveCrystal/SolvedQuantityRegistry.cpp}
 
 \subsection{Example: coupled dislocation climb and diffusion}
 For a DD/CD/ED climb calculation, a typical sequence is:
@@ -139,7 +134,6 @@ The ordering in \code{DefectiveCrystal::runSingleStep} is:
 \item Advance simulation time and increment \code{runID}.
 \end{enumerate}
 Output therefore records the configuration before that step's update. \code{Nsteps} is the terminal step index in the run loop; after a restart it is not automatically a count of additional steps. Coupled iterations do not represent extra physical time steps.
-\sourcefile{src/DefectiveCrystal/DefectiveCrystal.cpp}
 
 \section{Selecting and extending physics}
 The \code{physics} line in \code{DefectiveCrystal.txt} accepts space-separated names:
@@ -151,3 +145,29 @@ physics=DislocationDynamics ElasticDeformation;
 Available names are \code{DislocationDynamics}, \code{ElasticDeformation}, \code{InclusionMicrostructure} and \code{ClusterDynamics}. Parsing is case-insensitive and removes duplicate names while preserving order. \code{none} is a template placeholder; a run with no actual physics is rejected. The quantity dependency graph determines solve order; the physics list is not a substitute for declaring dependencies.
 
 A new physics needs an implementation of \code{MicrostructureBase}, configuration and output support, and registration in the physics parsing and construction paths. Its field contribution and time-step restriction must be defined explicitly. Register its solved quantities and dependencies; any operation participating in a cycle must also provide state, restore and absolute-tolerance callbacks. The default compatibility adapter publishes stress and calls the existing solve once, so it is not sufficient to describe new feedback cycles. Mesh and material data should come from the shared context rather than from a second independently constructed crystal.
+
+\section{The simulation folder}
+A simulation has an \code{inputFiles/} directory, a \code{config/} directory, and an \code{F/} directory for history output. The generator writes the initial microstructure; the driver evolves it. Copy templates into the simulation before editing them.
+\begin{center}\small
+\begin{tabular}{p{0.35\textwidth}p{0.57\textwidth}}\toprule
+File & Responsibility\\\midrule
+\code{polycrystal.txt} & Mesh, transformations, temperature, material, grain orientations and periodic faces.\\
+\code{DefectiveCrystal.txt} & Physics selection, shared FEM switch, time stepping, image counts and output schedule.\\
+Material file & Units, elasticity, crystal structure and constitutive parameters.\\
+\code{DD.txt} & DDD solver, remeshing and dislocation-specific controls.\\
+\code{ElasticDeformation.txt} & Uniform/FEM elasticity, loading and rigid-motion control.\\
+\code{initialMicrostructure.txt} & List of microstructure specifications consumed by the generator.\\
+\code{ClusterDynamics.txt} & Current CD-specific controls, when enabled.\\\bottomrule
+\end{tabular}\end{center}
+Inputs generally use \code{name=value;} and \code{\#} comments. Arrays are whitespace-separated; matrices have rows and one terminating semicolon. Use the complete template for each enabled physics rather than assembling a deck from isolated examples in this manual.
+
+
+\section{Outputs and restart}
+\code{config/evl_*.txt} (or the binary equivalent) contains configurations. Auxiliary output carries additional fields selected by the physics. \code{F/F_0.txt} stores scalar history, and \code{F/F_labels.txt} identifies its columns. Read labels instead of assuming a fixed column layout across physics combinations.
+
+\code{outputFrequency} controls step-based output and must be positive; \code{outputBinary} selects configuration encoding. \code{startAtTimeStep=-1} requests the latest available history step. For a fresh run, ensure that old configuration and history files are not accidentally used as a restart. For continuation, retain the configuration and matching history and set \code{Nsteps} beyond the restored step index.
+
+Check the selected physics, unit scales, periodic basis and initial configuration before interpreting results. Compare time-step, spatial and image-sum resolution using the physical observable of interest. A run that completes successfully can still be under-resolved.
+
+\section{Periodic mesh input}
+Set \code{periodicFaceIDs} in \code{polycrystal.txt}: an empty set disables pairing; \code{periodicFaceIDs=-1;} enables all valid discovered directions. Explicit IDs select external planar MoDELib faces, not Gmsh physical surface tags. Inspect the mesh face numbering and the discovered translation basis before selecting a subset. Geometric matching is described in Section~\ref{sec:periodicity}; FEM constraints and DDD image controls are described in Sections~\ref{sec:periodicFEM} and~\ref{sec:dddPeriodicity}, respectively.

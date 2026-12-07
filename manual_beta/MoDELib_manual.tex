@@ -30,7 +30,6 @@
 \lstset{basicstyle=\small\ttfamily,breaklines=true,columns=fullflexible,keepspaces=true,
  frame=single,rulecolor=\color{manualblue!35},backgroundcolor=\color{manualblue!3}}
 \newcommand{\code}[1]{\nolinkurl{#1}}
-\newcommand{\sourcefile}[1]{\par\smallskip{\footnotesize\textbf{Implementation:} \nolinkurl{#1}.}\par}
 \newcommand{\manualfigure}[3]{\begin{figure}[t]\centering\includegraphics[width=#2\textwidth]{#1}\caption{#3}\end{figure}}
 % Language symbols for paired code examples.
 \newcommand{\cppsymbol}{\begin{tikzpicture}[x=1mm,y=1mm,baseline=-1mm]
@@ -84,25 +83,27 @@
 \addcontentsline{toc}{chapter}{How to use this manual}
 The manual follows the construction of a simulation: geometry and periodicity first, then materials and grains, finite elements, and finally the physics that share those services. Each architectural chapter explains responsibilities and data flow, introduces only the theory needed to understand them, and identifies the input files or source classes involved.
 
-Part I describes the shared infrastructure. Part II introduces the multiphysics contract and the elastic-deformation and inclusion modules. Part III treats the architecture of discrete dislocation dynamics (DDD) and the shared fast multipole framework. Part IV collects the longer DDD derivations and mathematical notes as appendices. Cluster dynamics (CD) is deliberately placed last, in Appendix~\ref{chap:cd}; its current interfaces are described briefly while the model is being revised.
+The opening Quick Start chapter gives a short build-and-run recipe, followed by a Capabilities chapter surveying individual and coupled physics. Part I describes geometry and materials. Part II introduces the multiphysics contract, simulation configuration and shared computational methods: finite elements and fast multipole evaluation. Part III presents the individual physics: discrete dislocation dynamics (DDD), elastic deformation, inclusions and cluster dynamics (CD). The CD chapter records the current interface while its physical model is being revised. Part IV collects the longer derivations and mathematical notes as appendices.
 
 The architecture chapters were checked against the repository working tree on 21 October 2026, including the in-progress \code{PolyhedralMesh} implementation. This is a snapshot, not a claim that those changes have been released. Source paths are relative to the repository root. Example input fragments modify copies of templates and are not complete input decks unless stated otherwise.
 
 The retained DDD derivations are a research reference. Editorial reorganization does not constitute a mathematical validation of every inherited equation. Explicit status notes identify incomplete derivations; the original source files are retained in \code{manual_beta/archive/}. Schematics and analytical plots explain relationships, and are distinguished from numerical simulation output in their captions.
 \tableofcontents
 \clearpage\pagenumbering{arabic}
-\part{Geometry, materials and finite elements}
+\input{tex/userGuide}
+\input{tex/capabilities}
+\part{Geometry and materials}
 \input{tex/meshArchitecture}
 \input{tex/materialArchitecture}
-\input{tex/femArchitecture}
-\part{Multiphysics and shared field physics}
+\part{Multiphysics and shared computational methods}
 \input{tex/multiphysicsArchitecture}
-\input{tex/userGuide}
+\input{tex/femArchitecture}
+\input{tex/fmmArchitecture}
+\part{Individual physics}
+\input{tex/dddArchitecture}
 \input{tex/elasticDeformation}
 \input{tex/inclusions}
-\part{Discrete dislocation dynamics}
-\input{tex/dddArchitecture}
-\input{tex/fmmArchitecture}
+\input{tex/clusterDynamics}
 \appendix
 \part{Appendices}
 \input{tex/elasticTheory}
@@ -111,7 +112,6 @@ The retained DDD derivations are a research reference. Editorial reorganization 
 \input{tex/straightDislocations}
 \input{tex/math}
 \input{tex/dddSupplement}
-\input{tex/clusterDynamics}
 \bibliographystyle{plainnat}
 \bibliography{manual_cited}
 \end{document}

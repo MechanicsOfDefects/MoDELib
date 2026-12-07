@@ -42,7 +42,7 @@ prismaticGammaSurfacePoints=
 glidePlaneNoise = none; 
 
 # Second Phases
-enabledSecondPhases=;
+# Fixed phase IDs: incoherent=0; BCC chi=1, sigma=2; FCC L12=1 (constructed on demand).
 
 # ClusterDynamics
 computeReactions=1;
@@ -63,3 +63,4 @@ reactionPrefactorMap= -1 -1 0.0
                        1  1 0.0; # Reaction map between species (species,species,reaction prefactor) 2.856
 discreteDislocationBias = 1.0 1.05
                           1.0 1.2; # [-] Elastic Bias interaction scaling factor between discrete dislocation loops [v;i] and mobile species [v,i,2i,…]
+gammaObstacle=1.0; # phaseID=0 nonzero-slip barrier, in units mu*b (dimensionless fraction)

@@ -4,8 +4,6 @@
 
 In this design, changing a grain's orientation changes its crystallography while the material scale is shared. A collection of differently oriented grains is therefore not, by itself, a collection of different material files. The current base reads one material file for the polycrystal and checks that grains have a common atomic volume.
 \manualfigure{polycrystal}{0.98}{Construction of the polycrystal. Geometry provides the regions, the shared material provides constitutive data, and a rotation supplies each grain's crystallographic orientation.}
-\sourcefile{src/PolycrystallineMaterials/PolycrystallineMaterialBase.cpp}
-\sourcefile{src/PolycrystallineMaterials/Polycrystal.cpp}
 
 \section{Units and temperature}
 The fundamental scales are the Burgers-vector magnitude $b_{\mathrm{SI}}$, the shear modulus $\mu_{\mathrm{SI}}$, and the shear-wave speed $c_{s,\mathrm{SI}}$. The current material constructor uses
@@ -33,9 +31,6 @@ The presence of crystallographic anisotropy in slip systems does not imply that 
 For each region ID $r$, \code{Grain} reads the crystal to global (\code{C2G}) transformation matrix from the entry named \code{C2G} followed by that ID, for example \code{C2G1}. This matrix maps crystal coordinates to global coordinates. For a proper rotation $\bm Q$, a crystal vector transforms as $\bm v_g=\bm Q\bm v_c$, and a second-order tensor as $\bm T_g=\bm Q\bm T_c\bm Q^T$. Use orthogonal matrices with determinant $+1$; a mesh scaling belongs in \code{F}, not in the crystal rotation.
 
 \code{SingleCrystalSelector} chooses the lattice and available crystallographic objects from the material's crystal structure. \code{enabledSlipSystems} selects which systems are constructed. A slip system combines a slip direction, plane and mobility behavior; material mobility data must be compatible with the selected systems. Grain boundaries associate neighboring grains with their geometric region boundary and planar face. Their existence as objects does not automatically supply a constitutive rule for transmission of dislocations.
-\sourcefile{src/PolycrystallineMaterials/Grain.cpp}
-\sourcefile{include/PolycrystallineMaterials/SingleCrystalBase.h}
-\sourcefile{include/PolycrystallineMaterials/GrainBoundary.h}
 
 \section{Input workflow}
 Copy a material file from \code{Library/Materials/} to the simulation's \code{inputFiles/}. Select it in \code{polycrystal.txt} alongside the mesh and temperature. Supply a rotation for every mesh region, using the actual region IDs rather than assuming consecutive numbering.

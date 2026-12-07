@@ -10,6 +10,8 @@
 #define model_SecondPhase_cpp_
 
 #include <limits>
+#include <cmath>
+#include <stdexcept>
 #include <memory>
 //#include <LatticePlaneBase.h>
 //#include <LatticeVector.h>
@@ -23,19 +25,29 @@ namespace model
     template<int dim>
     SecondPhase<dim>::SecondPhase(const std::string& _name,
                                   const std::map<const GlidePlaneBase*,std::shared_ptr<GammaSurface>>& _gsMap,
-                                  const PlaneNormalContainerType& planes_in) :
+                                  const PlaneNormalContainerType& planes_in, const double obstacleEnergy) :
     /* init */ name(_name)
+    /* init */,gammaObstacle(obstacleEnergy)
     /* init */,gsMap(_gsMap)
     /* init */,planes(planes_in)
     {
-        
-        std::cout<<greenBoldColor<<"Creating SecondPhase "<<name<<", phaseID= "<<this->sID<<defaultColor<<std::endl;
+        if(!std::isfinite(gammaObstacle) || (gammaObstacle!=-1.0 && gammaObstacle<=0.0))
+        {
+            throw std::invalid_argument("gammaObstacle must be finite and positive (in units mu*b)");
+        }
+        std::cout<<greenBoldColor<<"Creating SecondPhase "<<name<<", instance ID= "<<this->sID<<defaultColor<<std::endl;
         
     }
 
     template<int dim>
     double SecondPhase<dim>::misfitEnergy(const VectorDim& b,const GlidePlaneBase* const gpb) const
     {
+        if(gammaObstacle>0.0)
+        {
+            // Slip vectors are in Burgers units; retain a roundoff tolerance for cancellation.
+            const double tol=std::numeric_limits<float>::epsilon();
+            return b.squaredNorm()>tol*tol ? gammaObstacle : 0.0;
+        }
         const auto gammaIter(gsMap.find(gpb));
         if(gammaIter!=gsMap.end())
         {
@@ -62,6 +74,10 @@ double SecondPhase<dim>::misfitEnergy(const VectorDim& b,const size_t& planeID) 
 template<int dim>
 std::shared_ptr<GammaSurface> SecondPhase<dim>::gammaSurface(const size_t& planeID) const
 {
+    if(gammaObstacle>0.0)
+    {
+        return nullptr; // A nonperiodic barrier has no gamma surface.
+    }
     return gsMap.at(planes.at(planeID).get());
 }
     

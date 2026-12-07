@@ -51,7 +51,7 @@ namespace model
         static constexpr int dim=3;
         typedef Eigen::Matrix<double,dim,1> VectorDimD;
 
-        bool generateSingle(MicrostructureGenerator& mg,const VectorDimD& C,const double& R, const Eigen::Matrix<double,1,dim*dim>& eT, const double& vrc,const int&type, const bool& allowOutside,const bool& allowOverlap);
+        bool generateSingle(MicrostructureGenerator& mg,const VectorDimD& C,const double& R, const Eigen::Matrix<double,1,dim*dim>& eT, const double& vrc,const std::string& phaseName, const bool& allowOutside,const bool& allowOverlap);
             
     public:
 

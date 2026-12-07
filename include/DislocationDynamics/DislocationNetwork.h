@@ -1,4 +1,5 @@
 #include <mutex>
+#include <shared_mutex>
 /* This file is part of MoDELib, the Mechanics Of Defects Evolution Library.
  *
  *
@@ -131,10 +132,19 @@ namespace model
         DefectiveCrystalBase<dim>& ddBase;
         const DislocationMultipoleSettings multipoleSettings;
         mutable DislocationFieldEvaluator<dim> fieldEvaluator;
-        mutable std::mutex stressPreparationMutex;
+        mutable std::shared_mutex stressPreparationMutex;
+        mutable std::mutex concentrationPreparationMutex;
+        mutable std::unique_ptr<DislocationConcentrationEvaluator> pointConcentrationEvaluator;
+        mutable Eigen::MatrixXd pointConcentrationStrengths;
+        mutable std::uint64_t pointConcentrationTreeRevision=0;
+        Eigen::MatrixXd mobileConcentrations(const std::vector<ConcentrationTarget>&) const;
         mutable SegmentSplitCache segmentSplitCache;
         std::shared_ptr<const SegmentSplitSnapshot> segmentSplits() const;
         void prepareFMMStress() const;
+        void registerStressTargets(const std::vector<VectorDim>&) const override;
+    private:
+        void prepareFMMStressUnlocked() const;
+    public:
         DislocationNetworkRemesh<dim> networkRemesher;
         DislocationJunctionFormation<dim> junctionsMaker;
         const std::shared_ptr<BaseCrossSlipModel<dim>> crossSlipModel;

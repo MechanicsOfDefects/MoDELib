@@ -343,11 +343,11 @@ namespace model
 
     typename HEXlattice<3>::SecondPhaseContainerType HEXlattice<3>::secondPhases(const PolycrystallineMaterialBase& material,
                                                                                  const Lattice<dim>& lat,
-                                                                                 const PlaneNormalContainerType& plN)
+                                                                                 const PlaneNormalContainerType& plN,const std::string& phaseName)
     {
         SecondPhaseContainerType temp;
         
-        for(const std::string& sp : material.enabledSecondPhases)
+        for(const std::string& sp : std::vector<std::string>{phaseName})
         {
             throw std::runtime_error("Unnown SecondPhase "+sp+" in HEX crystals.");
         }

@@ -746,7 +746,7 @@ Questions and bug reports: please open an issue at <https://github.com/Mechanics
 
 ### DD physical core selection
 
-Set `coreType=Cai;` or `coreType=Helmholtz;` in `DD.txt` (default Helmholtz).
+Set `coreType=Cai;` or `coreType=Helmholtz;` in `DD.txt` (Library default Cai).
 The physical core applies independently of `multipoleMode` to stress, concentration,
 climb interactions and flux. `none` uses direct segment evaluation with the selected
 core; `FMM` accelerates that same core. `ewaldFMM` requires Helmholtz.
@@ -801,17 +801,80 @@ center distance and the maximum cell diagonal; the direct stencil expands for
 skewed or elongated boxes. Cubic boxes retain the 27-cell stencil. The Ewald
 width factor multiplies the minimum physical leaf face spacing.
 
-This implements the geometry needed for periodic FMM, **not the periodic image
-sum**. Periodic FMM evaluations remain explicitly rejected pending that operator;
-no minimum-image or free-space result is silently substituted. Arbitrarily skewed
-cells are supported conservatively but can require many direct interactions.
+The internal Cai FMM operators now support infinite periodicity in one, two or
+three directions through `CaiPeriodicKernel`. A cached root M2L map supplies all
+images outside an explicit neighborhood; that same neighborhood is subtracted
+from the periodic Green function to avoid double counting. Source segments and
+moments are reused with lattice shifts, without copying segments. This does not
+use `periodicImageSize`.
+
+Operator construction uses Gaussian Ewald sums and one-dimensional quadrature;
+runtime evaluation applies the cached matrix. This construction is independent
+of the `ewaldFMM` Helmholtz split: periodic closure uses the selected unsplit
+Cai or Helmholtz core.
+Its tolerance controls lattice-tail selection, not the total FMM error; numerical
+quadrature and interpolation contribute separately. Partial periodicity uses a
+finite-part potential reference in the open directions, while full periodicity
+uses zero-mean concentration and zero homogeneous stress. Fully periodic root
+sources are checked for neutrality rather than silently removing their mean.
+
+Periodic network stress uses the selected Cai or Helmholtz exterior operator
+with `multipoleMode=FMM`, including quadrature-point and field-plot queries.
+Periodic `ewaldFMM` remains unsupported. The explicit neighborhood is selected from
+physical root-cell admissibility, independently of `periodicImageSize`. The
+elastic load controller continues to supply macroscopic stress separately.
+Periodic query positions outside the tree are translated back into the cell;
+positions remaining outside in an open direction are rejected.
+
+The initial production-path regression uses depth 2 and interpolation order 6
+for a closed loop in a skew cell, testing one, two and three periodic directions.
+Sampled interior relative errors against the periodic Green-function reference
+are 3.9e-5, 1.7e-4 and 6.6e-4; the maximum opposite-face discrepancy is 9.4e-3.
+Order 5 produced a 3.4% face discrepancy in the fully periodic test. These are
+sampled validation results, not uniform error bounds: check interpolation-order
+convergence for each application. The Library default order is 3; the periodic tests above use higher orders.
+
+Periodic Cai and Helmholtz concentration/climb FMM is connected through independent grain
+operators and the FEM correction. Only same-grain periodic seams enter a grain's
+diffusion lattice; seams between different grains remain Dirichlet GBs. Total
+concentration, including the DD field, is tied across periodic FE nodes.
+ClusterDynamics rejects fully periodic single-grain simulations at initialization,
+and a grain connecting to itself in all three directions is unsupported. No
+quadratic background compensation is applied. Public DD stress and concentration
+queries use the selected FMM implementation, including point queries from field
+visualization. Concentration point queries share the CD/climb evaluator's kernels,
+segment moments, near integration and grain-periodic closure, with cached leaf
+locals refreshed when source strengths change. Geometry changes invalidate the
+point plan. `mobileConcentrations` batches arbitrary targets; single-point
+`mobileConcentration` uses the same route and grain-side context. Direct image
+sums are used only when `multipoleMode=none`. Out-of-tree FMM targets are rejected
+(after wrapping periodic translations), never silently evaluated directly.
+End-to-end validation remains in progress: direct image references
+must use the same grain connectivity, and large unrenormalized diffusion image
+sums can fail coupled convergence. No finite-image or free-space result is silently
+substituted for a requested periodic FMM operator. Highly skewed cells can require
+large explicit neighborhoods; the constructor rejects lattices exceeding its
+summation limits.
+
+Fixed-source periodic Cai concentration and climb-operator tests now cover
+one/two periodic directions and a globally fully periodic convex bicrystal.
+They compare stabilized analytical image sums, check reference extrapolation,
+and exercise the production nodal near matrix and far FMM operator without
+GMRES or coupled iteration. Nonneutral fields use the same per-grain anchor;
+neutral sources compare absolute concentrations. At depth 2/order 6 the
+largest sampled relative L2 errors are 0.0061% for concentration and 0.0027%
+for the climb Green-operator product. Depth 4/order 6 also passes. Use order 6
+for these accuracy levels: depth 4/order 4 gives 0.174% field error and 0.147%
+face mismatch in the two-direction fixture, exceeding its 0.1% test criterion.
+These are measured errors, not universal bounds. The tests validate operator
+actions, separately from convergence of coupled velocity trajectories.
 
 ### Optional FMM M2L compression
 
 In `DefectiveCrystal.txt`, set `fmmM2LUseSVD=1;` to enable truncated SVD
-for host grouped M2L products, and `fmmM2LSVDTolerance=1.e-6;` to select the
+for host grouped M2L products, and `fmmM2LSVDTolerance=1.e-2;` to select the
 relative Frobenius discarded-tail tolerance of each translation matrix.
-The default flag is `0` (dense grouped products). This is a translation-matrix
+The Library templates enable compression (`1`); use `0` for dense grouped products. This is a translation-matrix
 tolerance, not a bound on the relative error of the summed physical field.
 Stress and concentration share this mechanism. The per-plan translation budget
 charges the actual retained matrix or factor size; grouped operators replace
@@ -826,3 +889,152 @@ Changing particle strengths, occupancy, or the root origin alone does not change
 these operators. The process-wide cache retains at most 512 MiB; active plans can
 hold additional references. Evicted entries are rebuilt when needed. Nothing is
 saved to disk, so the first run pays setup/SVD costs again after restarting DDomp.
+
+### Segment-only dislocation FMM sources
+
+Production stress and concentration FMM evaluators accept straight source segments
+only. They reuse the shared box-boundary splits, integrate leaf source coefficients
+along each segment, and use core-specific endpoint formulas for near interactions.
+Stress preparation does not sample or upload source quadrature particles.
+Target quadrature remains part of force and climb Galerkin integration.
+
+`fmmSourcePointsPerLength` and `climbPreconditionerCutoff` are retired and must be
+removed from DD.txt. The local climb matrix and preconditioner use the tree's near
+neighborhood; they do not use a separate radial cutoff. Old settings are rejected
+with an input error instead of silently ignored. Generic point-kernel FMM tests
+and historical particle benchmarks remain available under tests; they do not
+select an alternative DD production backend.
+
+### Current FMM defaults and release status
+
+The Library defaults are `multipoleMode=FMM`, `coreType=Cai`,
+`fmmTreeDepth=4`, `fmmInterpolationOrder=3`, `fmmTranslationCacheMiB=1024`,
+`fmmM2LUseSVD=1`, and `fmmM2LSVDTolerance=1.e-2`. Tree, interpolation and cache settings belong in
+`DefectiveCrystal.txt`; `coreType` and the required
+`climbGMRESPhysicalRelativeTolerance=1.e-10` belong in `DD.txt`.
+The translation-cache budget applies per interaction, not to total process memory.
+`ewaldWidthFactor` and the Helmholtz segment-table settings also belong in `DD.txt`;
+the Ewald width factor is used only in `ewaldFMM` mode.
+
+The initial finite-domain annealing benchmark (9,924 nodes, 700 K, Cai, depth 4)
+converges with outer tolerances tightened 100-fold. Relative to direct evaluation,
+order 3 gives 0.0705% fixed-source concentration error and 0.351% coupled velocity
+error; order 4 gives 0.0109% and 0.0585%. These are configuration-specific L2
+errors, not accuracy guarantees. The fixed-RHS velocity errors are 0.0336% and
+0.00537%, respectively. A nearly singular climb operator can amplify small field
+errors substantially: GMRES residual tolerance does not bound FMM interpolation
+error or the error in the recovered velocities.
+Reproduction inputs, timing definitions and results are archived in
+`../MoDELib2/benchmarks/climb_early_20261202/`.
+
+Static periodic Cai/Helmholtz operator tests and production connections exist,
+but end-to-end periodic evolution is not yet release-qualified. The archived
+`periodicEvolutionCai` and `periodicEvolutionHelmholtz` runs stop after 15 and 13
+completed steps, respectively, with invalid provisional timesteps. Passing
+fixed-source tests is not a claim of validated crossing/remeshing trajectories.
+GPU performance and full-timestep correctness also require hardware validation.
+
+Finite-domain spherical, ellipsoidal and convex polyhedral inclusion stresses
+now use the shared FMM when `multipoleMode=FMM` (also an unsplit inclusion operator
+when DD uses `ewaldFMM`). `none` retains direct shape-specific evaluation.
+Periodic inclusions use an infinite Ewald exterior operator for one, two or
+three periodic directions. Fully periodic inclusion stress has zero cell mean;
+applied loading is separate. Partial periodicity retains free-space behavior
+in the open directions. Only `none` uses `periodicImageSize` finite image sums.
+
+### Finite-domain inclusion FMM
+
+Enable `InclusionMicrostructure` in `physics` and select `multipoleMode=FMM`.
+Inclusions use `fmmTreeDepth`, `fmmInterpolationOrder`, the translation cache
+budget and optional SVD settings from the shared FMM context. DD's `coreType`
+and Ewald width do not regularize or alter the Eshelby inclusion field.
+
+Each inclusion is assigned **once**, to the deepest box that contains its entire
+volume. A sphere uses its exact radius bounds, an ellipsoid uses its rotated
+semiaxis bounds in tree coordinates, and a convex polyhedron uses its vertices.
+An inclusion spanning leaves can therefore belong to an internal box. Sources
+are grouped by enclosing level and Poisson ratio; each group reuses the existing
+FMM upward/translation/downward passes on the same affine hierarchy truncated
+at that level. There is no center-only approximation to a finite inclusion.
+
+Far coefficients integrate the tensor-product interpolation basis over the
+inclusion volume, weighted by its elastic polarization. Ball/ellipsoid cubature
+and convex-polyhedron tetrahedral cubature integrate those polynomial moments;
+they do not numerically integrate a singular near kernel. Physical-distance
+box admissibility selects safe hierarchical translations using a separation of
+2.02 times the level cell diameter. Remaining pairs use **compact source M2L**.
+Each inclusion has its own interpolation box: radius-scaled cube for a sphere,
+rotated semiaxis-scaled cube for an ellipsoid, or a physical-axis box centered at
+the vertex centroid and enclosing all vertices for a convex polyhedron.
+Polynomial volume moments are integrated in that compact basis, independently
+of tree ownership. Root-owned and protruding sources also use this path.
+
+Compact M2L requires center distance greater than 2.02 times the sum of the
+compact interpolation-box radius (furthest corner) and the finest target-cell
+radius. This bounds interpolation nodes as well as the physical source; simply
+using the sphere radius would not bound its cube corners. Near/interior queries
+retain exact shape stress. Every pair belongs to ordinary hierarchical M2L,
+compact M2L, or direct near evaluation, without double counting.
+
+Compact translations sample only the polarization kernel. The former analytical
+source-to-local sampling workaround has been removed. Uniform polarization
+allows the fixed scalar volume moments to be contracted into a cached 6*p^3 by 6
+operator before applying the six polarization components. Keys include compact
+geometry and moments, Poisson ratio, relative displacement, with target geometry
+and order fixed by the owning plan. Repeated source shapes/offsets reuse these
+operators. Persistent compact operator storage is bounded by the translation
+cache budget; uncached operators are rebuilt in bounded temporary batches.
+Compact operators are uncompressed; the SVD setting still applies to ordinary
+hierarchical translations. Existing local fields persist as targets expand.
+
+This retains hierarchical M2L for well-separated enclosing boxes and uses
+compact M2L for the residual pairs; it does not implement a new upward pass
+aggregating compact boxes. Diverse shapes and offsets can reduce cache reuse.
+
+Source coefficients and existing compact locals are reused when target registration expands. Registration
+and physics solve/update boundaries compare source geometry, eigenstrain and
+material data and the tree revision before reusing the cache. Call
+`registerStressTargets` after externally editing public inclusion data and before
+parallel queries. Single-point queries can lazily register new target leaves;
+parallel queries in prepared leaves only read published local coefficients.
+DD force points, elastic FEM boundary targets and DDqt plot points register
+through the common physics interface. DDomp does not register DDqt-only targets.
+The cache budget applies to each level/material interaction; it is not a cap on
+total memory across all level plans, moments and work arrays.
+
+The permanent `inclusionStressFMM` regression compares crossing spheres, rotated
+ellipsoids and polyhedra with direct fields, including interface probes, mixed
+source levels, root/protruding sources, cache invalidation and skewed trees.
+The `inclusionStressIntegration` test exercises production routing, batch/single
+queries, static cache reuse and strength changes. Run
+`ctest --test-dir build -R '^inclusionStress' --output-on-failure`.
+
+The original enclosing-box benchmark and the actual-extent comparison are
+recorded under `benchmarks/inclusion_stress_timing_20261202` and
+`benchmarks/inclusion_extent_20261203` and `benchmarks/inclusion_compact_20261203` in the working benchmark workspace.
+Numerical tests enforce order convergence and exact near fields; fixture results
+are not universal error guarantees.
+Validation also corrected a pre-existing polyhedron Voigt conversion that halved
+output shear strain; a rotation-covariance regression protects that correction.
+Inclusion energy acceleration and nonconvex polyhedral source moments are not
+provided by this implementation.
+
+
+### Periodic inclusion validation
+
+The near image neighborhood is selected from source/target geometry. Translated
+queries reuse the original shape objects; no inclusion geometry is copied.
+A cached root-moment to root-local operator supplies all remaining images.
+Its internal Gaussian Ewald split is a summation device, not a physical core.
+It is independent of DD's Ewald width. Root source bounds include protruding
+inclusions, so an inclusion crossing a periodic face is not truncated.
+
+`periodicInclusion{0,1,2}Rank{1,2,3}` tests spheres, rotated ellipsoids and convex
+polyhedra against analytical direct image sums. Increasing image radii and
+successive extrapolations check reference convergence. For rank three the
+reference subtracts its cubic-summation mean to match zero mean inclusion stress.
+Tests also cover Ewald-split independence, lattice translations, boundary
+approaches and protruding shapes. Interpolation causes a finite residual across
+opposite faces; lattice wrapping alone does not establish exact continuity.
+Run `ctest --test-dir build -R '^periodicInclusion' --output-on-failure`.
+Long evolving mixed DD/inclusion trajectories remain to be qualified.

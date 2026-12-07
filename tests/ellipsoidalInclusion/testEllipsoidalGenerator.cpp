@@ -178,7 +178,7 @@ int main(int argc, char **argv)
               << ";\naxesLognormalDistributionStd_SI=0 0 0;\n"
               << "crystalEigenDistortion=.01 .002 0 .002 .01 0 0 0 .01;\n"
               << "patternVector_SI=0 0 0;\nallowOverlap=1;\nallowOutside=1;\n"
-              << "velocityReductionFactor=.75;\nphaseID=0;\nmaxAttempts=100;\n";
+              << "velocityReductionFactor=.75;\nphaseName=incoherent;\nmaxAttempts=100;\n";
             std::ofstream list(input / "initialMicrostructure.txt");
             list << "microstructureFile=ellipsoidDensity.txt;\n";
         }
@@ -198,7 +198,7 @@ int main(int argc, char **argv)
         spherical.radii_SI = {5 * base.poly.b_SI};
         spherical.crystalEigenDistortions = spec.crystalEigenDistortion;
         spherical.velocityReductionFactors = {1.0};
-        spherical.phaseIDs = {0};
+        spherical.phaseNames = {"incoherent"};
         spherical.allowOverlap = true;
         spherical.allowOutside = false;
         other.addSphericalInclusionIndividual(spherical);
@@ -213,7 +213,7 @@ int main(int argc, char **argv)
         density.crystalEigenDistortion = spec.crystalEigenDistortion;
         density.allowOverlap = true;
         density.allowOutside = true;
-        density.phaseID = 0;
+        density.phaseName = "incoherent";
         other.addSphericalInclusionDensity(density);
         check(other.config().sphericalInclusions().size() == 2 &&
                   other.config().sphericalInclusions().back().eT.isApprox(globalStrain),
@@ -224,11 +224,36 @@ int main(int argc, char **argv)
         polyhedral.F = M::Identity() * 10;
         polyhedral.crystalEigenDistortion = spec.crystalEigenDistortion;
         polyhedral.velocityReductionFactor = 1;
-        polyhedral.phaseID = 0;
+        polyhedral.phaseName = "incoherent";
         other.addPolyhedronInclusionIndividual(polyhedral);
         check(other.config().polyhedronInclusions().size() == 1 &&
                   other.config().polyhedronInclusions().back().eT.isApprox(globalStrain),
               "Polyhedron tensor rotation failed");
+        // Name conversion must survive generation as the existing numeric IO field.
+        spherical.phaseNames={"chi"};
+        other.addSphericalInclusionIndividual(spherical);
+        check(other.config().sphericalInclusions().back().phaseID==1,"chi conversion failed");
+        polyhedral.phaseName="sigma";
+        other.addPolyhedronInclusionIndividual(polyhedral);
+        check(other.config().polyhedronInclusions().back().phaseID==2,"sigma conversion failed");
+        model::EllipsoidalInclusionIndividualSpecification namedEllipsoid;
+        namedEllipsoid.center=base.mesh.xCenter();
+        namedEllipsoid.crystalAxes_SI=axes*base.poly.b_SI;
+        namedEllipsoid.phaseName="chi";
+        namedEllipsoid.allowOverlap=true;
+        other.addEllipsoidalInclusionIndividual(namedEllipsoid);
+        check(other.config().ellipsoidalInclusions().back().phaseID==1,"Ellipsoid name conversion failed");
+        namedEllipsoid.phaseName="L12";
+        bool rejectedName=false;
+        try
+        {
+            other.addEllipsoidalInclusionIndividual(namedEllipsoid);
+        }
+        catch(const std::invalid_argument& error)
+        {
+            rejectedName=std::string(error.what()).find("available phases")!=std::string::npos;
+        }
+        check(rejectedName,"Unsupported material phase was accepted");
         const size_t sphere = mg.insertInclusion(V::Zero(), 1., M::Zero(), 1., 0);
         check(sphere == 3, "Sphere ID collided with ellipsoid");
         mg.config().ellipsoidalInclusions()[0].inclusionID = 100;
@@ -243,7 +268,7 @@ int main(int argc, char **argv)
               << "type=EllipsoidalInclusions;\nstyle=individual;\ncenter=" << base.mesh.xCenter().transpose() << ";\n"
               << "crystalAxes_SI=" << axes * base.poly.b_SI << ";\n"
               << "crystalEigenDistortion=.01 .002 0 .002 .01 0 0 0 "
-                 ".01;\nvelocityReductionFactor=.75;\nphaseID=0;\nallowOverlap=0;\nallowOutside=0;\n";
+                 ".01;\nvelocityReductionFactor=.75;\nphaseName=incoherent;\nallowOverlap=0;\nallowOutside=0;\n";
             std::ofstream list(input / "initialMicrostructure.txt");
             list << "microstructureFile=ellipsoid.txt;\n";
         }

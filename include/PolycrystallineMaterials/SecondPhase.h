@@ -27,12 +27,14 @@ namespace model
         typedef std::map<size_t,std::shared_ptr<GlidePlaneBase>> PlaneNormalContainerType;
 
         const std::string name;
+        // Negative selects the material gamma surface; positive selects a slip barrier in mu*b.
+        const double gammaObstacle;
         const std::map<const GlidePlaneBase*,std::shared_ptr<GammaSurface>> gsMap;
         const PlaneNormalContainerType& planes;
                 
         SecondPhase(const std::string&,
                     const std::map<const GlidePlaneBase*,std::shared_ptr<GammaSurface>>&,
-                    const PlaneNormalContainerType&);
+                    const PlaneNormalContainerType&, const double obstacleEnergy=-1.0);
         double misfitEnergy(const VectorDim& s,const GlidePlaneBase* const gpb) const;
         double misfitEnergy(const VectorDim& s,const size_t&) const;
         std::shared_ptr<GammaSurface> gammaSurface(const size_t&) const;

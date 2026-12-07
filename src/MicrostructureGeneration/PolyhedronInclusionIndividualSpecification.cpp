@@ -14,6 +14,7 @@ namespace model
 {
     PolyhedronInclusionIndividualSpecification::PolyhedronInclusionIndividualSpecification():
     /* init */ MicrostructureSpecificationBase("PolyhedronInclusion","Individual")
+    /* init */,phaseName("incoherent")
     {
         
     }
@@ -25,7 +26,7 @@ namespace model
     /* init */,F(this->parser->readMatrix<double>("F",3,3,true))
     /* init */,crystalEigenDistortion(this->parser->readMatrix<double>("crystalEigenDistortion",1,3*3,true))
     /* init */,velocityReductionFactor(this->parser->readScalar<double>("velocityReductionFactor",true))
-    /* init */,phaseID(this->parser->readScalar<int>("phaseID",true))
+    /* init */,phaseName(this->parser->readString("phaseName",true))
     {
 
     }

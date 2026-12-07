@@ -20,7 +20,7 @@ namespace model
         bool allowOverlap = false;
         bool allowOutside = false;
         double velocityReductionFactor = 1.0;
-        int phaseID = 0;
+        std::string phaseName = "incoherent";
         size_t maxAttempts = 10000; // Consecutive rejected placements before throwing.
 
         EllipsoidalInclusionDensitySpecification();

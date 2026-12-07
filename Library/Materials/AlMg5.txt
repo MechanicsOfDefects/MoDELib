@@ -23,7 +23,7 @@ MSF_SI=476e-3; 		# [J/m^2] (From MD) maximum stacking fault energy (X.-Y. Liu, a
 glidePlaneNoise = none; 
 
 # Second Phases
-enabledSecondPhases=;
+# Fixed phase IDs: incoherent=0; BCC chi=1, sigma=2; FCC L12=1 (constructed on demand).
 
 # ClusterDynamics
 doseRate_dpaPerSec=0.0e-7; 		# [dpa/s] irradiation dose rate
@@ -34,3 +34,4 @@ mobileSpeciesEnergyFormation_eV=0.68; 	# [eV] vacancy formation energy
 mobileSpeciesEnergyMigration_eV=0.61 0 0 0.61 0 0.61; 	# [eV] anisotropic migration energies, components [11 12 13 22 23 33]
 mobileSpeciesD0_SI=4.14e-6 0 0 4.14e-6 0 4.14e-6; # [m^2/s] anisotropic pre-exponential diffusion coefficients, components [11 12 13 22 23 33]
 otherSinks_SI=0.0;
+gammaObstacle=1.0; # phaseID=0 nonzero-slip barrier, in units mu*b (dimensionless fraction)

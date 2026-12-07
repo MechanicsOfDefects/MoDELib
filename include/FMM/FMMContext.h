@@ -20,6 +20,7 @@ namespace model
         const int interpolationOrder;
         const bool m2lUseSVD;
         const double m2lSVDTolerance;
+        const std::size_t translationCacheBytes; // Per interaction; excludes work buffers.
         const unsigned fmmTreeDepth;
         const std::shared_ptr<BoxTree<dim>> boxTree;
         FMMContext(const Vector& lower, const Vector& upper, const std::string& inputFile,

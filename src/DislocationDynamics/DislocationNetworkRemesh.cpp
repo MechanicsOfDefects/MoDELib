@@ -376,7 +376,11 @@ void DislocationNetworkRemesh<dim>::removeCollapsedLoops()
             const auto Lij(DN.networkLinks().get(expIter));
             if (Lij)
             {
-                VectorDim expandPoint(Lij->get_r(expand_at));
+                // Network endpoints can differ slightly from their loop-plane
+                // representations after constrained motion/boundary updates.
+                // Match junction insertion: place new nodes on the segment's
+                // common glide planes before creating loop memberships.
+                const VectorDim expandPoint(Lij->snapToGlidePlanes(Lij->get_r(expand_at)));
                 
                 if ((expandPoint - source->get_P()).squaredNorm() > std::numeric_limits<float>::epsilon() && (expandPoint - sink->get_P()).squaredNorm() > std::numeric_limits<float>::epsilon())
                 {

@@ -25,7 +25,8 @@ int main(int argc,char** argv)
         const fs::path root(argv[1]);
         for(const double positionFloor : {0.1,1.e-4})
         {
-        for(int rank : {0,1,3})
+        // Single-grain CD supports open directions; rank 3 is tested by the guard test.
+        for(int rank : {0,1,2})
         {
             const auto folder=fixture(root,rank,0,false);
             auto text=read(folder/"inputFiles/DefectiveCrystal.txt");
@@ -92,6 +93,28 @@ int main(int argc,char** argv)
             const Eigen::VectorXd initialVelocity=network->solvedQuantityState();
             const Eigen::VectorXd initialConcentration=cd->clusterDynamicsFEM->mobileClusters->dofVector();
             crystal.solvedQuantities.options.maxIterations=1;
+            if(rank==0 && positionFloor==0.1)
+            {
+                // A finite velocity above FLT_MAX must retain a positive timestep.
+                for(const auto& entry:network->networkNodes())
+                {
+                    entry.second.lock()->set_V(Eigen::Vector3d(1.e40,0,0),true);
+                }
+                double maximum=0.0;
+                for(const auto& entry:network->networkNodes())
+                {
+                    const auto node=entry.second.lock();
+                    if(!node->isBoundaryNode() && node->glidePlanes().size()==1)
+                    {
+                        maximum=std::max(maximum,node->get_V().stableNorm());
+                    }
+                }
+                require(maximum>std::numeric_limits<float>::max(),"Timestep fixture did not exceed float range");
+                const double dt=network->getDt();
+                require(std::isfinite(dt) && dt>0.0,"Finite climb velocity overflowed the timestep");
+                require(std::abs(dt*maximum-network->timeStepper.dxMax)<1.e-12,"Timestep violates displacement bound");
+                network->restoreSolvedQuantityState(initialVelocity);
+            }
             bool failed=false;
             try
             {

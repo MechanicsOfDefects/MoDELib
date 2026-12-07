@@ -13,5 +13,7 @@ patternVector_SI=0 0 1e-7; # Crystal plane normal times spacing [m]; zero disabl
 allowOverlap=0;
 allowOutside=0;
 velocityReductionFactor=1;
-phaseID=0;
+phaseName=incoherent;
 maxAttempts=10000; # Consecutive rejected placements before throwing; accepted records remain
+
+# phaseName selects incoherent or a crystal-structure phase with material data (e.g. chi, sigma, L12).

@@ -500,6 +500,11 @@ void DDPlaneField::compute(const DefectiveCrystal<3>& defectiveCrystal)
     std::cout<<"DDPlaneField computing "<<dataPnts().size()<<" points..."<<std::flush;
     const auto t0= std::chrono::system_clock::now();
 //    const Simplex<3,3>* gessSimplex(&defectiveCrystal.ddBase.mesh.simplices().begin()->second);
+    std::vector<Eigen::Vector3d> stressTargets;
+    stressTargets.reserve(dataPnts().size());
+    for(const auto& point:dataPnts()) { stressTargets.push_back(point.P); }
+    for(const auto& physics:defectiveCrystal.microstructures())
+    { physics->registerStressTargets(stressTargets); }
     std::exception_ptr failure;
 #ifdef _OPENMP
 #pragma omp parallel for
@@ -998,6 +1003,11 @@ void DDLineField::compute(const DefectiveCrystal<3>&)
 {
     std::cout<<"DDLineField computing "<<dataPnts().size()<<" points..."<<std::flush;
     const auto t0= std::chrono::system_clock::now();
+    std::vector<Eigen::Vector3d> stressTargets;
+    stressTargets.reserve(dataPnts().size());
+    for(const auto& point:dataPnts()) { stressTargets.push_back(point.P); }
+    for(const auto& physics:defectiveCrystal.microstructures())
+    { physics->registerStressTargets(stressTargets); }
     std::exception_ptr failure;
 #ifdef _OPENMP
 #pragma omp parallel for

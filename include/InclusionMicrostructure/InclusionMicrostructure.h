@@ -9,6 +9,8 @@
 #define model_InclusionMicrostructure_H_
 
 #include <DefectiveCrystal/MicrostructureContainer.h>
+#include <InclusionMicrostructure/InclusionStressEvaluator.h>
+#include <shared_mutex>
 #include <InclusionMicrostructure/InclusionMicrostructureBase.h>
 
 namespace model
@@ -28,6 +30,10 @@ namespace model
         typedef typename MicrostructureBase<dim>::MatrixDim MatrixDim;
         typedef typename MicrostructureBase<dim>::VectorDim VectorDim;
         typedef MicrostructureContainer<dim> MicrostructureContainerType;
+
+        mutable std::shared_mutex inclusionStressMutex;
+        mutable std::unique_ptr<InclusionStressEvaluator> inclusionStressEvaluator;
+        void registerStressTargets(const std::vector<VectorDim>&) const override;
 
         InclusionMicrostructure(MicrostructureContainerType& mc);
                 

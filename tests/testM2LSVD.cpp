@@ -2,6 +2,10 @@
 #include <FMM/HelmholtzDiffusionKernel.h>
 #include <FMM/CaiStressKernelFamily.h>
 #include <iostream>
+#include <future>
+#include <atomic>
+#include <thread>
+#include <chrono>
 using namespace model;
 void require(bool condition,const char* message)
 {
@@ -99,6 +103,83 @@ int main()
         require(!FMMTranslationCache::get(key,build,8),"Cached operator bypassed smaller budget");
         FMMTranslationCache::erase(key);
         require(FMMTranslationCache::stats().bytes==0,"Obsolete coefficients were retained");
+        // Different keys build simultaneously; the same key builds only once.
+        for(const bool sameKey:{false,true})
+        {
+            FMMTranslationCache::clear();
+            std::atomic<int> started{0};
+            std::promise<void> release;
+            auto gate=release.get_future().share();
+            const auto request=[&](double id)
+            {
+                return FMMTranslationCache::get({std::type_index(typeid(int)),{id}},[&]()
+                {
+                    ++started;
+                    gate.wait();
+                    FMMTranslationBlock b;b.dense=Eigen::MatrixXd::Identity(8,8);return b;
+                });
+            };
+            auto first=std::async(std::launch::async,request,1.0);
+            auto second=std::async(std::launch::async,request,sameKey?1.0:2.0);
+            const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(3);
+            while(std::chrono::steady_clock::now()<deadline)
+            {
+                if(sameKey?FMMTranslationCache::stats().hits==1:started.load()==2) { break; }
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            const bool concurrent=sameKey?FMMTranslationCache::stats().hits==1:started.load()==2;
+            release.set_value();
+            const auto a=first.get(),b=second.get();
+            require(concurrent,"Cache serialized independent builds or blocked same-key waiters");
+            require(started==(sameKey?1:2),"Duplicate same-key factorization");
+            require(!sameKey || a==b,"Same-key requests did not share a block");
+        }
+        FMMTranslationCache::clear();
+        int attempts=0;
+        const FMMTranslationCache::Key retry{std::type_index(typeid(int)),{3.0}};
+        try
+        {
+            FMMTranslationCache::get(retry,[&]() -> FMMTranslationBlock
+            { ++attempts;throw std::runtime_error("expected build failure"); });
+        }
+        catch(const std::runtime_error&) {}
+        require(bool(FMMTranslationCache::get(retry,[&]()
+        { ++attempts;FMMTranslationBlock b;b.dense=Eigen::MatrixXd::Identity(2,2);return b; })) && attempts==2,
+                "Failed cache build could not be retried");
+        // Exceed the former hidden 512 MiB limit, release all caller handles,
+        // then revisit every key. Both dense and factored storage must survive.
+        FMMTranslationCache::clear();
+        int largeBuilds=0;
+        for(int pass=0;pass<2;++pass)
+        {
+            for(int i=0;i<3;++i)
+            {
+                const FMMTranslationCache::Key retained{std::type_index(typeid(double)),{100.0+ i}};
+                const auto block=FMMTranslationCache::get(retained,[&]()
+                {
+                    ++largeBuilds;
+                    FMMTranslationBlock value;
+                    if(i==2)
+                    {
+                        value.left=Eigen::MatrixXd::Constant(4096,3072,2.0);
+                        value.right=Eigen::MatrixXd::Constant(3072,4096,3.0);
+                    }
+                    else
+                    {
+                        value.dense=Eigen::MatrixXd::Constant(4096,6144,double(i+1));
+                    }
+                    return value;
+                });
+                require(bool(block),"Retained translation missing");
+                require(block->compressed()==(i==2),"Translation representation changed");
+            }
+        }
+        const auto retained=FMMTranslationCache::stats();
+        require(largeBuilds==3 && retained.hits==3 && retained.misses==3,"Large working set was rebuilt");
+        require(retained.bytes==576u*1024u*1024u && retained.entries==3,"Large working set was evicted");
+        require(retained.compressedEntries==1,"SVD factors not retained");
+        FMMTranslationCache::clear();
+        require(FMMTranslationCache::stats().bytes==0,"Explicit cache clear failed");
         exercise(CaiStressKernelFamily(1,.3,.03,.2));
         Eigen::Matrix3d D=Eigen::Vector3d(.3,1.,2.).asDiagonal();
         exercise(HelmholtzDiffusionFamily(D,.03,.2,CoreType::Cai,false));

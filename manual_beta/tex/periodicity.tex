@@ -23,11 +23,7 @@ A simplex pair stores the partner pointer, the shift with convention
 \end{equation}
 and the permutation matching source vertices to partner vertices. The reverse relation must have the opposite shift and inverse permutation. Pairing is committed only after these checks succeed. This makes all subsequent users consume the same geometric correspondence.
 If pairing fails, check translated boundary nodes, triangulation and selected face IDs. Field constraints are described in Section~\ref{sec:periodicFEM}.
-\sourcefile{include/Mesh/PeriodicMeshFacePairing.h}
-\sourcefile{include/Mesh/PeriodicSimplexPair.h}
-\sourcefile{src/Mesh/SimplicialMesh.cpp}
 
 
 \subsection{Inspecting periodicity in Python}
 \code{mesh.periodicBasis()} exposes the basis with one column per active translation. Eigen-to-NumPy conversion can flatten the one-dimensional case; use \code{np.asarray(mesh.periodicBasis()).reshape(mesh.dim, -1)} when a uniform \code{(dim,p)} array is needed. \code{mesh.periodicSimplexPairs()} returns a dictionary keyed by the source boundary simplex's vertex-ID tuple. Each value is \code{(partner, shift, permutation)}: source vertex $i$ translated by \code{shift} matches partner vertex \code{permutation[i]}. On a polyhedral face, \code{periodicPartner} returns its paired face or \code{None}, and \code{periodicShift} gives the translation. These queries expose geometric identification; they do not impose field constraints. Select pairing with the constructor argument \code{periodicFaceIDs}, for example \code{periodicFaceIDs={-1}} for all valid directions.
-\sourcefile{tools/pyMoDELib/MeshBindingsImplementation.h}

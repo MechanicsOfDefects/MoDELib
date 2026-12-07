@@ -3,7 +3,7 @@
 #define model_KokkosDislocationFieldBuffers_H_
 // Load full floating-point limits before SDK math headers request partial ones.
 #include <cfloat>
-#include <DislocationDynamics/DislocationFieldBuffers.h>
+#include "DislocationFieldBuffers.h"
 #include <Kokkos_Core.hpp>
 #include <string>
 

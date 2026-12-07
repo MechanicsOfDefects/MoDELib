@@ -22,6 +22,7 @@
 //#include <Fix.h>
 #include <DislocationNetwork.h>
 #include <DislocationDynamics/DislocationConcentrationSources.h>
+#include <DislocationDynamics/GrainDiffusionPeriodicity.h>
 #include <DislocationDynamics/DislocationFieldBase.h>
 #include <Utilities/SolverStageTimer.h>
 #include <MicrostructureGenerator.h>
@@ -98,6 +99,11 @@ typename ClusterDynamics<dim>::UniformControllerContainerType ClusterDynamics<di
     /* init */,cdp(this->microstructures.ddBase.clusterDynamics())
     /* init */,concentrationAbsoluteFraction([&mc]()
     {
+        // Reject before constructing the FEM or uniform controllers, in every mode.
+        if(mc.ddBase.periodicLatticeBasis.cols()==3 && mc.ddBase.poly.grains.size()==1)
+        {
+            throw std::runtime_error("ClusterDynamics: fully periodic single-grain simulations are not supported yet; source balance and mean concentration require explicit treatment.");
+        }
         TextFileParser input(mc.ddBase.simulationParameters.traitsIO.inputFilesFolder+"/ClusterDynamics.txt");
         const double fraction=input.readStringVector("solvedQuantityConcentrationAbsoluteFraction").empty()?1.e-3:
             input.readScalar<double>("solvedQuantityConcentrationAbsoluteFraction",true);
@@ -235,7 +241,6 @@ void ClusterDynamics<dim>::applyBoundaryConditions()
     if(useInfluence && accelerated)
     {
         const auto context=dn->ddBase.fmmContext;
-        if(dn->ddBase.periodicLatticeBasis.cols()!=0)throw std::runtime_error("Periodic DD concentration FMM is not implemented");
         if(!solvedQuantityConcentrationEvaluator)
         {
             SolverStageTimer timer("CD DD concentration FMM preparation");
@@ -260,6 +265,8 @@ void ClusterDynamics<dim>::applyBoundaryConditions()
             options.coreWidth=DislocationFieldBase<dim>::a;options.screenWidth=settings.ewaldWidth;
             options.interpolationOrder=context->interpolationOrder;
             options.m2lUseSVD=context->m2lUseSVD;options.m2lSVDTolerance=context->m2lSVDTolerance;
+        options.translationCacheBytes=context->translationCacheBytes;
+            configureGrainDiffusionPeriodicity(dn->ddBase,options);
             auto sources=concentrationSources(*dn,dn->climbSolver->CD->cdp,false);
             solvedQuantityConcentrationEvaluator=std::make_shared<DislocationConcentrationEvaluator>(context->manager,context->boxTree,
                 solvedQuantitySourceIDs.size(),mSize,sources,targets,options,true);

@@ -2,22 +2,23 @@
 #include <Eigen/SVD>
 #include <map>
 #include <mutex>
+#include <future>
 #include <cmath>
 #include <stdexcept>
 namespace model
 {
     namespace
     {
-        struct Entry { std::shared_ptr<const FMMTranslationBlock> block; std::size_t age; };
+        struct Entry { std::shared_ptr<const FMMTranslationBlock> block; };
         struct Cache
         {
             std::mutex mutex;
             std::map<FMMTranslationCache::Key,Entry> entries;
             std::map<FMMTranslationCache::Key,std::size_t> sizes;
-            std::size_t hits=0,misses=0,bytes=0,clock=0;
+            std::map<FMMTranslationCache::Key,std::shared_future<std::shared_ptr<const FMMTranslationBlock>>> pending;
+            std::size_t hits=0,misses=0,bytes=0,generation=0;
         };
         Cache& cache() { static Cache value; return value; }
-        constexpr std::size_t budget=512u*1024u*1024u;
     }
     std::shared_ptr<const FMMTranslationBlock> FMMTranslationCache::get(const Key& key,const std::function<FMMTranslationBlock()>& build,std::size_t maxBytes)
     {
@@ -26,41 +27,94 @@ namespace model
             if(!std::isfinite(v)) { throw std::invalid_argument("Nonfinite FMM translation cache key"); }
         }
         auto& c=cache();
-        // Setup is serialized so two simultaneous plan builds never duplicate an SVD.
-        std::lock_guard<std::mutex> lock(c.mutex);
-        const auto known=c.sizes.find(key);
-        if(known!=c.sizes.end() && known->second>maxBytes)
+        using Block=std::shared_ptr<const FMMTranslationBlock>;
+        std::shared_future<Block> future;
+        std::shared_ptr<std::promise<Block>> promise;
+        std::size_t generation;
         {
-            ++c.hits;
-            return {};
-        }
-        auto found=c.entries.find(key);
-        if(found!=c.entries.end())
-        {
-            ++c.hits; found->second.age=++c.clock;
-            if(found->second.block->bytes()>maxBytes) { return {}; }
-            return found->second.block;
-        }
-        auto block=std::make_shared<const FMMTranslationBlock>(build());
-        ++c.misses;
-        if(c.sizes.size()>=16384) { c.sizes.clear(); }
-        c.sizes[key]=block->bytes();
-        if(block->bytes()>maxBytes) { return {}; }
-        if(block->bytes()<=budget)
-        {
-            while(c.bytes+block->bytes()>budget && !c.entries.empty())
+            std::lock_guard<std::mutex> lock(c.mutex);
+            generation=c.generation;
+            const auto known=c.sizes.find(key);
+            if(known!=c.sizes.end() && known->second>maxBytes)
             {
-                auto victim=c.entries.begin();
-                for(auto it=c.entries.begin();it!=c.entries.end();++it)
-                {
-                    if(it->second.age<victim->second.age) { victim=it; }
-                }
-                c.bytes-=victim->second.block->bytes(); c.entries.erase(victim);
+                ++c.hits;
+                return {};
             }
-            c.entries.emplace(key,Entry{block,++c.clock}); c.bytes+=block->bytes();
+            const auto found=c.entries.find(key);
+            if(found!=c.entries.end())
+            {
+                ++c.hits;
+                if(found->second.block->bytes()>maxBytes) { return {}; }
+                return found->second.block;
+            }
+            const auto pending=c.pending.find(key);
+            if(pending!=c.pending.end())
+            {
+                ++c.hits;
+                future=pending->second;
+            }
+            else
+            {
+                promise=std::make_shared<std::promise<Block>>();
+                future=promise->get_future().share();
+                c.pending.emplace(key,future);
+            }
         }
+        Block block;
+        if(promise)
+        {
+            try
+            {
+                // Independent keys can build concurrently. Same-key callers wait
+                // on one future without holding the global cache mutex.
+                block=std::make_shared<const FMMTranslationBlock>(build());
+                {
+                    std::lock_guard<std::mutex> lock(c.mutex);
+                    if(generation==c.generation)
+                    {
+                        ++c.misses;
+                        if(c.sizes.size()>=16384) { c.sizes.clear(); }
+                        c.sizes[key]=block->bytes();
+                        if(block->bytes()<=maxBytes && c.entries.emplace(key,Entry{block}).second)
+                        {
+                            c.bytes+=block->bytes();
+                        }
+                        // Publish before removing the pending entry, including
+                        // rejected blocks, so waiters can apply their own budget.
+                        promise->set_value(block);
+                        c.pending.erase(key);
+                    }
+                    else
+                    {
+                        promise->set_value(block);
+                    }
+                }
+            }
+            catch(...)
+            {
+                const auto error=std::current_exception();
+                std::lock_guard<std::mutex> lock(c.mutex);
+                promise->set_exception(error);
+                if(generation==c.generation) { c.pending.erase(key); }
+                std::rethrow_exception(error);
+            }
+        }
+        else
+        {
+            block=future.get();
+            if(block->bytes()<=maxBytes)
+            {
+                std::lock_guard<std::mutex> lock(c.mutex);
+                if(generation==c.generation && c.entries.emplace(key,Entry{block}).second)
+                {
+                    c.bytes+=block->bytes();
+                }
+            }
+        }
+        if(block->bytes()>maxBytes) { return {}; }
         return block;
     }
+
     FMMTranslationBlock FMMTranslationCache::factor(Eigen::MatrixXd matrix,double tolerance)
     {
         if(!matrix.allFinite() || !std::isfinite(tolerance) || tolerance<0 || tolerance>=1)
@@ -104,6 +158,6 @@ namespace model
     void FMMTranslationCache::clear()
     {
         auto& c=cache(); std::lock_guard<std::mutex> lock(c.mutex);
-        c.entries.clear(); c.sizes.clear(); c.bytes=c.hits=c.misses=c.clock=0;
+        c.entries.clear(); c.sizes.clear(); c.pending.clear(); ++c.generation; c.bytes=c.hits=c.misses=0;
     }
 }

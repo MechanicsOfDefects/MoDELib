@@ -258,14 +258,14 @@ typename CubicFluoriteCrystal<3>::SlipSystemContainerType CubicFluoriteCrystal<3
 
 typename CubicFluoriteCrystal<3>::SecondPhaseContainerType CubicFluoriteCrystal<3>::secondPhases(const PolycrystallineMaterialBase& material,
                                                                                                  const Lattice<dim>& lat,
-                                                                                                 const PlaneNormalContainerType& plN)
+                                                                                                 const PlaneNormalContainerType& plN,const std::string& phaseName)
 {
     
     
     SecondPhaseContainerType temp;
     
     
-    return temp;
+    throw std::invalid_argument("Unknown phase "+phaseName+" in CubicFluorite");
 }
 
 } // namespace model

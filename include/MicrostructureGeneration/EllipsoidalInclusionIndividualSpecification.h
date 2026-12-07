@@ -19,7 +19,7 @@ namespace model
         // Crystal-frame dimensionless components 11,12,13,21,22,23,31,32,33, as in other specifications.
         Eigen::Matrix<double,1,dim*dim> crystalEigenDistortion;
         double velocityReductionFactor;
-        int phaseID;
+        std::string phaseName;
         bool allowOverlap;
         bool allowOutside;
 

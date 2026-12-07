@@ -45,7 +45,12 @@ namespace model
                 if(  !nodeIter.second.lock()->isBoundaryNode()
                    && nodeIter.second.lock()->glidePlanes().size()==1)
                 {
-                    const double vNorm(nodeIter.second.lock()->get_V().norm());
+                    const double vNorm(nodeIter.second.lock()->get_V().stableNorm());
+                    if(!std::isfinite(vNorm))
+                    {
+                        throw std::runtime_error("Nonfinite velocity at timestep-controlling node "+
+                            std::to_string(nodeIter.second.lock()->sID));
+                    }
                     if (vNorm > vmax)
                     {
                         vmax = vNorm;
@@ -54,7 +59,9 @@ namespace model
                 }
             }
 //            const double vRef(1.0);
-            const float vEff(vmax+vRef*std::exp(-vmax/(vRef*vFactor))); // use float to truncate some floating point digits
+            // Keep the velocity in double precision: narrowing a finite climb rate
+            // to float can overflow and turn a positive timestep into zero.
+            const double vEff(vmax+vRef*std::exp(-vmax/(vRef*vFactor)));
             if(profilingEnabled())
             {
                 std::cout<<" (vMax="<<vmax<<", vMaxID="<<vmaxID<<", vRef="<<vRef<<", vEff="<<vEff<<")"<<std::flush;

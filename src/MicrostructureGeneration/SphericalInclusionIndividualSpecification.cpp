@@ -26,7 +26,7 @@ namespace model
     /* init */,centers(radii_SI.size()? this->parser->readMatrix<double>("centers",radii_SI.size(),3,true) : Eigen::Matrix<double,Eigen::Dynamic,3>::Zero(0,3))
     /* init */,crystalEigenDistortions(radii_SI.size()? this->parser->readMatrix<double>("crystalEigenDistortions",radii_SI.size(),3*3,true) : Eigen::Matrix<double,Eigen::Dynamic,3>::Zero(0,3))
     /* init */,velocityReductionFactors(radii_SI.size()? this->parser->readArray<double>("velocityReductionFactors",true) : std::vector<double>())
-    /* init */,phaseIDs(radii_SI.size()? this->parser->readArray<int>("phaseIDs",true) : std::vector<int>())
+    /* init */,phaseNames(radii_SI.size()? this->parser->readArray<std::string>("phaseNames",true) : std::vector<std::string>())
     /* init */,allowOverlap(radii_SI.size()? this->parser->readScalar<int>("allowOverlap",true) : false)
     /* init */,allowOutside(radii_SI.size()? this->parser->readScalar<int>("allowOutside",true) : false)
     {
@@ -36,7 +36,7 @@ namespace model
 //            const Eigen::Matrix<double,Eigen::Dynamic,3> centers(this->parser->readMatrix<double>("centers",radii_SI.size(),3,true));
 //            const Eigen::Matrix<double,Eigen::Dynamic,3*3> crystalEigenDistortions(this->parser->readMatrix<double>("crystalEigenDistortions",radii_SI.size(),3*3,true));
 //            const std::vector<double> velocityReductionFactors(this->parser->readArray<double>("inclusionVelocityReductionFactors",true));
-//            const std::vector<int> phaseIDs(this->parser->readArray<int>("phaseIDs",true));
+//            const std::vector<std::string> phaseNames(this->parser->readArray<std::string>("phaseNames",true));
 
             if(int(radii_SI.size())!=centers.rows())
             {
@@ -50,9 +50,9 @@ namespace model
             {
                 throw std::runtime_error("radii_SI.size()="+std::to_string(radii_SI.size())+" NOT EQUAL TO velocityReductionFactors.size()="+std::to_string(velocityReductionFactors.size()));
             }
-            if(radii_SI.size()!=phaseIDs.size())
+            if(radii_SI.size()!=phaseNames.size())
             {
-                throw std::runtime_error("radii_SI.size()="+std::to_string(radii_SI.size())+" NOT EQUAL TO phaseIDs.size()="+std::to_string(phaseIDs.size()));
+                throw std::runtime_error("radii_SI.size()="+std::to_string(radii_SI.size())+" NOT EQUAL TO phaseNames.size()="+std::to_string(phaseNames.size()));
             }
         }
     }

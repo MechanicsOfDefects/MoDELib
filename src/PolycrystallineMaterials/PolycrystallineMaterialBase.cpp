@@ -40,7 +40,6 @@ namespace model
     /* init */,C3(1.0-2.0*nu)
     /* init */,C4(0.5*C2)
     /* init */,enabledSlipSystems(TextFileParser(materialFile).readStringSet("enabledSlipSystems",true))
-    /* init */,enabledSecondPhases(TextFileParser(materialFile).readStringSet("enabledSecondPhases",true))
     {
         std::cout<<magentaColor<<"  temperature: T="<<T<<" [K]"<<std::endl;
         std::cout<<magentaColor<<"  units of stress (shear modulus): mu="<<mu_SI<<" [Pa]"<<std::endl;
@@ -54,11 +53,6 @@ namespace model
             std::cout<<str<<std::endl;
         }
         
-        std::cout<<"Enabled SecondPhases"<<std::endl;
-        for(const auto& str : enabledSecondPhases)
-        {
-            std::cout<<str<<std::endl;
-        }
     }
 
     const std::string& PolycrystallineMaterialBase::getMaterialFile(const std::string& fileName)

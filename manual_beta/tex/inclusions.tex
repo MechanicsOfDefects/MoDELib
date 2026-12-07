@@ -3,8 +3,6 @@
 \code{InclusionMicrostructure} is a microstructure whose state is a collection of Eshelby inclusion objects. The current implementation restores spherical, ellipsoidal and polyhedral inclusions from configuration records. The current inclusion state is static: \code{solve()} does not evolve it, and its time-step proposal is the shared maximum. A common \code{EshelbyInclusionBase} interface provides the elastic-field behavior needed by the surrounding simulation.
 
 An inclusion carries shape data, a transformation eigenstrain, a phase identity and mobility-reduction information. Its stress is a contribution to the aggregate stress seen by other physics. The geometry used by a polyhedral inclusion belongs to that inclusion; it should not be confused with the \code{PolyhedralMesh} representation of grain boundaries.
-\sourcefile{src/InclusionMicrostructure/InclusionMicrostructure.cpp}
-\sourcefile{include/InclusionMicrostructure/EshelbyInclusionBase.h}
 
 \section{Initialization and coupling}
 Inclusion IDs share one namespace across shapes. Initialization checks for collisions, clears existing inclusion state and restores saved IDs. Spherical and ellipsoidal centers are located in the mesh to obtain a grain and its second-phase definition. An invalid phase ID is an input error. Polyhedral records supply node and face connectivity as well as the inclusion's constitutive data.
@@ -15,3 +13,335 @@ The eigenstrain is the stress-free transformation associated with the inclusion.
 Select \code{InclusionMicrostructure} in \code{physics}. Generate inclusion specifications using the templates under \code{Library/Microstructures/}, ensure that the material enables the intended second phase, and inspect the generated configuration before coupling it to DDD. Use distinct IDs for all inclusion shapes and check that their locations belong to the intended grain. Inclusion generation and inclusion field evaluation are separate stages; the generator does not select the evolving physics for the driver.
 
 For verification examples, inspect \code{tests/ellipsoidalInclusion/} and \code{tutorials/inclusions/}. Comparisons should include a shape limit or symmetry check and the behavior of fields outside the inclusion, not only successful parsing of a configuration.
+
+\section{Eigenstrain, elastic strain and stress}
+All three shapes represent a prescribed, uniform transformation strain
+$\bm\epsilon^*$ in a homogeneous isotropic elastic solid. These are eigenstrain
+inclusions; the formulas do not by themselves solve an arbitrary stiffness
+contrast problem. With shear modulus $\mu$, Poisson ratio $\nu$, and
+$\lambda=2\mu\nu/(1-2\nu)$, define
+\begin{equation}
+ C_{ijkl}=\lambda\delta_{ij}\delta_{kl}
+             +\mu(\delta_{ik}\delta_{jl}+\delta_{il}\delta_{jk}),\qquad
+ \bm\tau=\mathsf C:\bm\epsilon^*
+       =2\mu\bm\epsilon^*+\lambda\operatorname{tr}(\bm\epsilon^*)\mathsf I.
+\end{equation}
+The polarization $\bm\tau$ is called \code{pT} in the shape implementations.
+If $\chi_I$ is the characteristic function of the inclusion,
+\begin{equation}
+ \bm\epsilon=\operatorname{sym}\nabla\bm u,\qquad
+ \bm\epsilon^e=\bm\epsilon-\chi_I\bm\epsilon^*,\qquad
+ \bm\sigma=2\mu\bm\epsilon^e+\lambda\operatorname{tr}(\bm\epsilon^e)\mathsf I.
+ \label{eq:incConstitutive}
+\end{equation}
+The interior subtraction is essential. The total strain is not the elastic
+strain within the inclusion. Fields from distinct inclusions superpose.
+
+A common tensor representation uses the Newtonian and biharmonic potentials
+\begin{equation}
+ \Phi(\bm x)=\int_{\Omega_I}\frac{\mathrm dV_y}{|\bm x-\bm y|},\qquad
+ \Psi(\bm x)=\int_{\Omega_I}|\bm x-\bm y|\,\mathrm dV_y,\qquad
+ H_{ij}=\Phi_{,ij},\quad T_{ij}=\tau_{ab}\Psi_{,ijab}.
+\end{equation}
+Commas denote derivatives with respect to the observation point. Then
+\begin{equation}
+ \boxed{\displaystyle
+ \bm\sigma=
+ \frac{\mathsf T-2(1-\nu)(\bm\tau\mathsf H+\mathsf H\bm\tau)
+       -2\nu(\bm\tau:\mathsf H)\mathsf I}{8\pi(1-\nu)}-\chi_I\bm\tau .}
+ \label{eq:incPotentialStress}
+\end{equation}
+It follows from the Kelvin displacement Green tensor
+$G_{ij}=[4(1-\nu)\delta_{ij}/R-R_{,ij}]/[16\pi\mu(1-\nu)]$
+and $u_i=-\tau_{jk}\partial_k\int_{\Omega_I}G_{ij}\,\mathrm dV_y$.
+The formulas below apply at interior/exterior points; on an interface use a
+specified one-sided limit. Sharp edges can have singular limiting fields.
+
+\section{Spherical inclusion: explicit interior and exterior fields}
+Let $\bm r=\bm x-\bm c$, $R=|\bm r|$, $\bm n=\bm r/R$ and let $a$ be the radius.
+For $R>a$, put $\eta=a^2/R^2$, $s=\bm n\cdot\bm\tau\bm n$, and
+$t=\operatorname{tr}\bm\tau$. The exact exterior expression used by
+\code{SphericalInclusion} is
+\begin{align}
+ \bm\sigma={a^3\over2(1-\nu)R^3}\bigg[&
+ {10(1-2\nu)+6\eta\over15}\bm\tau
+ +(2\nu-2\eta)\big((\bm\tau\bm n)\otimes\bm n
+                         +\bm n\otimes(\bm\tau\bm n)\big)\nonumber\\
+ &+\left({3\eta-5(1-2\nu)\over15}t+(1-2\nu-\eta)s\right)\mathsf I
+ +\big(-(5-7\eta)s+(1-\eta)t\big)\bm n\otimes\bm n\bigg].
+ \label{eq:sphereExteriorStress}
+\end{align}
+Inside, the Eshelby strain is uniform:
+\begin{equation}
+ L={5\nu-1\over15(1-\nu)},\qquad M={4-5\nu\over15(1-\nu)},\qquad
+ \bm\epsilon=L\operatorname{tr}(\bm\epsilon^*)\mathsf I+2M\bm\epsilon^*.
+\end{equation}
+Thus the interior stress, including the center, is
+\begin{equation}
+ \bm\sigma=2\mu\left[
+ \left(L+{\nu(3L+2M)\over1-2\nu}\right)
+           \operatorname{tr}(\bm\epsilon^*)\mathsf I+2M\bm\epsilon^*\right]-\bm\tau.
+\end{equation}
+
+\section{Ellipsoidal inclusion: one-dimensional integrals}
+Let $\mathsf Q$ contain orthonormal principal axes and let $a_i>0$ be the
+semiaxes. Work in principal coordinates $\bm r=\mathsf Q^{\mathsf T}(\bm x-\bm c)$,
+$\bm p=\mathsf Q^{\mathsf T}\bm\tau\mathsf Q$. The interior is
+$\sum_i r_i^2/a_i^2\le1$. Define $\alpha=0$ inside; outside it is the unique
+positive root of $\sum_i r_i^2/(a_i^2+\alpha)=1$. With
+$\Delta(s)=\sqrt{\prod_i(a_i^2+s)}$ and $A=\pi a_1a_2a_3$, set
+\begin{equation}
+ J_i=\int_\alpha^\infty{\mathrm ds\over(a_i^2+s)\Delta(s)},\qquad
+ K_{ij}=\int_\alpha^\infty{s\,\mathrm ds\over(a_i^2+s)(a_j^2+s)\Delta(s)}.
+\end{equation}
+The fixed-lower-limit contributions needed in
+\eqref{eq:incPotentialStress} are, with no sum over free $i,j$,
+\begin{equation}
+ H^{(0)}_{ij}=-2A\delta_{ij}J_i,\qquad
+ T^{(0)}_{ij}=-4A p_{ij}K_{ij}-2A\delta_{ij}\sum_kp_{kk}K_{ik}.
+\end{equation}
+These are the complete interior tensors. Outside, the moving lower limit
+adds terms. Define
+\begin{gather}
+ \mathsf B=\operatorname{diag}((a_i^2+\alpha)^{-1}),\quad
+ \bm q=\mathsf B\bm r,\quad d=\bm q\cdot\bm q,\quad
+ \bm g=\nabla\alpha=2\bm q/d,\quad w=\alpha/\Delta(\alpha),\\
+ \mathsf G=\nabla\nabla\alpha=
+ {2\mathsf B-2[(\mathsf B\bm q)\otimes\bm g+\bm g\otimes(\mathsf B\bm q)]
+       +2(\bm q\cdot\mathsf B\bm q)\bm g\otimes\bm g\over d},\\
+ v=8\bm q\cdot\bm p\bm q,\qquad t_B=\operatorname{tr}(\bm p\mathsf B),\qquad
+ \bm F_x=w(16\mathsf B\bm p\bm q+8t_B\bm q),\\
+ F_s={1-\alpha\operatorname{tr}\mathsf B/2\over\Delta(\alpha)}v
+       +w[-16(\mathsf B\bm q)\cdot\bm p\bm q-4dt_B].
+\end{gather}
+Then
+\begin{equation}
+ \mathsf H=\mathsf H^{(0)}+{4A\over d\Delta(\alpha)}\bm q\otimes\bm q,\qquad
+ \mathsf T=\mathsf T^{(0)}+{A\over4}
+ [\bm F_x\otimes\bm g+\bm g\otimes\bm F_x+F_s\bm g\otimes\bm g+wv\mathsf G].
+\end{equation}
+Use \eqref{eq:incPotentialStress} with $\bm p$ in this frame and return
+$\bm\sigma=\mathsf Q\bm\sigma_{\rm principal}\mathsf Q^{\mathsf T}$.
+The code rescales lengths for conditioning, brackets/Newton-solves $\alpha$,
+and evaluates $J_i,K_{ij}$ by adaptive Gauss--Kronrod integration on a finite
+interval. Interior integrals and stress are cached. Thus this exact field
+representation still involves numerical one-dimensional integration outside;
+it is not an elementary closed form like the sphere.
+The uniform-interior result is the classical ellipsoidal inclusion property
+of Eshelby (\href{https://doi.org/10.1098/rspa.1957.0133}{1957}).
+
+\section{Convex polyhedral inclusion: face and edge representation}
+For planar faces $F$, use outward normals $\bm n^F$ and
+$h_F=\bm n^F\cdot(\bm y-\bm x)$, constant on each face. The divergence theorem gives
+\begin{equation}
+ \Phi={1\over2}\sum_Fh_F\int_F{\mathrm dS_y\over R},\qquad
+ \Psi={1\over4}\sum_Fh_F\int_F R\,\mathrm dS_y,\qquad \bm r=\bm x-\bm y.
+\end{equation}
+A direct tensor form of the derivatives is
+\begin{align}
+ H_{ij}&=\sum_F n_i^F\int_F{r_j\over R^3}\,\mathrm dS_y,\\
+ D_{ijkl}:=\Psi_{,ijkl}
+ &=\sum_F n_i^F\int_F\left[
+ {\delta_{jk}r_l+\delta_{jl}r_k+\delta_{kl}r_j\over R^3}
+          -{3r_jr_kr_l\over R^5}\right]\mathrm dS_y.
+ \label{eq:polyhedronDerivatives}
+\end{align}
+For points off the boundary these include interior and exterior fields without
+singular volume quadrature. Although a face contribution need not display all
+symmetries, the assembled $\mathsf H$ and $\mathsf D$ have the potential's derivative
+symmetries. Equivalently the generalized Eshelby tensor is
+\begin{align}
+ S_{ijkl}={1\over8\pi(1-\nu)}\big[&D_{ijkl}-2\nu\delta_{kl}H_{ij}\nonumber\\
+ &-(1-\nu)(\delta_{jk}H_{il}+\delta_{il}H_{jk}
+                     +\delta_{ik}H_{jl}+\delta_{jl}H_{ik})\big],\\
+ \epsilon_{ij}&=S_{ijkl}\epsilon^*_{kl},\qquad
+ \sigma_{ij}=C_{ijmn}(S_{mnkl}-\chi_I I^s_{mnkl})\epsilon^*_{kl},\qquad
+ I^s_{mnkl}={\delta_{mk}\delta_{nl}+\delta_{ml}\delta_{nk}\over2}.
+\end{align}
+These equations specify the complete stress tensor. The implementation evaluates
+the face integrals analytically as oriented edge endpoint contributions rather
+than numerical surface quadrature. For edge endpoints $\bm v_-,\bm v_+$,
+$\bm t=(\bm v_+-\bm v_-)/|\bm v_+-\bm v_-|$ and
+$\bm m=\bm t\times\bm n^F$, its scalar coordinates are
+\begin{equation}
+ a=\bm n^F\cdot(\bm v_--\bm x),\quad
+ b=\bm m\cdot(\bm v_--\bm x),\quad
+ l_\pm=\bm t\cdot(\bm v_\pm-\bm x).
+\end{equation}
+The routines \code{Phi_u_II_*} and \code{Psi_I1_*} evaluate the required
+endpoint primitives (square roots, inverse tangent and inverse hyperbolic tangent)
+and their derivatives, then contract with $\bm n^F,\bm m,\bm t$ and sum faces.
+Oriented faces and the special limits at zero edge coordinates are essential.
+The current containment and moment construction assume convex polyhedra.
+
+The code stores this fourth-order tensor in Voigt form. The eigenstrain input
+doubles off-diagonal entries for symmetric contraction; the result already
+contains tensor shear strain and must not be halved. The tensor equations above
+avoid that storage convention entirely.
+
+\section{Stacking-fault forces and dislocation coupling}
+The elastic force per unit dislocation length is the Peach--Koehler force
+$\bm f_{\rm PK}=(\bm\sigma\bm b)\times\bm t$. Inclusion stress enters the
+aggregate $\bm\sigma$. A second, distinct contribution is the change in fault
+energy when a dislocation sweeps area through a phase with its own gamma surface.
+Let $\bm n_g$ be the slip-plane normal and
+$\bm m=(\bm t\times\bm n_g)/|\bm t\times\bm n_g|$ the outward in-plane direction.
+The code samples accumulated slip on either side of the line,
+\begin{equation}
+ \bm s_{\rm out/in}=-\sum_L w_L(\bm x\mathbin{\pm}\varepsilon\bm m)\bm b_L,
+ \qquad \bm f_{\rm SF}=-[\gamma(\bm s_{\rm in})-\gamma(\bm s_{\rm out})]\bm m.
+\end{equation}
+Here $w_L$ is the loop-patch winding number on the relevant plane and
+$\varepsilon=10^{-2}$ in internal length units in the current implementation.
+For an ordinary positive-energy fault inside a loop, this force points inward.
+The energy jump has units of energy per area, hence force per line length.
+It is a swept-area energy difference, not simply the slip derivative of gamma.
+
+Outside inclusions, gamma is the matrix slip-plane misfit energy (with optional
+plane-noise contribution to the energy jump). Inside an inclusion, its
+\code{SecondPhase::misfitEnergy} is used with the slip-plane normal. If no second
+phase is attached, that inclusion fault term is not added. Matrix contributions
+include partial loops; inside inclusions the winding sum also includes full-slip
+loops, allowing a phase-specific fault or ordering-energy cost after full slip.
+The branch requires a slip system and a single glide plane. A separate mobility
+reduction attached to the inclusion modifies kinetics, not its elastic stress.
+
+The force used for motion includes PK, stacking-fault and line-tension terms.
+Only the elastic long-range stress is accelerated by the inclusion FMM; local
+phase lookup, winding numbers and gamma-surface forces remain separate.
+
+\section{FMM kernels and source representation}\label{sec:inclusionFMM}
+\subsection{Finite-domain volume sources}
+An inclusion occupies a volume, not a point at its center. Assign each whole
+inclusion to the deepest box containing its complete support. Exact sphere and
+rotated-ellipsoid bounds, or polyhedron vertices, determine containment in the
+affine tree coordinates. An inclusion spanning multiple leaves is stored once
+at their enclosing level. It is not copied into those leaves.
+
+The implementation groups sources by enclosing level and Poisson ratio and
+reuses the shared FMM plans truncated at that level. For polarization
+$\tau_{ij}=C_{ijkl}\epsilon^*_{kl}$, the interpolation coefficients are
+\begin{equation}
+ Q_{a,ij}=\int_{\Omega_I}L_a(\bm y)\tau_{ij}\,\mathrm dV.
+\end{equation}
+Polynomial-exact cubature computes these moments over a ball, affine ellipsoid,
+or a tetrahedral decomposition of a convex polyhedron. The far kernel is the
+isotropic elastic polarization-to-stress kernel. Its six independent source
+and field components use physical shear components. It is unsplit and does not
+use the dislocation core parameter.
+
+Ordinary hierarchical translations retain their safe center-separation threshold
+of $2.02$ times the level-cell diameter. Residual pairs use compact source M2L.
+Source interpolation nodes lie in a box fitted to the actual inclusion: a
+radius-scaled cube for a sphere, a semiaxis-scaled rotated cube for an ellipsoid,
+or a physical-axis box enclosing all polyhedron vertices about their centroid.
+The same polynomial volume integration constructs coefficients on that compact
+basis. Tree ownership and interpolation support are independent.
+
+A compact source and finest target cell are admissible when
+\begin{equation}
+ \lVert\bm c_I-\bm c_T\rVert>2.02\,(r_{\mathrm{box},I}+r_T),
+\end{equation}
+where each radius bounds all interpolation nodes, not merely the physical
+material. In particular a sphere's compact interpolation cube has corner radius
+$\sqrt{3}a$. This guards against singular sampling on overlapping source and
+target supports. Near/interior pairs retain the exact whole-shape expression.
+Root-owned and protruding sources can also use compact M2L.
+
+For constant polarization $\tau_c$ and scalar integrated source moments $m_b$,
+compact translation can be precontracted as
+\begin{equation}
+ B_{(a,i),c}=\sum_b K_{ic}(\bm x_a-\bm y_b)m_b,
+ \qquad L_{a,i}=\sum_c B_{(a,i),c}\tau_c.
+\end{equation}
+Only the polarization kernel is sampled. The previous analytical source-to-local
+workaround is removed. Cache keys distinguish compact geometry, scalar moments,
+Poisson ratio and relative displacement; target geometry and order are fixed
+within a plan. The persistent cache obeys its byte budget; uncached operators are
+built in bounded batches. Existing target locals persist as registration grows.
+Compact operators are uncompressed; optional SVD applies to ordinary hierarchical
+translations. Disparate shapes/offsets can reduce cache reuse.
+
+Each pair belongs exactly once to ordinary M2L, compact M2L or direct evaluation.
+This retains the existing hierarchy for well-separated enclosing boxes, adding
+compact translations for residual pairs; it does not implement a separate
+compact-box aggregation/upward pass.
+
+DD force targets, FEM boundary queries and DDqt field plots share the stress
+registration interface. Source coefficients persist while target leaves are
+added; geometry, eigenstrain, material and tree changes invalidate the source
+snapshot at registration or physics update boundaries. External edits to public
+inclusion data must be followed by registration before parallel evaluation.
+Finite-domain inclusion acceleration is enabled by the shared FMM modes; its
+operator remains unsplit even when dislocations select Ewald FMM. Periodic
+inclusions use the exterior operator described next.
+
+\subsection{Periodic inclusion exterior operator}
+For a uniform inclusion polarization $\boldsymbol\tau=\mathsf C:\boldsymbol\epsilon^*$,
+the analytical shape field is retained for near images. Geometry selects a
+finite explicit image neighborhood large enough for separated exterior source
+and target roots. A shifted query accesses the original inclusion; there is no
+copy of its geometry. Volume-integrated root coefficients and a cached
+root-to-root translation supply the remaining infinite lattice sum. The source
+root is extended when needed to enclose inclusions protruding through a face.
+The cache includes lattice, roots, material, interpolation order and explicit
+image neighborhood; static configurations reuse the resulting local field.
+
+The exterior kernel is evaluated by a Gaussian Ewald identity for fourth
+derivatives of $R=|\boldsymbol r|$. This is a summation identity, not a new
+physical inclusion core or the DD short/long split. In one or two periodic
+directions, the open directions retain their free-space behavior. In three
+periodic directions the chosen convention is
+\[
+  \langle\boldsymbol\sigma^{\mathrm{inc}}\rangle_{\mathrm{cell}}=\boldsymbol0.
+\]
+Applied loading is added separately. No zero-total-polarization constraint is
+imposed on the inclusions. The displacement-Green expression has mean
+$-\langle\boldsymbol\tau\rangle$; the implementation adds the corresponding
+uniform polarization stress to enforce this convention.
+
+Validation uses direct analytical shape stresses summed over increasing image
+radii $N$, followed by extrapolation in $(N+1/2)^{-q}$ and
+$(N+1/2)^{-q-2}$, with $q=1$ for rank two and $q=2$ for ranks one and three.
+Successive extrapolations test reference convergence. The rank-three cubic
+image sum has a nonzero summation-shape mean. For a single uniformly polarized
+inclusion of volume $V_I$ in a cubic cell of volume $V$, this mean is
+$(V_I/V)\boldsymbol\sigma^{\mathrm{cube}}(\boldsymbol0)$, where the auxiliary
+cube has the same eigenstrain and material. Subtracting it gives an independent
+zero-mean reference. This reference construction is used for the cubic test
+fixtures, not assumed for arbitrary lattice shapes.
+
+Permanent tests cover spheres, rotated ellipsoids and convex polyhedra,
+periodic translations, boundary approaches and inclusions crossing a face.
+They check the Ewald splitting parameter independently and also separate the
+periodic correction error from finite-domain interpolation error. Opposite-face
+agreement remains limited by interpolation accuracy; canonical wrapping is not
+a proof of exact numerical continuity. Long mixed DD/inclusion trajectories
+remain a separate qualification task.
+
+
+
+\subsection{Phase-zero obstacle barrier}
+An inclusion selected with \texttt{phaseName=incoherent} represents a strong nonshearable obstacle,
+for all three inclusion shapes. Its slip energy is zero for zero slip and
+$\gamma_{\mathrm{obs}}\mu b$ for nonzero slip, including a full lattice slip.
+The material-file parameter \texttt{gammaObstacle} is the dimensionless
+coefficient $\gamma_{\mathrm{obs}}$; its default is 1.0. For example, 0.1
+means an energy per area of $0.1\mu b$. The existing energy difference across
+a dislocation supplies the resisting stacking-fault force. This is a finite
+energy barrier, not a geometric prohibition of penetration.
+Generator inputs select phases by name with \texttt{phaseName} (or
+\texttt{phaseNames} for individual spheres). Every material accepts
+\texttt{incoherent}; other names must belong to the fixed crystal-structure registry. A named
+phase and its gamma surfaces are constructed only when requested and then
+cached per grain. The material file needs data only for requested phases;
+missing data raises an error identifying the phase and material file. Names are case-sensitive; unknown
+names raise an error listing available choices. W supports \texttt{chi} and
+\texttt{sigma}; Ni, Co and AlMg15 support \texttt{L12}. AlMg5 and AlMg10
+currently contain no L12 energy data. Internal numeric IDs remain in saved
+configurations. IDs are fixed by crystal structure, independently of requested
+phases: \texttt{incoherent=0} for every structure, BCC \texttt{chi=1} and
+\texttt{sigma=2}, and FCC \texttt{L12=1}. Unused phases retain their reserved IDs without constructing gamma surfaces.
+Loading a saved numeric phase ID uses the same lazy construction path. New phases must receive new IDs without renumbering
+existing entries. Eigenstrain stress and mobility reduction remain independent of this
+slip-energy convention.

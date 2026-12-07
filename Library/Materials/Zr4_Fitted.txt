@@ -44,7 +44,7 @@ prismaticGammaSurfacePoints=
 glidePlaneNoise = none; 
 
 # Second Phases
-enabledSecondPhases=;
+# Fixed phase IDs: incoherent=0; BCC chi=1, sigma=2; FCC L12=1 (constructed on demand).
 
 #- ClusterDynamics -#
 doseRate_dpaPerSec=1.0e-7; 		# [dpa/s] irradiation dose rate
@@ -102,3 +102,5 @@ initLoopSinks_SI= 4e21 4e21 4e21 4e21 2e-5 12e-5 12e-5 12e-5; # [m^-3] and [-] f
 clusterDiscretizationTime=0.5e30; # [s] 10 dpa = 10e7 s * 1e-7 dpa/s
 clusterDiscretizationFactor=100; # [-] number of neighbor clusters lumped into discrete loop
 minimumLoopSize = 0e9; # [nm] smallest discretizable loop 
+
+gammaObstacle=1.0; # phaseID=0 nonzero-slip barrier, in units mu*b (dimensionless fraction)

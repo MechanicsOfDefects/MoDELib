@@ -7,6 +7,7 @@
 #include <Kokkos_Core.hpp>
 #include <FMM/BoxParticleIndex.h>
 #include <FMM/FMMTranslationCache.h>
+#include <Utilities/ParallelFor.h>
 #include <FMM/ShiftedBoxNeighbors.h>
 #include <algorithm>
 #include <functional>
@@ -54,9 +55,11 @@ namespace model
         bool externalNear_=false,interpolateNear_=false,interpolateNearBoxes_=false,profile_=false;
         std::array<double,3> translationTimings_{}; // M2L, L2L, smooth near M2L (ms)
         std::array<double,4> lastTimings_{}; // cache preparation, upward, downward, target/near (ms)
-        std::size_t cacheBudget_=256u*1024u*1024u;
+        std::size_t cacheBudget_=1024u*1024u*1024u;
         View translations_;
         View integratedLeafMoments_;
+        View periodicRootOperator_;
+        bool requireNeutralRoot_=false;
         Indices translationIDs_,nearTranslationIDs_;
         std::vector<std::size_t> hostTranslationIDs_,hostNearTranslationIDs_,hostTranslationTargets_,hostTranslationSources_;
         std::size_t farTranslationClasses_=0;
@@ -113,9 +116,14 @@ namespace model
             };
             if(interpolateNearBoxes_) { reserve(farTranslationClasses_,total); }
             reserve(0,farTranslationClasses_);
+            // Prepare host keys before workers enter; no Kokkos mirror operations
+            // are needed inside independent matrix factorizations.
+            std::vector<FMMTranslationCache::Key> compactKeys;
+            compactKeys.reserve(total);
+            for(std::size_t id=0;id<total;++id) { compactKeys.push_back(persistentKey(kernel,id,0,0)); }
             const auto coefficients=[&](std::size_t id)
             {
-                const auto key=persistentKey(kernel,id,0,0).second;
+                const auto& key=compactKeys[id].second;
                 const auto base=key.size()-6;
                 const Eigen::Vector3d delta(key[base],key[base+1],key[base+2]);
                 const Eigen::Vector3d shift(key[base+3],key[base+4],key[base+5]);
@@ -141,20 +149,34 @@ namespace model
             { groups[hostTranslationIDs_[pair]].push_back(pair); }
             std::vector<std::size_t> slots(farPairs_,missing),offsets{0},sources;
             persistentGroups_.clear();groupLevelOffsets_.assign(depth_+2,0);
-            for(unsigned level=0;level<=depth_;++level)
+            // Select across all levels before arranging groups for the downward pass.
+            // For a fixed kernel/order every dense class has the same matrix cost;
+            // pair count estimates reuse and hence saved scalar-contraction work.
+            // Prefer the largest benefit per added cache byte. SVD admission below
+            // still charges actual factor storage, not the dense estimate.
+            std::vector<std::size_t> candidates;
+            if(groupedM2L_)
             {
-                groupLevelOffsets_[level]=persistentGroups_.size();
-                const auto end=levelStart_[level]+(std::size_t(1)<<(3*level));
-                if(!groupedM2L_) { continue; }
                 for(std::size_t id=0;id<farTranslationClasses_;++id)
                 {
-                    const auto& pairs=groups[id];
-                    if(pairs.size()<4 || hostTranslationTargets_[id]<levelStart_[level] || hostTranslationTargets_[id]>=end) { continue; }
-                    const auto available=cacheBudget_-used+(compact[id]?compactBytes:0);
-                    if(available==0 || (!useSVD_ && P*P*SourceComponents*FieldComponents*sizeof(double)>available)) { continue; }
-                    const auto key=persistentKey(kernel,id,1,useSVD_?svdTolerance_:0);
-                    auto block=FMMTranslationCache::get(key,[&]()
-                    {
+                    if(groups[id].size()>=4) { candidates.push_back(id); }
+                }
+            }
+            const std::size_t denseBytes=P*P*SourceComponents*FieldComponents*sizeof(double);
+            const auto score=[&](std::size_t id)
+            {
+                const auto credit=compact[id]?compactBytes:0;
+                const auto added=denseBytes>credit?denseBytes-credit:std::size_t(1);
+                return static_cast<long double>(groups[id].size())/added;
+            };
+            std::stable_sort(candidates.begin(),candidates.end(),[&](std::size_t a,std::size_t b)
+            {
+                const auto sa=score(a),sb=score(b);
+                return sa==sb?a<b:sa>sb;
+            });
+            std::vector<std::shared_ptr<const FMMTranslationBlock>> selected(farTranslationClasses_);
+            const auto buildMatrix=[&](std::size_t id)
+            {
                         const auto data=coefficients(id);
                         Eigen::MatrixXd matrix(P*FieldComponents,P*SourceComponents);
                         for(std::size_t j=0;j<P;++j) { for(std::size_t a=0;a<P;++a)
@@ -169,12 +191,59 @@ namespace model
                             }
                         } }
                         return FMMTranslationCache::factor(std::move(matrix),useSVD_?svdTolerance_:0);
-                    },available);
-                    if(!block) { continue; }
-                    used=used-(compact[id]?compactBytes:0)+block->bytes();compact[id]=false;
-                    FMMTranslationCache::erase(persistentKey(kernel,id,0,0));
-                    persistentGroups_.push_back(std::move(block));
-                    for(const auto pair:pairs) { slots[pair]=sources.size();sources.push_back(hostPairSources_[pair]); }
+            };
+            // Bounded batches keep temporary factorization work small. Admission
+            // remains serial in benefit order, independent of worker scheduling.
+            constexpr std::size_t batchSize=16;
+            for(std::size_t begin=0;begin<candidates.size();begin+=batchSize)
+            {
+                const auto count=std::min(batchSize,candidates.size()-begin);
+                std::vector<FMMTranslationCache::Key> keys;
+                keys.reserve(count);
+                for(std::size_t j=0;j<count;++j)
+                {
+                    keys.push_back(persistentKey(kernel,candidates[begin+j],1,useSVD_?svdTolerance_:0));
+                }
+                std::vector<std::shared_ptr<const FMMTranslationBlock>> blocks(count);
+                if(useSVD_ && cacheBudget_!=0)
+                {
+                    independentParallelFor(count,[&](std::size_t j)
+                    {
+                        const auto id=candidates[begin+j];
+                        blocks[j]=FMMTranslationCache::get(keys[j],[&]() { return buildMatrix(id); },cacheBudget_);
+                    },2);
+                }
+                for(std::size_t j=0;j<count;++j)
+                {
+                    const auto id=candidates[begin+j];
+                    const auto available=cacheBudget_-used+(compact[id]?compactBytes:0);
+                    if(available==0 || (!useSVD_ && denseBytes>available)) { continue; }
+                    auto block=useSVD_?blocks[j]:FMMTranslationCache::get(keys[j],[&]() { return buildMatrix(id); },available);
+                    if(!block || block->bytes()>available) { continue; }
+                    used=used-(compact[id]?compactBytes:0)+block->bytes();
+                    compact[id]=false;
+                    FMMTranslationCache::erase(compactKeys[id]);
+                    selected[id]=std::move(block);
+                }
+            }
+            // Keep level offsets and deterministic class/pair order independent
+            // of the priority order used to allocate the cache.
+            for(unsigned level=0;level<=depth_;++level)
+            {
+                groupLevelOffsets_[level]=persistentGroups_.size();
+                const auto end=levelStart_[level]+(std::size_t(1)<<(3*level));
+                for(std::size_t id=0;id<farTranslationClasses_;++id)
+                {
+                    if(!selected[id] || hostTranslationTargets_[id]<levelStart_[level] || hostTranslationTargets_[id]>=end)
+                    {
+                        continue;
+                    }
+                    persistentGroups_.push_back(std::move(selected[id]));
+                    for(const auto pair:groups[id])
+                    {
+                        slots[pair]=sources.size();
+                        sources.push_back(hostPairSources_[pair]);
+                    }
                     offsets.push_back(sources.size());
                 }
             }
@@ -503,10 +572,12 @@ namespace model
             Kokkos::deep_copy(ex,v,h); ex.fence(); return v;
         }
     public:
-        KokkosParticleFMM(const ExecutionSpace& ex,const BoxTree<3>& tree,const Positions& sources,const Positions& targets,int order=4,const std::vector<Eigen::Vector3d>& shifts={Eigen::Vector3d::Zero()})
+        KokkosParticleFMM(const ExecutionSpace& ex,const BoxTree<3>& tree,const Positions& sources,const Positions& targets,int order=4,const std::vector<Eigen::Vector3d>& shifts={Eigen::Vector3d::Zero()},double separationFactor=1.0)
             :tree_(&tree),revision_(tree.revision()),depth_(tree.depth()),order_(checkedOrder(order)),nodes_(order_*order_*order_),ns_(sources[0].size()),nt_(targets[0].size())
         {
             validateImageShifts(shifts);
+            if(!std::isfinite(separationFactor)||separationFactor<1)
+            { throw std::invalid_argument("FMM separation factor must be finite and at least one"); }
             imageShifts_=View("FMM image shifts",shifts.size(),3);
             auto imageHost=Kokkos::create_mirror(imageShifts_);
             for(std::size_t i=0;i<shifts.size();++i) { for(int c=0;c<3;++c) { imageHost(i,c)=shifts[i][c]; } }
@@ -599,7 +670,7 @@ namespace model
             walk=[&](unsigned l,std::size_t t,std::size_t s)
             {
                 if(!tc[t]||!sc[s]) { return; }
-                if((center[t]-center[s]-shifts[currentImage]).norm()>1.01*diameter[l]) { far[t].push_back(s); farImage[t].push_back(currentImage); ++farPairs_; return; }
+                if((center[t]-center[s]-shifts[currentImage]).norm()>separationFactor*1.01*diameter[l]) { far[t].push_back(s); farImage[t].push_back(currentImage); ++farPairs_; return; }
                 if(l==depth_) { near[t-leafStart_].push_back(s-leafStart_); nearImage[t-leafStart_].push_back(currentImage); ++nearPairs_; return; }
                 for(int a=0;a<8;++a) { for(int b=0;b<8;++b) { walk(l+1,childID(l,t,a),childID(l,s,b)); } }
             };
@@ -710,6 +781,15 @@ namespace model
             for(const auto& block:persistentGroups_) { bytes+=block->bytes(); }
             return bytes;
         }
+        void setPeriodicRootOperator(const ExecutionSpace& ex,const Eigen::MatrixXd& matrix,bool requireNeutral)
+        {
+            if(matrix.rows()!=nodes_*FieldComponents || matrix.cols()!=nodes_*SourceComponents || !matrix.allFinite())
+            { throw std::invalid_argument("Invalid periodic root translation dimensions/entries"); }
+            periodicRootOperator_=View("Periodic root M2L",matrix.rows(),matrix.cols());
+            auto host=Kokkos::create_mirror(periodicRootOperator_);
+            for(Eigen::Index j=0;j<matrix.cols();++j) { for(Eigen::Index i=0;i<matrix.rows();++i) { host(i,j)=matrix(i,j); } }
+            Kokkos::deep_copy(ex,periodicRootOperator_,host);requireNeutralRoot_=requireNeutral;
+        }
         void setProfiling(bool enabled) { profile_=enabled; }
         const std::array<double,4>& lastTimings() const { return lastTimings_; }
         const std::array<double,3>& translationTimings() const { return translationTimings_; }
@@ -805,6 +885,28 @@ namespace model
                 });
             }
             checkpoint(1);
+            if(periodicRootOperator_.size())
+            {
+                if(requireNeutralRoot_)
+                {
+                    ex.fence();
+                    const auto root=Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(),Kokkos::subview(M,std::make_pair(std::size_t(0),std::size_t(P)),Kokkos::ALL()));
+                    for(int c=0;c<SourceComponents;++c)
+                    {
+                        double sum=0,norm=0;
+                        for(int a=0;a<P;++a) { sum+=root(a,c);norm+=std::abs(root(a,c)); }
+                        if(std::abs(sum)>1.e-10*norm)
+                        { throw std::runtime_error("Fully periodic FMM requires zero net source/Burgers content; no mean source is silently removed"); }
+                    }
+                }
+                const auto op=periodicRootOperator_;
+                Kokkos::parallel_for("Periodic root M2L",Kokkos::RangePolicy<ExecutionSpace>(ex,0,P*FieldComponents),KOKKOS_LAMBDA(const int row)
+                {
+                    double sum=0;
+                    for(int a=0;a<P;++a) { for(int c=0;c<SourceComponents;++c) { sum+=op(row,a*SourceComponents+c)*M(a,c); } }
+                    L(row/FieldComponents,row%FieldComponents)+=sum;
+                });
+            }
             translationStamp=Clock::now();
             // Shifted source roots can themselves be admissible M2L pairs.
             for(unsigned l=0;l<=depth_;++l)

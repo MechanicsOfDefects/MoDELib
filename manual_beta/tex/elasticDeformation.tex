@@ -3,8 +3,6 @@
 \code{ElasticDeformation} supplies the shared elastic response through the microstructure interface. With \code{useElasticDeformationFEM=0}, a uniform controller relates average inelastic strain, applied stress and applied strain. With the FEM formulation enabled, spatial fields are solved with the shared finite elements and a controller for volume-average loading.
 
 The uniform formulation is appropriate when a homogeneous external response is intended. A finite-domain correction requires a spatial solution and consistent physical boundary data. DDD retains its analytical defect fields; elastic deformation supplies its own contribution through the aggregate field interface. The superposition derivation in the DDD theory chapter explains why this division is useful near singular line fields.
-\sourcefile{src/ElasticDeformation/ElasticDeformation.cpp}
-\sourcefile{src/ElasticDeformation/ElasticDeformationFEM.cpp}
 
 \section{Loading controls}
 \code{ExternalStress0}, \code{ExternalStressRate}, \code{ExternalStrain0} and \code{ExternalStrainRate} define ramps using absolute simulation time. \code{stiffnessRatio} provides six machine-stiffness ratios. The Voigt ordering is $11,22,33,12,23,13$; strain inputs use engineering shear components. Stress is in internal modulus units and strain rate in inverse internal time units.
@@ -16,4 +14,15 @@ A zero stiffness ratio gives stress control for the corresponding component; a l
 \code{ElasticDeformationFEM} creates trial fields \code{u} and \code{z}, differential expressions and the elastic bilinear form. \code{z} participates in the inelastic-displacement bookkeeping; its rate is obtained through the aggregate inelastic-displacement-rate query. The FEM controller adds global loading modes and constraints, while the global rigid-motion penalty removes admissible drift.
 
 For a FEM run, \code{useFEM=1} must accompany \code{useElasticDeformationFEM=1}. Use the full \code{Library/ElasticDeformation/ElasticDeformation.txt} template. When switching from uniform to FEM loading, retain the intended six-component load path and recheck periodic directions, physical surfaces and rigid modes. A compatible mesh does not by itself determine the desired macroscopic loading.
-\sourcefile{Library/ElasticDeformation/ElasticDeformation.txt}
+
+\section{FMM fields used by elastic deformation}
+Elastic deformation consumes defect stress supplied by DDD and inclusions; it
+does not register a separate FMM kernel for its FEM stiffness operator.
+Boundary correction targets use the common stress registration/evaluation
+interface, so the selected direct or FMM route is shared with dislocation-force
+evaluation. DDD supplies the Cai/Helmholtz line kernels
+(Section~\ref{sec:dddFMM}); inclusions supply the isotropic volume-polarization
+kernel (Section~\ref{sec:inclusionFMM}). FEM correction and macroscopic loading
+are added separately, including the uniform loading contribution excluded by
+the zero-mean periodic inclusion convention. Neither FEM volume assembly nor
+its linear solver is replaced by the FMM.

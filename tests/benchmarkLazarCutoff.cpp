@@ -1,5 +1,6 @@
+#include "TestParticleSnapshot.h"
 #include <DislocationDynamics/LazarStressParticleKernel.h>
-#include <DislocationDynamics/KokkosDislocationFieldBuffers.h>
+#include "KokkosDislocationFieldBuffers.h"
 #include <DefectiveCrystal/DefectiveCrystal.h>
 #include <DislocationDynamics/DislocationNetwork.h>
 #include <DislocationDynamics/DislocationFieldBase.h>
@@ -33,8 +34,9 @@ int main(int argc,char** argv)
         network.initializeConfiguration(config,std::ofstream(),std::ofstream());
         network.updateGeometry();
         const double density=model::TextFileParser(base.simulationParameters.traitsIO.inputFilesFolder+"/DD.txt").readScalar<double>("quadPerLength",true);
-        network.fieldEvaluator.rebuild(density,density,model::DislocationTargetPurpose::glide);
-        const auto& buffers=network.fieldEvaluator.buffers();
+        model::TestParticleSnapshot<3> particles(network,base.fmmContext->boxTree);
+        particles.rebuild(density,density,model::DislocationTargetPurpose::glide);
+        const auto& buffers=particles.buffers();
         model::DislocationTargetArrays<3> targets;
         const auto count=std::min(requested,buffers.targets().size());
         if(!count || !buffers.sources().size()) { throw std::runtime_error("Benchmark requires sources and targets"); }

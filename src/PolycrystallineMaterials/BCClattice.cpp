@@ -126,14 +126,14 @@ namespace model
 
     typename BCClattice<3>::SecondPhaseContainerType BCClattice<3>::secondPhases(const PolycrystallineMaterialBase& material,
                                                                                  const Lattice<dim>& lat,
-                                                                                 const PlaneNormalContainerType& plN)
+                                                                                 const PlaneNormalContainerType& plN,const std::string& phaseName)
     {       LatticeVectorType a1((VectorDimI()<<1,0,0).finished(),lat);
         LatticeVectorType a2((VectorDimI()<<0,1,0).finished(),lat);
         LatticeVectorType a3((VectorDimI()<<0,0,1).finished(),lat);
         
         SecondPhaseContainerType temp;
         
-        for(const std::string& sp : material.enabledSecondPhases)
+        for(const std::string& sp : std::vector<std::string>{phaseName})
         {
             if(sp=="chi")
             {
@@ -213,7 +213,7 @@ namespace model
 //
 //        SecondPhaseContainerType temp;
 //
-//        for(const std::string& sp : material.enabledSecondPhases)
+//        for(const std::string& sp : std::vector<std::string>{phaseName})
 //        {
 //            if(sp=="chi")
 //            {

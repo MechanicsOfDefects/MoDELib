@@ -56,7 +56,6 @@ namespace model
         }
         for(const auto& channel:input.channels)
         {
-            for(const auto& source:channel.sources) { observe(source,channel.grain); }
             for(const auto& source:channel.segments) { observe(source,channel.grain); }
             groups[channel.grain].snapshot.channels.push_back(channel);
         }
@@ -71,7 +70,6 @@ namespace model
             for(const auto& target:group.snapshot.targets) { add(target); }
             for(const auto& channel:group.snapshot.channels)
             {
-                for(const auto& source:channel.sources) { add(source); }
                 for(const auto& source:channel.segments) { add(source); }
             }
             group.nodes.assign(ids.begin(),ids.end());
@@ -89,7 +87,6 @@ namespace model
             for(auto& target:group.snapshot.targets) { remap(target); }
             for(auto& channel:group.snapshot.channels)
             {
-                for(auto& source:channel.sources) { remap(source); }
                 for(auto& source:channel.segments) { remap(source); }
             }
             group.snapshot.nodeCount=group.nodes.size();

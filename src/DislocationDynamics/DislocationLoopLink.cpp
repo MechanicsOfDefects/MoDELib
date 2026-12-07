@@ -87,9 +87,13 @@ namespace model
 template <int dim>
 CatmullRomSplineSegment<dim> DislocationLoopLink<dim>::spline() const
 {
+    // Periodic seam nodes only subdivide a physical chord. Re-fitting a cubic
+    // on each seam piece creates artificial curvature as a piece shrinks.
+    const auto* physicalSource=this->source->isPeriodicSubdivision()?this->source->periodicPrev():this->source.get();
+    const auto* physicalSink=this->sink->isPeriodicSubdivision()?this->sink->periodicNext():this->sink.get();
     const auto controlPoint=[&](const bool before)->VectorDim
     {
-        const LoopNodeType* node=before ? this->source.get() : this->sink.get();
+        const LoopNodeType* node=before ? physicalSource : physicalSink;
         bool backwards=before;
         VectorDim offset=VectorDim::Zero();
         std::set<std::pair<const LoopNodeType*,bool>> visited;
@@ -128,14 +132,23 @@ CatmullRomSplineSegment<dim> DislocationLoopLink<dim>::spline() const
         }
         // A closed chain of cancelling links has no unique continuation.
         // Retain the loop-local control point rather than circulating forever.
-        const auto* neighbor=before ? this->source->periodicPrev() : this->sink->periodicNext();
+        const auto* neighbor=before ? physicalSource->periodicPrev() : physicalSink->periodicNext();
         if(!neighbor)
         {
             throw std::runtime_error("Cannot determine spline control point.");
         }
         return neighbor->get_P();
     };
-    return CatmullRomSplineSegment<dim>(controlPoint(true),this->source->get_P(),this->sink->get_P(),controlPoint(false));
+    const CatmullRomSplineSegment<dim> parent(controlPoint(true),physicalSource->get_P(),physicalSink->get_P(),controlPoint(false));
+    if(physicalSource==this->source.get() && physicalSink==this->sink.get())
+    {
+        return parent;
+    }
+    const VectorDim chord=physicalSink->get_P()-physicalSource->get_P();
+    const double length2=chord.squaredNorm();
+    const double first=(this->source->get_P()-physicalSource->get_P()).dot(chord)/length2;
+    const double last=(this->sink->get_P()-physicalSource->get_P()).dot(chord)/length2;
+    return CatmullRomSplineSegment<dim>(parent,first,last);
 }
 
 

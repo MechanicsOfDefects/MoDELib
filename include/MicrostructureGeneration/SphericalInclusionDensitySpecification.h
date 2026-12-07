@@ -31,7 +31,7 @@ namespace model
         bool allowOverlap;
         bool allowOutside;
         double velocityReductionFactor;
-        int phaseID;
+        std::string phaseName;
 
         SphericalInclusionDensitySpecification();
         SphericalInclusionDensitySpecification(const std::string& fileName);
