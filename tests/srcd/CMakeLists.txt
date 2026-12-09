@@ -11,6 +11,11 @@ add_executable(SRCDBasalKernels SRCDBasalKernels.cpp)
 target_link_libraries(SRCDBasalKernels PRIVATE MoDELibSRCD)
 add_executable(SRCDKineticsKernels SRCDKineticsKernels.cpp)
 target_link_libraries(SRCDKineticsKernels PRIVATE MoDELibSRCD)
+get_property(SRCD_MEAN_FIELD GLOBAL PROPERTY SRCD_MEAN_FIELD)   # src/SRCD sets it when SUNDIALS 7 is found
+if(SRCD_MEAN_FIELD)
+    add_executable(SRCDMeanField SRCDMeanField.cpp)
+    target_link_libraries(SRCDMeanField PRIVATE MoDELibSRCD)
+endif()
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
@@ -44,6 +49,16 @@ if(Python3_Interpreter_FOUND)
                      --out ${CMAKE_CURRENT_BINARY_DIR}/validation_pr05)
     set_property(TEST srcd_pr05_kinetics APPEND PROPERTY LABELS "srcd;numerical")
     set_tests_properties(srcd_pr05_kinetics PROPERTIES TIMEOUT 1800)
+    if(SRCD_MEAN_FIELD)
+        add_test(NAME srcd_pr06_mean_field
+                 COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/python/srcd/validation/validate_pr.py
+                         --pr 6 --level quick --build ${CMAKE_BINARY_DIR}
+                         --out ${CMAKE_CURRENT_BINARY_DIR}/validation_pr06)
+        set_property(TEST srcd_pr06_mean_field APPEND PROPERTY LABELS "srcd;numerical")
+        set_tests_properties(srcd_pr06_mean_field PROPERTIES TIMEOUT 600)
+    else()
+        message(WARNING "BUILD_SRCD: without SUNDIALS the mean field's validation (PR 6) is not registered")
+    endif()
 else()
     message(WARNING "BUILD_SRCD: no Python 3 interpreter, so the SRCD validations are not registered with CTest")
 endif()
