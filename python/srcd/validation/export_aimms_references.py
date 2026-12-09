@@ -41,11 +41,21 @@ Cases so far:
     ``kinetic_parameters.parameter_array`` of the inputs resolved again from the record, checked equal to the record's
     ``kernel_inputs_si`` bit for bit.
 
+``pr05_kinetics``
+    The kinetics (PR 5): AIMMS's compiled module ``zircaloy_kinetics_kernels`` (as for pr04_basal) evaluated on the
+    request set ``kinetics_requests.py`` wrote (``--requests``) with the run's parameter array: at every request the
+    derivative, the firing rate of every edge (AIMMS's 169, with their labels), the ledger and inventory sums; the
+    process contributions and the Jacobian with its ledger rows at the requests the set picks; and each number's one-ulp
+    change, every state entry, every condition and every kernel input of the array MoDELib reads
+    (``KINETICS_IGNORED_INPUTS`` are AIMMS's terms beyond the manuscript, which MoDELib refuses unless off) moved by one
+    ulp in turn. The request set is kept in the bundle.
+
 Usage::
 
     python3 -I export_aimms_references.py --aimms-export DIR --run RUN_DIR --case pr01_derived_quantities --out DIR
     python3 -I export_aimms_references.py ... --case pr03_closure --closure-module PATH_TO_PYD --out DIR
     python3 -I export_aimms_references.py ... --case pr04_basal --kinetics-module PATH_TO_PYD --out DIR
+    python3 -I export_aimms_references.py ... --case pr05_kinetics --kinetics-module PATH_TO_PYD --requests FILE --out DIR
 """
 from __future__ import annotations
 
@@ -540,13 +550,123 @@ def pr04_basal(modules, record: dict) -> tuple[dict, dict]:
     return arrays, values
 
 
+#: AIMMS's kernel inputs for terms beyond the manuscript (sec:mig-scope of the migration plan): MoDELib refuses them
+#: unless they are off, so they are not moved by one ulp (a move would switch on a term MoDELib does not carry).
+KINETICS_IGNORED_PREFIXES = ("k_shadow", "k_dis_", "activation_energy_k_dis", "renucleated_fraction",
+                             "retained_content_fraction", "r_trap")
+KINETICS_CONDITION_KEYS = ("temperature_k", "displacement_rate_dpa_s", "boundary_distance_m",
+                           "grain_boundary_sink_strength_m2", "network_density_multiplier", "prismatic_cascade_partition",
+                           "prismatic_cascade_activation_energy_ev", "prismatic_nucleus_size", "boundary_gradient_v",
+                           "boundary_gradient_i", "boundary_gradient_2i", "boundary_gradient_3i")
+
+
+def kinetics_numbers(m, state, array, cond, options) -> np.ndarray:
+    """derivative (43), edge rates (169), ledger rates and scales (4), inventory rate, its open part and its scale."""
+    e = m.evaluate(np.ascontiguousarray(state, dtype=float), array, cond, options)
+    return np.concatenate([np.asarray(e["derivative"], float), np.asarray(e["edge_rates"], float),
+                           np.asarray(e["ledger_rate"], float), np.asarray(e["ledger_scale"], float),
+                           [e["host_inventory_rate"], e["source_sink_inventory_rate"], e["host_inventory_scale"]]])
+
+
+def kinetics_processes(m, state, array, cond, options) -> np.ndarray:
+    e = m.evaluate(np.ascontiguousarray(state, dtype=float), array, cond, options)
+    return np.asarray(e["process_contributions"], float).ravel()
+
+
+def kinetics_jacobian(m, state, array, cond, options) -> np.ndarray:
+    return np.asarray(m.jacobian_with_ledgers(np.ascontiguousarray(state, dtype=float), array, cond, options),
+                      float).ravel()
+
+
+def one_ulp_kinetics(function, m, state, array, names, cond, options) -> tuple[np.ndarray, np.ndarray]:
+    """The value and its largest change over the one-ulp moves of every state entry, condition and read input."""
+    base = function(m, state, array, cond, options)
+    change = np.zeros_like(base)
+
+    def widen(other):
+        nonlocal change
+        with np.errstate(invalid="ignore"):
+            step = np.abs(other - base)
+        change = np.maximum(change, np.where(np.isnan(step), np.inf, step))
+
+    for i in range(len(state)):
+        for direction in (math.inf, -math.inf):
+            moved = state.copy()
+            moved[i] = math.nextafter(state[i], direction)
+            widen(function(m, moved, array, cond, options))
+    for key in KINETICS_CONDITION_KEYS:
+        if key not in cond:
+            continue
+        for direction in (math.inf, -math.inf):
+            widen(function(m, state, array, {**cond, key: math.nextafter(cond[key], direction)}, options))
+    for i, name in enumerate(names):
+        if name.startswith(KINETICS_IGNORED_PREFIXES):
+            continue
+        for direction in (math.inf, -math.inf):
+            moved = array.copy()
+            moved[i] = math.nextafter(array[i], direction)
+            try:
+                widen(function(m, state, moved, cond, options))
+            except (ValueError, RuntimeError):
+                change = np.full_like(base, np.inf)
+    return base, change
+
+
+def pr05_kinetics(modules, record: dict) -> tuple[dict, dict]:
+    import kinetics_requests
+    m = modules["__kinetics__"]
+    requests = modules["__requests__"]
+    names = list(m.parameter_names())
+    resolved = resolve_kernel_inputs(modules, record)
+    array = np.ascontiguousarray(modules["kinetic_parameters"].parameter_array(resolved), dtype=float)
+    recorded = np.array([record["kernel_inputs_si"][name] for name in names], dtype=float)
+    if not np.array_equal(array, recorded):
+        raise RuntimeError("the parameter array differs from the record's kernel_inputs_si")
+    closure = modules["__closure_numbers__"]
+    results, changes = [], []
+    jacobians, jacobian_changes, processes, process_changes = [], [], [], []
+    jacobian_rows, process_rows = set(requests["jacobian"].tolist()), set(requests["process"].tolist())
+    for r, (word, row, state) in enumerate(zip(requests["words"], requests["conditions"], requests["states"])):
+        cond = kinetics_requests.aimms_conditions(row)
+        options = kinetics_requests.aimms_options(str(word), closure)
+        state = np.asarray(state, dtype=float)
+        value, change = one_ulp_kinetics(kinetics_numbers, m, state, array, names, cond, options)
+        results.append(value)
+        changes.append(change)
+        if r in jacobian_rows:
+            value, change = one_ulp_kinetics(kinetics_jacobian, m, state, array, names, cond, options)
+            jacobians.append(value)
+            jacobian_changes.append(change)
+        if r in process_rows:
+            value, change = one_ulp_kinetics(kinetics_processes, m, state, array, names, cond, options)
+            processes.append(value)
+            process_changes.append(change)
+    edges = [e["label"] for e in m.edge_table()]
+    values = {"requests": int(len(requests["words"])), "requests_sha256": kinetics_requests.digest(requests),
+              "edge_labels": edges, "process_labels": list(m.process_labels()), "parameter_names": names,
+              "closure": closure, "kinetics_module_sha256": modules["__kinetics_sha256__"],
+              "kinetics_module_source": modules["__kinetics_source__"],
+              "ignored_inputs": [n for n in names if n.startswith(KINETICS_IGNORED_PREFIXES)],
+              "ignored_inputs_values": {n: float(array[i]) for i, n in enumerate(names)
+                                        if n.startswith(KINETICS_IGNORED_PREFIXES)}}
+    arrays = {key: np.asarray(requests[key]) for key in requests}
+    arrays.update({"results": np.array(results), "one_ulp_change": np.array(changes, dtype=np.float32),
+                   "jacobian_results": np.array(jacobians), "jacobian_one_ulp_change": np.array(jacobian_changes, dtype=np.float32),
+                   "process_results": np.array(processes),
+                   "processes_one_ulp_change": np.array(process_changes, dtype=np.float32)})
+    for key in ("one_ulp_change", "jacobian_one_ulp_change", "processes_one_ulp_change"):
+        # float32 holds the tolerance's size; rounded up so that it never shrinks below the measured change
+        arrays[key] = np.nextafter(arrays[key], np.float32(np.inf)).astype(np.float32)
+    return arrays, values
+
+
 CASES = {"pr01_derived_quantities": pr01_derived_quantities, "pr02_reaction_graph": pr02_reaction_graph,
-         "pr03_closure": pr03_closure, "pr04_basal": pr04_basal}
+         "pr03_closure": pr03_closure, "pr04_basal": pr04_basal, "pr05_kinetics": pr05_kinetics}
 
 
 def write_bundle(out: Path, case: str, arrays: dict, values: dict, sources: dict) -> None:
     out.mkdir(parents=True, exist_ok=True)
-    np.savez(out / "arrays.npz", **arrays)
+    (np.savez_compressed if case == "pr05_kinetics" else np.savez)(out / "arrays.npz", **arrays)
     (out / "values.json").write_text(json.dumps(values, indent=1, sort_keys=True) + "\n", encoding="utf-8",
                                      newline="\n")
     files = {name: sha256(out / name) for name in ("arrays.npz", "values.json")}
@@ -566,7 +686,9 @@ def main() -> None:
     parser.add_argument("--closure-module", type=Path,
                         help="pr03_closure: AIMMS's zircaloy_closure_kernels built from the export by its bridge")
     parser.add_argument("--kinetics-module", type=Path,
-                        help="pr04_basal: AIMMS's zircaloy_kinetics_kernels built from the export by its bridge")
+                        help="pr04_basal, pr05_kinetics: AIMMS's zircaloy_kinetics_kernels built from the export by its "
+                             "bridge")
+    parser.add_argument("--requests", type=Path, help="pr05_kinetics: the request set kinetics_requests.py wrote")
     arguments = parser.parse_args()
 
     if AIMMS_COMMIT not in arguments.run.name:
@@ -582,9 +704,9 @@ def main() -> None:
         modules["__closure__"] = load_closure_module(arguments.closure_module)
         modules["__closure_sha256__"] = sha256(arguments.closure_module)
         modules["__closure_source__"] = {"source_fingerprint": source["source_fingerprint"]}
-    if arguments.case == "pr04_basal":
+    if arguments.case in ("pr04_basal", "pr05_kinetics"):
         if arguments.kinetics_module is None:
-            raise SystemExit("pr04_basal needs --kinetics-module")
+            raise SystemExit(f"{arguments.case} needs --kinetics-module")
         source = json.loads((arguments.kinetics_module.parent / "aimms_build_source.json").read_text(encoding="utf-8"))
         kinetics_folder = (arguments.aimms_export / MODEL.replace(".", "/") / "kinetics").resolve()
         if Path(source["source_dir"]).resolve() != kinetics_folder:
@@ -594,6 +716,15 @@ def main() -> None:
         modules["__kinetics_source__"] = {"source_fingerprint": source["source_fingerprint"]}
     record_path = arguments.run / "parameters_used.json"
     record = json.loads(record_path.read_text(encoding="utf-8"))
+    if arguments.case == "pr05_kinetics":
+        if arguments.requests is None:
+            raise SystemExit("pr05_kinetics needs --requests")
+        modules["__requests__"] = dict(np.load(arguments.requests))
+        provenance = json.loads((arguments.run / "provenance.json").read_text(encoding="utf-8"))
+        controls = provenance["configuration"]["MODEL_CONTROLS"]
+        modules["__closure_numbers__"] = {k: float(controls[k]) for k in ("closure_width_floor",
+                                                                          "closure_activation_number",
+                                                                          "closure_activation_width")}
 
     first = CASES[arguments.case](modules, record)
     second = CASES[arguments.case](modules, record)

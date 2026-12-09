@@ -1,0 +1,98 @@
+# PR 5: the kinetics, the rate kernels, the right-hand side on the reduced reaction graph and its Jacobian (migration
+# plan, PR 5: sec:kernels, sec:mobile-block, tab:rag-processes P1 to P15, sec:A-gated, the dual-number Jacobian of
+# sec:slow). The manuscript is Zr_SRCD_v7.tex at Overleaf commit ea6fe45.
+#
+# V1: each process class against its equations evaluated directly in Python (kinetics_reference.py, AIMMS's reference
+# written from the manuscript, copied and declared in include/SRCD/COPIED_FROM_AIMMS.md) to 1e-12 of the class's largest
+# entry; B03 at run time and B04 (the ledger over a million steps, 1e-12); B06 (the Jacobian against central
+# differences); B11 and B12 (carried over from PR 4).
+# V2: the right-hand side, every edge's firing rate, the ledger and inventory sums at the request set of the bundle
+# (kinetics_requests.py), the Jacobian and the process contributions at the requests it picks, within AIMMS's one-ulp
+# change; the active edges exactly, by label.
+pr: 5
+title: The kinetics (rate kernels, right-hand side, Jacobian)
+manuscript_commit: ea6fe45
+parameter_file: Library/SRCD/Zircaloy2_Harte_573K.txt
+bundle: pr05_kinetics
+executable: tests/srcd/SRCDKineticsKernels
+basal_executable: tests/srcd/SRCDBasalKernels
+
+process_tolerance: 1.0e-12      # AIMMS's PROCESS_TOLERANCE: relative to the class's largest entry
+conservation: 1.0e-12           # B03 at run time, B04, B12: relative to the sum of the absolute terms
+
+# V2 is made at 520 requests, not the plan's 10^3 states: a request costs about 1.8 kB of the bundle (float64 results
+# do not compress), and a committed bundle holds under 1 MB (sec:mig-validation). B06 below runs at 1000 states, against
+# MoDELib's own central differences, and needs no bundle.
+v2_note: "520 requests (the bundle's 1 MB limit); B06 at 1000 states"
+
+b04:
+  # AIMMS's B04 (test_ledger_closure.py) runs the trial parameter set at dt = 1e-4 s. On the Zircaloy-2 file the
+  # bipyramid's collapse gate m*_bcol is at the floor of the vacancy ladder (kappa_p = 0.6197 > 0.579, PR 4), so the
+  # bipyramids the seed holds, and those cascade nucleation makes at every step, collapse at nu_bcol = 1.9e9 1/s, and
+  # forward Euler is stable only below 2 / nu = 1.03e-9 s. The step is 1 / |lambda_max| at the seed, rounded down to one
+  # figure (5e-10 s); the run is a million steps (5e-4 s), the statement of B04 being the round-off of a million steps.
+  steps: 1000000
+  record_every: 1000
+  temperature: 573.0
+  displacement_rate: 1.0e-7
+  production_tolerance: 1.0e-9
+b06:
+  states: 1000
+  seed: 20261103
+  tolerance: 1.0e-6               # AIMMS's B06 (the plan's)
+  manuscript_tolerance: 1.0e-10   # sec:S-numfull: "agrees with central differences to 10^{-10}"
+b11:
+  # AIMMS's B11 (test_basal_emission.py): a narrow pyramid family at m_bar = 100 shrinking by emission, the mobile block
+  # frozen at c^v = c^v_th(T), production off; the Arrhenius slope over 500-700 K equals E^m_v + E^b(m_bar) within
+  # 0.01 eV with Delta E^v = 0, and E^m_v + E^b + Delta E^v / 6 with the file's Delta E^v.
+  # AIMMS leaves the network empty (rho_N = 0) and takes 100 Heun steps. On this file the run lasts 9.2e7 s at 500 K,
+  # and the network, relaxing at 1.4e-5 1/s, makes such a step 13 times its stability limit. The network is started at
+  # its grown-in density, where it is stationary, and a run takes more steps where a step would exceed 1 / |lambda|max;
+  # the mobile block is frozen, so the shrinkage rate does not depend on the network (the same to the bit).
+  temperatures: [500.0, 550.0, 600.0, 650.0, 700.0]
+  mean_size: 100.0
+  width: 1.00000001
+  number: 1.0e-9
+  steps: 100
+  content_loss: 1.0e-3
+  tolerance: 0.01
+  rate_tolerance: 1.0e-7
+b12:
+  states: 300
+  seed: 20261104
+  temperatures: [473.0, 573.0, 673.0]
+  collapse: {dt: 1.0e-10, steps: 2000, record_every: 100, seed: 7}
+  dissolution_states: 300
+  dissolution_seed: 20261103
+  dissolution_temperatures: [573.0, 668.0, 723.0]
+  # AIMMS's integrated dissolution seeds the bipyramid too and steps 1e-4 s; on the Zircaloy-2 file the bipyramid would
+  # collapse at 1.9e9 1/s (its gate at the floor), so the run seeds the pyramid alone; the step is 1 / |lambda_max| at
+  # the seed, rounded down to one figure, and the run 5000 steps.
+  dissolution: {temperature: 723.0, steps: 5000, record_every: 500}
+
+expected_failures:
+  v1_P10: "With the thermal emission off (the request words 011010), the network's exchange speed of eq:rhoN in AIMMS's
+    Python reference keeps the thermal vacancy concentration c^v_th, while AIMMS's kernel, and MoDELib's (equal to it bit
+    for bit), drop it with the switch: 11 of 142 requests differ, by up to 2.4e-8 of P10's largest entry (c^v_th / c^v at
+    673 K). AIMMS's own V1 test holds P10 with every switch on only. With emission on P10 agrees to round-off. For the
+    author: which the switch means."
+  b06_manuscript_surrogate: "sec:S-numfull states agreement with central differences to 1e-10; the Richardson-extrapolated
+    differences of AIMMS's B06 reach 1.6e-10 (row-relative) and 1.5e-7 (entry-relative) at the surrogate's states, the
+    differences' own error. AIMMS's B06 holds 1e-6, met."
+  b06_manuscript_slow_step: "sec:S-numfull states agreement with central differences to 1e-10; the slow step's states reach
+    3.4e-10 (row-relative) and 1.7e-7 (entry-relative), the differences' own error. AIMMS's B06 holds 1e-6, met."
+  b12_transfer: "AIMMS's integrated collapse holds what the pyramid and bipyramid lose equal to what the faulted and perfect
+    loops gain to 1e-6 (on its trial set nothing else moves in 2e-7 s). On the Zircaloy-2 file the seed's interstitials
+    (c_i falls by 4.5e-11) annihilate 1.0e-11 of the dense faulted loops' content in the run: 5.7e-4 of the transfer. The
+    ledger closes to 2e-16 through it."
+
+findings:
+  - "AIMMS's Python reference (kinetics_reference.py) and its kernel disagree on what the thermal-emission switch silences
+    in P10: the reference keeps c^v_th in the network's exchange speed (eq:rhoN), the kernel drops it (v1_P10)."
+  - "sec:S-numfull says the slow step integrates 'the immobile system of each node, 37 unknowns' and factors 'dense
+    local blocks of dimension 37'. The model's state has 35 unknowns (eq:Neq: 4 mobile, 30 moments, rho_N), of which
+    the slow step integrates the 31 immobile ones with the four mobile frozen (AIMMS's jacobian_blocks: immobile 31 x
+    31); 37 matches neither. For the author."
+  - "On the Zircaloy-2 file (kappa_p = 0.6197) the bipyramid's collapse gate is at the floor of the vacancy ladder
+    (PR 4), so every bipyramid made by cascade nucleation collapses at nu_bcol, 1.9e9 1/s at 573 K: the stiffest mode of
+    the right-hand side whenever production is on. AIMMS's B04 and B12 were sized for its trial set, where m*_bcol = 891."

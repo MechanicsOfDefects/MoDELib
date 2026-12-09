@@ -1,0 +1,15 @@
+{
+ "aimms_commit": "908940e",
+ "case": "pr05_kinetics",
+ "files": {
+  "arrays.npz": "524149a00c3e914349ecebeb8502a70fb5bfb978d48b115ee86fd8ae037e2d83",
+  "values.json": "2977ef1dde0064695319afbba4f740fc1391584a0c7845c5f05801bd2cebb4db"
+ },
+ "numpy": "2.3.5",
+ "python": "3.14.3",
+ "sources": {
+  "parameters_used.json": "ee443a46e889525f4e5e032c66b4225722bc84130a7a1bc23356daec6eada524",
+  "run": "20261202_160132_908940e_zry2_573K_cube_600nm_to_30dpa_tensor_nsub2"
+ },
+ "written_by": "python/srcd/validation/export_aimms_references.py"
+}
