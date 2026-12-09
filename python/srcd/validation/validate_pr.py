@@ -1079,8 +1079,449 @@ PR04_LABELS = {"diag": "eq:Ebasal, eq:nu-col", "gates": "eq:mstar", "energy": "e
                "trans": "eq:dEbasal", "rate": "eq:dg, eq:nu-col", "emit": "eq:emission", "cavity": "eq:Evc",
                "rule": "eq:S-em-moments", "family": "eq:S-em-moments", "zd": "eq:Zsk, eq:Deff"}
 
+def ledger_weights() -> np.ndarray:
+    """The vacancy and interstitial ledgers' weights over the 43 entries (SRCDState.h, written by the generator)."""
+    import re
+    text = (ROOT / "include" / "SRCD" / "SRCDState.h").read_text(encoding="utf-8")
+    rows = []
+    for name in ("vacancyLedger", "interstitialLedger"):
+        body = re.search(name + r"=\{([^}]*)\}", text).group(1)
+        rows.append([int(x) for x in body.replace("\n", " ").split(",") if x.strip()])
+    return np.array(rows, dtype=float)
 
-VALIDATIONS = {1: validate_pr01, 2: validate_pr02, 3: validate_pr03, 4: validate_pr04}
+
+def driver_edge_labels() -> list[str]:
+    """The edges of the generated reaction graph in the driver's order (SRCDReactionGraph.h)."""
+    import re
+    text = (ROOT / "include" / "SRCD" / "SRCDReactionGraph.h").read_text(encoding="utf-8")
+    return re.findall(r'\{"((?:P|Jmin)[0-9A-Za-z_]*)",', text.split("edges={{", 1)[1])
+
+
+def one_figure_below(x: float) -> float:
+    """x rounded down to one significant figure."""
+    scale = 10.0 ** math.floor(math.log10(x))
+    return math.floor(x / scale) * scale
+
+
+def run_lines(executable: Path, parameter_file: Path, lines: list[str], out: Path, inputs: dict) -> list[str]:
+    """Write ``lines`` as a driver's request file in ``out``, run it there, and return its answer lines."""
+    out.mkdir(parents=True, exist_ok=True)
+    request_file, answer_file = out / "requests.txt", out / "answers.txt"
+    request_file.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    run_case([executable, parameter_file, request_file, answer_file], out,
+             {"requests": request_file, "parameter_file": parameter_file, **inputs})
+    answers = answer_file.read_text(encoding="utf-8").splitlines()
+    if len(answers) != len(lines):
+        raise RuntimeError(f"{executable.name}: {len(answers)} answers to {len(lines)} requests")
+    return answers
+
+
+#: The process classes in the driver's order (SRCDRightHandSide's processContribution); P16 has no edge in MoDELib.
+PR05_PROCESSES = [f"P{k}" for k in range(1, 16)] + ["Jmin"]
+PR05_STATE, PR05_UNKNOWNS = 43, 35
+
+
+def validate_pr05(case: dict, build: Path, references: Path, out: Path) -> cmp.Report:
+    import subprocess
+    import basal_requests as br
+    import kinetics_reference as ref
+    import kinetics_requests as kr
+
+    report = cmp.Report(pr=5)
+    manifest, A, values = load_bundle(references / case["bundle"])
+    parameter_file = ROOT / case["parameter_file"]
+    f = read_parameter_file(parameter_file)
+    expected = case.get("expected_failures", {}) or {}
+    tolerance, conservation = case["process_tolerance"], case["conservation"]
+    N, U = PR05_STATE, PR05_UNKNOWNS
+    KB = 8.617333262e-5
+    weights = ledger_weights()
+
+    def declared(check: cmp.Check, tag: str) -> cmp.Check:
+        if tag in expected:
+            cmp.expect_failure(check, expected[tag])
+        return check
+
+    # --- the generated header and the request set
+    generator = subprocess.run([sys.executable, str(ROOT / "python" / "srcd" / "network" / "write_reaction_graph.py"),
+                                "--check"], capture_output=True, text=True)
+    report.add(cmp.Check("SRCDReactionGraph.h is what the declaration writes", "exact (write_reaction_graph.py --check)",
+                         generator.returncode == 0, f"exit {generator.returncode}", "0", "tab:rag-processes",
+                         (generator.stdout + generator.stderr).strip()[-200:]))
+    m_min = ref.lower_bounds(f)
+    gate_bcol = ref.collapse_gate_by_brent(f, "bcol")
+    requests = kr.make(f, m_min, gate_bcol, {"states": A["run_states"], "boundary_distance_m": A["run_boundary_distance_m"],
+                                             "labels": A["run_labels"]})
+    same = all(np.array_equal(requests[k], A[k]) for k in ("words", "conditions", "states", "groups", "jacobian", "process"))
+    report.add(cmp.Check("requests equal to the bundle's (made from the file and the bundle's run states)",
+                         "exact (the arrays and the SHA-256)", same and kr.digest(requests) == values["requests_sha256"],
+                         f"{len(requests['words'])} requests", f"{values['requests']}", ""))
+    words, conditions, states, groups = A["words"], A["conditions"], A["states"], A["groups"]
+    n_requests = len(words)
+
+    def line(op: str, word: str, cond, state) -> str:
+        return kr.line(op, str(word), cond, state)
+
+    def plain(T, G=1e-7, d=0.0, k2=0.0):
+        return kr.conditions_row(T, G, d, k2, 1.0, False, [0.0] * 4, -1.0, -1.0, -1.0)
+
+    # --- the requests of the main run
+    lines: list[str] = []
+    sections: dict[str, tuple[int, int]] = {}
+
+    def section(name: str, new: list[str]) -> None:
+        sections[name] = (len(lines), len(lines) + len(new))
+        lines.extend(new)
+
+    section("info", ["info"])
+    section("rhs", [line("rhs", w, c, s) for w, c, s in zip(words, conditions, states)])
+    section("jacobian", [line("jacobian", words[i], conditions[i], states[i]) for i in A["jacobian"]])
+    section("process", [line("process", words[i], conditions[i], states[i]) for i in A["process"]])
+    # V1: the processes at every request the reference is written for (clamped closure, s = 1, no layer)
+    eligible = [i for i in range(n_requests)
+                if str(words[i])[5] == "0" and conditions[i][4] == 1.0 and conditions[i][5] == 0.0]
+    section("v1", [line("process", words[i], conditions[i], states[i]) for i in eligible])
+    # B06: AIMMS's 1000 states, and its 300 near m_dis and 300 near m_rem
+    b06 = case["b06"]
+    rng = np.random.default_rng(b06["seed"])
+    b06_requests = []
+    for n in range(b06["states"]):
+        state = ref.admissible_state(rng, f)
+        T = float(rng.choice([473.0, 573.0, 673.0]))
+        if n % 2 == 0:
+            b06_requests.append(("010110", plain(T, k2=10 ** rng.uniform(11.0, 13.0)), state, "surrogate"))
+        else:
+            b06_requests.append(("001110", plain(T, d=10 ** rng.uniform(-8.5, -7.0)), state, "slow step"))
+    for group, make_state, seed in (("near m_dis", ref.dissolving_compact_state, 20261105),
+                                    ("near m_rem", ref.small_vacancy_loop_state, 202611052)):
+        rng = np.random.default_rng(seed)
+        for _ in range(300):
+            state = make_state(rng, f)
+            T = float(rng.choice([573.0, 668.0, 723.0]))
+            b06_requests.append(("011110", plain(T, d=1e-8, k2=1e12), state, group))
+    section("b06", [line("b06", w, c, s) for w, c, s, _ in b06_requests])
+    # B12: the basal-active states (rhs and processes) and the dissolving states
+    b12 = case["b12"]
+    rng = np.random.default_rng(b12["seed"])
+    b12_states = []
+    for _ in range(b12["states"]):
+        state = kr.basal_active_state(rng, f, m_min, gate_bcol)
+        b12_states.append((state, float(rng.choice(b12["temperatures"]))))
+    section("b12_rhs", [line("rhs", "000110", plain(T), s) for s, T in b12_states])
+    section("b12_process", [line("process", "000110", plain(T), s) for s, T in b12_states])
+    rng = np.random.default_rng(b12["dissolution_seed"])
+    dissolving = []
+    for _ in range(b12["dissolution_states"]):
+        state = ref.dissolving_compact_state(rng, f)
+        dissolving.append((state, float(rng.choice(b12["dissolution_temperatures"]))))
+    section("b12_dissolution_rhs", [line("rhs", "011110", plain(T, d=1e-8, k2=1e12), s) for s, T in dissolving])
+    section("b12_dissolution_process", [line("process", "011110", plain(T, d=1e-8, k2=1e12), s) for s, T in dissolving])
+    # the march seeds: B04's (the bundle's), the collapse's and the dissolution's, whose steps follow from their Jacobians
+    seed_index = int(np.flatnonzero(groups == "seed")[0])
+    b04_seed = (str(words[seed_index]), conditions[seed_index], states[seed_index])
+    dis = b12["dissolution"]
+    m_dis = {k: ref.minimum_stable_size(f, k) for k in ("sfp", "sfbp")}
+    seed_dis = np.zeros(N)
+    seed_dis[ref.idx("c_v")], seed_dis[ref.idx("c_i")], seed_dis[ref.idx("rho_N")] = 1e-14, 1e-20, 1e13
+    kr.set_family(seed_dis, "sfp", 1e-9, 0.8 * m_dis["sfp"], 1.02)
+    dis_run = ("000110", plain(dis["temperature"], G=0.0), seed_dis)
+    col = b12["collapse"]
+    rng = np.random.default_rng(col["seed"])
+    collapse_run = ("000110", plain(573.0), kr.basal_active_state(rng, f, m_min, gate_bcol))
+    section("seeds", [line("jacobian", *b04_seed), line("jacobian", *dis_run), line("jacobian", *collapse_run)])
+    # B11: the shrinkage rate now, isotropic (Delta E^v = 0) and with the file's Delta E^v
+    b11 = case["b11"]
+
+    def b11_state(T: float) -> np.ndarray:
+        state = np.zeros(N)
+        state[ref.idx("c_v")] = math.exp(-f["e_f_v"] / (KB * T))
+        kr.set_family(state, "sfp", b11["number"], b11["mean_size"], b11["width"])
+        state[ref.idx("rho_N")] = ref.grown_in_density(f, T)     # stationary: the case file's b11
+        return state
+
+    b11_lines = []
+    for split in (0.0, f["migration_split_v"]):
+        b11_lines.append(f"set migration_split_v {split!r}")
+        b11_lines += [line("rhs", "100110", plain(T, G=0.0), b11_state(T)) for T in b11["temperatures"]]
+    b11_lines += ["set migration_split_v 0.0", line("rhs", "100110", plain(573.0, G=0.0), b11_state(573.0)),
+                  f"set migration_split_v {f['migration_split_v']!r}"]
+    section("b11_now", b11_lines)
+    section("b11_jacobian", [line("jacobian", "100110", plain(T, G=0.0), b11_state(T)) for T in b11["temperatures"]])
+    answers = run_lines(build / case["executable"], parameter_file, lines, out / "run",
+                        {"bundle_manifest": references / case["bundle"] / "manifest.json"})
+
+    def taken(name: str) -> list[np.ndarray]:
+        a, b = sections[name]
+        return [np.array(x.split(), dtype=float) for x in answers[a:b] if x != "ok"]
+
+    # --- V2: the right-hand side, every edge, the ledgers and the inventory, at every request
+    ours = np.array(taken("rhs"))
+    aimms, change = A["results"], A["one_ulp_change"].astype(float)
+    labels = driver_edge_labels()
+    if len(labels) != 142 or ours.shape != (n_requests, N + 142 + 7):
+        raise RuntimeError(f"the driver's rhs has {ours.shape}, the header {len(labels)} edges")
+    aimms_labels = list(values["edge_labels"])
+    position = np.array([aimms_labels.index(x) for x in labels])
+    cmp.v2_pointwise(report, f"right-hand side vs AIMMS ({n_requests} requests x 43)", ours[:, :N], aimms[:, :N],
+                     change[:, :N], "eq:rag-rhs, tab:rag-processes")
+    edges, aimms_edges = ours[:, N:N + 142], aimms[:, N + position]
+    cmp.v2_exact(report, "active edges (rate not zero) vs AIMMS, by label", edges != 0.0, aimms_edges != 0.0,
+                 "tab:rag-processes, sec:A-gated")
+    cmp.v2_pointwise(report, "edge firing rates vs AIMMS, by label", edges, aimms_edges, change[:, N + position],
+                     "tab:rag-processes")
+    others = np.array([i for i, x in enumerate(aimms_labels) if x not in labels])
+    report.add(cmp.Check(f"AIMMS's {len(others)} edges MoDELib's graph does not carry fire at no request", "exact",
+                         not np.any(aimms[:, N + others]), f"largest |rate| {np.abs(aimms[:, N + others]).max():.3g}",
+                         "0", "tab:rag-processes", ", ".join(aimms_labels[i] for i in others[:6]) + ", ..."))
+    tail = N + len(aimms_labels)
+    cmp.v2_pointwise(report, "ledger rates and scales, inventory rate, open part and scale vs AIMMS", ours[:, N + 142:],
+                     aimms[:, tail:tail + 7], change[:, tail:tail + 7], "eq:inventories")
+    report.add(cmp.Check("right-hand side equal to AIMMS's bit for bit", "record", True,
+                         f"{int(np.sum(ours[:, :N] == aimms[:, :N]))} of {ours[:, :N].size}", "", ""))
+    jac = np.array(taken("jacobian"))
+    cmp.v2_pointwise(report, f"Jacobian (43 x 35, dual numbers) vs AIMMS at {len(jac)} requests", jac[:, N:],
+                     A["jacobian_results"], A["jacobian_one_ulp_change"].astype(float), "sec:slow, eq:Neq")
+    proc = np.array(taken("process")).reshape(-1, len(PR05_PROCESSES), N)
+    process_labels = list(values["process_labels"])
+    aimms_proc = A["process_results"].reshape(len(proc), len(process_labels), N)
+    aimms_proc_change = A["processes_one_ulp_change"].astype(float).reshape(aimms_proc.shape)
+    rows = [process_labels.index(x) for x in PR05_PROCESSES]
+    cmp.v2_pointwise(report, f"process contributions (16 x 43) vs AIMMS at {len(proc)} requests", proc,
+                     aimms_proc[:, rows], aimms_proc_change[:, rows], "tab:rag-processes")
+    p16 = process_labels.index("P16")
+    report.add(cmp.Check("AIMMS's P16 contributes nothing at the requests (MoDELib carries no P16 edge)", "exact",
+                         not np.any(aimms_proc[:, p16]), f"largest {np.abs(aimms_proc[:, p16]).max():.3g}", "0",
+                         "tab:rag-processes"))
+
+    # --- B03 at run time: the ledgers and the inventory at every request
+    def residuals(block: np.ndarray) -> tuple[float, float, float]:
+        rates, scales = block[:, N + 142:N + 144], block[:, N + 144:N + 146]
+        ledger = (np.abs(rates) / np.where(scales > 0.0, scales, 1.0)).max(axis=0)
+        inventory = np.abs(block[:, N + 146] - block[:, N + 147]) / np.where(block[:, N + 148] > 0.0, block[:, N + 148], 1.0)
+        return float(ledger[0]), float(ledger[1]), float(inventory.max())
+
+    lv, li, inv = residuals(ours)
+    report.add(cmp.Check(f"B03 at run time: vacancy and interstitial ledger rates, inventory residual ({n_requests} "
+                         "requests)", f"<= {conservation:g} of the absolute terms", max(lv, li, inv) <= conservation,
+                         f"{lv:.3g}, {li:.3g}, {inv:.3g}", "", "eq:inventories, B03"))
+
+    # --- V1: each process against its equation (kinetics_reference.py)
+    info = taken("info")[0]
+    families = list(ref.FAMILIES)
+    worst_bounds = max(abs(info[i] / m_min[k] - 1.0) for i, k in enumerate(families))
+    worst_dis = max(abs(info[10 + families.index(k)] / m_dis[k] - 1.0) for k in ("sfp", "sfbp"))
+    report.add(cmp.Check("m^min_k and m_dis,k against the reference (Brent's method on eq:mstar; eq:mdis)", "rel 1e-12",
+                         max(worst_bounds, worst_dis) <= 1e-12, f"{worst_bounds:.3g}, {worst_dis:.3g}", "",
+                         "eq:bin-def, eq:mstar, eq:mdis"))
+    v1_answers = np.array(taken("v1")).reshape(-1, len(PR05_PROCESSES), N)
+    worst = {p: 0.0 for p in PR05_PROCESSES}
+    worst_p16 = 0.0
+    for i, computed in zip(eligible, v1_answers):
+        e = ref.reference_contributions(states[i], f, kr.aimms_conditions(conditions[i]),
+                                        kr.aimms_options(str(words[i]), values["closure"]))
+        worst_p16 = max(worst_p16, float(np.abs(e["P16"]).max()))
+        for p, label in enumerate(PR05_PROCESSES):
+            scale = float(np.abs(e[label]).max())
+            error = float(np.abs(computed[p] - e[label]).max())
+            worst[label] = max(worst[label], error / scale if scale > 0.0 else (math.inf if error > 0.0 else 0.0))
+    for label in PR05_PROCESSES:
+        declared(report.add(cmp.Check(f"V1 {label} against its equation in Python ({len(eligible)} requests)",
+                                      f"<= {tolerance:g} of the class's largest entry", worst[label] <= tolerance,
+                                      f"{worst[label]:.3g}", "", f"tab:rag-processes ({label})")), f"v1_{label}")
+    report.add(cmp.Check("the reference's P16 vanishes at the requests", "exact", worst_p16 == 0.0, f"{worst_p16:.3g}",
+                         "0", "tab:rag-processes"))
+
+    # --- B06: the Jacobian against central differences (Richardson-extrapolated, AIMMS's measure)
+    b06_answers = np.array(taken("b06"))
+    for group in ("surrogate", "slow step", "near m_dis", "near m_rem"):
+        mask = np.array([r[3] == group for r in b06_requests])
+        block = b06_answers[mask]
+        row, entry = float(block[:, 0].max()), float(block[:, 3].max())
+        k = int(np.argmax(block[:, 3]))
+        at = f"worst entry at row {int(block[k, 4])}, column {int(block[k, 5])}"
+        report.add(cmp.Check(f"B06 {group}: row-relative and entry-relative errors ({int(mask.sum())} states)",
+                             f"<= {b06['tolerance']:g}", max(row, entry) <= b06["tolerance"],
+                             f"{row:.3g}, {entry:.3g} ({at}; {int(block[:, 6].sum())} entries above the floor)", "",
+                             "sec:slow, B06"))
+        if group in ("surrogate", "slow step"):
+            declared(report.add(cmp.Check(f"B06 {group} at the manuscript's 1e-10", "<= 1e-10",
+                                          max(row, entry) <= b06["manuscript_tolerance"], f"{row:.3g}, {entry:.3g}", "",
+                                          "sec:S-numfull")), f"b06_manuscript_{group.replace(' ', '_')}")
+
+    # --- B12: every basal process firing at once
+    b12_rhs, b12_proc = np.array(taken("b12_rhs")), np.array(taken("b12_process")).reshape(-1, len(PR05_PROCESSES), N)
+    lv, li, inv = residuals(b12_rhs)
+    report.add(cmp.Check(f"B12 vacancy ledger rate and inventory residual, {len(b12_rhs)} basal-active states",
+                         f"<= {conservation:g}", max(lv, inv) <= conservation, f"{lv:.3g}, {inv:.3g}", "",
+                         "eq:basal-chain, eq:inventories, B12"))
+    fired = {p: int(np.sum(np.any(b12_proc[:, k] != 0.0, axis=1))) for k, p in enumerate(PR05_PROCESSES)}
+    required = ("P5", "P7", "P8", "P9", "P10", "P12", "P15", "Jmin")
+    declared(report.add(cmp.Check("B12 the processes fire at every basal-active state", "each at every state",
+                                  all(fired[p] == len(b12_proc) for p in required),
+                                  ", ".join(f"{p} {fired[p]}" for p in required), f"{len(b12_proc)} each", "B12")),
+             "b12_fired")
+    p12 = b12_proc[:, PR05_PROCESSES.index("P12")]
+    moved = [p12[:, ref.idx(f"c_{k}")] for k in ("sfp", "sfbp", "cf", "cp")]
+    balance = float((np.abs(sum(moved)) / sum(np.abs(m) for m in moved)).max())
+    signs = bool(np.all(moved[0] < 0.0) and np.all(moved[1] < 0.0) and np.all(moved[2] > 0.0) and np.all(moved[3] > 0.0))
+    report.add(cmp.Check("B12 the collapses and the coalescence conserve vacancies by themselves (P12)",
+                         f"<= {conservation:g}, the signs", balance <= conservation and signs,
+                         f"{balance:.3g}, signs {signs}", "", "eq:basal-chain, eq:coal-cp, B12"))
+    theta = [-p[ref.idx("c_sfp")] / (ref.collapse_rate_at_gate(f, T) * s[ref.idx("c_sfp")])
+             for p, (s, T) in zip(p12, b12_states)]
+    declared(report.add(cmp.Check("B12 the pyramid's gated fraction moved by the collapse, Theta^(1) in (1e-3, 1]",
+                                  "every state", all(1e-3 < t <= 1.0 for t in theta),
+                                  f"{min(theta):.3g} to {max(theta):.3g}", "", "eq:basal-chain")), "b12_theta")
+    dis_rhs = np.array(taken("b12_dissolution_rhs"))
+    dis_proc = np.array(taken("b12_dissolution_process")).reshape(-1, len(PR05_PROCESSES), N)
+    p15 = dis_proc[:, PR05_PROCESSES.index("P15")]
+    worst_process, worst_transfer, leaving = 0.0, 0.0, True
+    for computed, (state, T) in zip(p15, dissolving):
+        e = ref.reference_contributions(state, f, kr.aimms_conditions(plain(T, d=1e-8, k2=1e12)),
+                                        kr.aimms_options("011110", values["closure"]))["P15"]
+        worst_process = max(worst_process, float(np.abs(computed - e).max() / np.abs(e).max()))
+        left = -sum(computed[ref.idx(f"c_{k}")] for k in ("sfp", "sfbp"))
+        leaving &= bool(left > 0.0)
+        loops = sum(computed[ref.idx(f"c_{k}")] for k in ("a1v", "a2v", "a3v", "cf", "cp"))
+        worst_transfer = max(worst_transfer, abs(computed[ref.idx("c_v")] + loops - left) / left if left > 0 else math.inf)
+    lv, li, inv = residuals(dis_rhs)
+    report.add(cmp.Check(f"B12 dissolution: P15 against the reference, content leaving sfp and sfbp against what v_1 "
+                         f"receives, ledger and inventory ({len(dis_rhs)} states)", f"<= {conservation:g}",
+                         max(worst_process, worst_transfer, lv, inv) <= conservation and leaving,
+                         f"{worst_process:.3g}, {worst_transfer:.3g}, {lv:.3g}, {inv:.3g}; dissolving {leaving}", "",
+                         "eq:gate-dissolution-basal, eq:mdis, B12"))
+
+    # --- the marches: B04, B12 through the collapse and through the dissolution, B11
+    def stable_step(answer: np.ndarray) -> tuple[float, float]:
+        J = answer[N:].reshape(N, U)[:U, :U]
+        largest = float(np.abs(np.linalg.eigvals(J)).max())
+        return one_figure_below(1.0 / largest), largest
+
+    seeds = taken("seeds")
+    b04 = case["b04"]
+    dt04, lambda04 = stable_step(seeds[0])
+    dt_dis, lambda_dis = stable_step(seeds[1])
+    _, lambda_collapse = stable_step(seeds[2])
+    rates_now = np.array(taken("b11_now"))
+    now_573 = -rates_now[-1, ref.idx("c_sfp")] / b11["number"]
+    now = -rates_now[:-1, ref.idx("c_sfp")] / b11["number"]
+    n_t = len(b11["temperatures"])
+    durations = b11["content_loss"] * b11["mean_size"] / now
+    # AIMMS's 100 Heun steps, or more where a step would exceed 1 / |lambda|max (the network's relaxation, 1.4e-5 1/s)
+    b11_lambda = [stable_step(a)[1] for a in taken("b11_jacobian")]
+    b11_steps = [max(int(b11["steps"]), math.ceil(durations[k] * b11_lambda[k % n_t])) for k in range(2 * n_t)]
+
+    def march(scheme: str, dt: float, steps: int, every: int, word: str, cond, state) -> str:
+        return line("rhs", word, cond, state).replace("rhs ", f"march {scheme} {float(dt)!r} {int(steps)} {int(every)} ", 1)
+
+    march_lines = [march("euler", dt04, b04["steps"], b04["record_every"], *b04_seed),
+                   march("euler", col["dt"], col["steps"], col["record_every"], *collapse_run),
+                   march("euler", dt_dis, dis["steps"], dis["record_every"], *dis_run)]
+    for k, split in enumerate((0.0, f["migration_split_v"])):
+        march_lines.append(f"set migration_split_v {split!r}")
+        for j, T in enumerate(b11["temperatures"]):
+            steps = b11_steps[k * n_t + j]
+            march_lines.append(march("heun", durations[k * n_t + j] / steps, steps, steps, "100110", plain(T, G=0.0),
+                                     b11_state(T)))
+    marches = [np.array(x.split(), dtype=float) for x in
+               run_lines(build / case["executable"], parameter_file, march_lines, out / "run_marches", {}) if x != "ok"]
+
+    def unpack(answer: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        return answer[:-4].reshape(-1, N), answer[-4:]
+
+    def ledger_drift(run_states: np.ndarray) -> np.ndarray:
+        totals, scales = run_states @ weights.T, np.abs(run_states[:, None, :] * weights[None]).sum(axis=2)
+        return (np.abs(totals - totals[0]) / scales).max(axis=0)
+
+    s04, t04 = unpack(marches[0])
+    drift = ledger_drift(s04)
+    report.add(cmp.Check(f"B04 ledgers over {b04['steps']:.0e} forward-Euler steps at dt = {dt04:.0e} s "
+                         f"(1 / |lambda|max = {1.0 / lambda04:.3g} s at the seed): running and per-step ledgers, inventory",
+                         f"<= {conservation:g}", t04[3] == 1.0 and max(*drift, *t04[:3]) <= conservation,
+                         f"running {drift[0]:.3g}, {drift[1]:.3g}; per step {t04[0]:.3g}, {t04[1]:.3g}; inventory "
+                         f"{t04[2]:.3g}; finite {bool(t04[3])}", "", "eq:inventories, B04",
+                         "AIMMS's dt = 1e-4 s is unstable on this file (the case file's b04)"))
+    s12, t12 = unpack(marches[1])
+    drift = ledger_drift(s12)
+    first, last = s12[0], s12[-1]
+    lost = {k: first[ref.idx(f"c_{k}")] - last[ref.idx(f"c_{k}")] for k in ("sfp", "sfbp")}
+    gained = {k: last[ref.idx(f"c_{k}")] - first[ref.idx(f"c_{k}")] for k in ("cf", "cp")}
+    ok = (t12[3] == 1.0 and max(drift[0], t12[0], t12[1], t12[2]) <= conservation
+          and lost["sfp"] > 0.3 * first[ref.idx("c_sfp")] and lost["sfbp"] > 0.3 * first[ref.idx("c_sfbp")])
+    declared(report.add(cmp.Check(f"B12 through an integrated collapse ({col['steps']} Euler steps of {col['dt']:g} s; "
+                                  f"dt |lambda|max = {col['dt'] * lambda_collapse:.3g})",
+                                  f"ledger <= {conservation:g}; sfp and sfbp lose > 30 % of their content", ok,
+                                  f"ledger {drift[0]:.3g}, per step {t12[0]:.3g}, {t12[1]:.3g}, {t12[2]:.3g}; lost "
+                                  f"{lost['sfp'] / first[ref.idx('c_sfp')]:.3g}, {lost['sfbp'] / first[ref.idx('c_sfbp')]:.3g}",
+                                  "", "eq:basal-chain, B12")), "b12_collapse")
+    moved = (gained["cf"] + gained["cp"]) / (lost["sfp"] + lost["sfbp"]) - 1.0
+    declared(report.add(cmp.Check("B12 what sfp and sfbp lost, cf and cp gained (nothing but the collapses moves)",
+                                  "rel 1e-6", abs(moved) <= 1e-6, f"{moved:.3g} (c_i fell by "
+                                  f"{first[ref.idx('c_i')] - last[ref.idx('c_i')]:.3g})", "", "eq:basal-chain, B12")),
+             "b12_transfer")
+    sd, td = unpack(marches[2])
+    drift = ledger_drift(sd)
+    fallen = 1.0 - sd[-1][ref.idx("n_sfp")] / sd[0][ref.idx("n_sfp")]
+    ok = (td[3] == 1.0 and max(drift[0], td[0], td[1], td[2]) <= conservation and fallen > 1e-3
+          and sd[-1][ref.idx("c_v")] > sd[0][ref.idx("c_v")])
+    declared(report.add(cmp.Check(f"B12 through an integrated dissolution at {dis['temperature']:.0f} K "
+                                  f"({dis['steps']} Euler steps of {dt_dis:.0e} s, 1 / |lambda|max = {1 / lambda_dis:.3g} s)",
+                                  f"ledger <= {conservation:g}; the pyramids dissolve (> 1e-3), c_v rises", ok,
+                                  f"ledger {drift[0]:.3g}, per step {td[0]:.3g}, {td[1]:.3g}, {td[2]:.3g}; n_sfp fell by "
+                                  f"{fallen:.3g}", "", "eq:gate-dissolution-basal, B12",
+                                  "the pyramid alone: the bipyramid collapses at its floor gate on this file")),
+             "b12_dissolution")
+    b11_runs = [unpack(m) for m in marches[3:]]
+    rates, finite, kept = [], True, True
+    for k, (run_states, tail_) in enumerate(b11_runs):
+        finite &= bool(tail_[3] == 1.0)
+        kept &= bool(run_states[-1][ref.idx("n_sfp")] == b11["number"])
+        rates.append(-(run_states[-1][ref.idx("c_sfp")] - run_states[0][ref.idx("c_sfp")]) / durations[k] / b11["number"])
+    rates = np.array(rates)
+    x = -1.0 / (KB * np.array(b11["temperatures"]))
+    basal = run_lines(build / case["basal_executable"], parameter_file,
+                      [br.line(("energy", "sfp", float(b11["mean_size"]), -1.0)),
+                       br.line(("emit", "sfp", float(b11["mean_size"]), 573.0, f["z0_v"] * math.sqrt(f["chi"]),
+                                f["d0"] * math.exp(-f["migration_energy_v"] / (KB * 573.0))))],
+                      out / "run_basal", {})
+    binding = float(basal[0].split()[3])
+    alpha = float(basal[1].split()[0])
+    for k, (name, extra) in enumerate((("Delta E^v = 0", 0.0), ("the file's Delta E^v", f["migration_split_v"] / 6.0))):
+        r = rates[k * n_t:(k + 1) * n_t]
+        slope, intercept = np.polyfit(x, np.log(r), 1)
+        linear = float(np.abs(np.polyval([slope, intercept], x) - np.log(r)).max())
+        target = f["migration_energy_v"] + binding + extra
+        moved_rate = float(np.abs(r / now[k * n_t:(k + 1) * n_t] - 1.0).max())
+        ok = (abs(slope - target) <= b11["tolerance"] and linear < 1e-3 and moved_rate < b11["content_loss"] and finite
+              and kept and bool(np.all(np.diff(r) > 0.0)))
+        declared(report.add(cmp.Check(f"B11 Arrhenius slope of the pyramid's shrinkage, m_bar = {b11['mean_size']:g}, "
+                                      f"{name} (eV)", f"abs {b11['tolerance']}", ok,
+                                      f"{slope:.5f} (fit residual {linear:.2g}, rate moved {moved_rate:.2g}; Heun steps "
+                                      f"{', '.join(str(x) for x in b11_steps[k * n_t:(k + 1) * n_t])})",
+                                      f"{target:.5f} = E^m_v + E^b{' + Delta E^v / 6' if extra else ''}",
+                                      "eq:emission, sec:S-basal, B11")), f"b11_{'isotropic' if k == 0 else 'file'}")
+    slope_file = np.polyfit(x, np.log(rates[n_t:]), 1)[0]
+    report.add(cmp.Check("B11 without the capture efficiency's Delta E^v / 6 the file's slope would miss", "> 0.01 eV",
+                         abs(slope_file - (f["migration_energy_v"] + binding)) > b11["tolerance"],
+                         f"{abs(slope_file - (f['migration_energy_v'] + binding)):.4f}", "", "eq:Zsk, B11"))
+    kt = KB * 573.0
+    expected_now = alpha * (1.0 - math.exp(-f["e_f_v"] / kt) / math.exp(-binding / kt))
+    report.add(cmp.Check("B11 the shrinkage rate at 573 K against alpha(m_bar) [1 - e^{-(E^f_v - E^b)/kT}]",
+                         f"rel {b11['rate_tolerance']:g}", math.isclose(now_573, expected_now, rel_tol=b11["rate_tolerance"]),
+                         f"{now_573:.10g}", f"{expected_now:.10g}", "eq:emission, B11"))
+
+    # --- the stated deviation and the findings
+    cmp.not_evaluated(report, "V2 at 520 requests, not 10^3 (a deviation)", "", case["v2_note"])
+    for finding in case["findings"]:
+        cmp.not_evaluated(report, "finding", "", " ".join(finding.split()))
+    for key, label in expected.items():
+        if not any(c.expected_failure and c.expected_failure == " ".join(label.split()) for c in report.checks):
+            raise RuntimeError(f"the expected failure {key} names no check")
+    report.manifest = manifest
+    return report
+
+
+VALIDATIONS = {1: validate_pr01, 2: validate_pr02, 3: validate_pr03, 4: validate_pr04, 5: validate_pr05}
 
 
 def main() -> int:

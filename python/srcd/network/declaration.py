@@ -290,9 +290,12 @@ def declare(p7_literal: bool = False) -> list[Edge]:
             total = CONTENT[m] + CONTENT[m2]
             if total > LARGEST_MOBILE[1] and not (m == "3i" and m2 == "3i"):
                 for k in ("a1", "a2", "a3"):
-                    d = moments(k, one(1), one(total), one(total * total))
+                    # the partners, then the loop (the order of AIMMS's structure, in which the sums accumulate)
+                    d: dict[str, Amount] = {}
                     _add(d, f"c_{m}", one(-1))
                     _add(d, f"c_{m2}", one(-1))
+                    for entry, amount in moments(k, one(1), one(total), one(total * total)).items():
+                        _add(d, entry, amount)
                     edges.append(Edge(f"P6_{m}_{m2}_{k}", "P6", (m, m2), (k,), d, "tab:reduced-walk"))
 
     # P7: capture of each mobile species m at each family k (tab:reduced-walk): (0, s_k(m)|m^m|, q_capture) on k,
@@ -300,8 +303,11 @@ def declare(p7_literal: bool = False) -> list[Edge]:
     for k, polarity in FAMILIES:
         for m, content in MOBILE:
             sign = 1 if (content > 0) == (polarity > 0) else -1
-            d = moments(k, Amount(), one(sign * abs(content)), Amount.of(f"q_capture[{k},{m}]"))
-            _add(d, f"c_{m}", one(-abs(content) if p7_literal else -1))
+            # the captured species, then the family (AIMMS's order)
+            d = {f"c_{m}": one(-abs(content) if p7_literal else -1)}
+            for entry, amount in moments(k, Amount(), one(sign * abs(content)),
+                                         Amount.of(f"q_capture[{k},{m}]")).items():
+                _add(d, entry, amount)
             edges.append(Edge(f"P7_{k}_{m}", "P7", (m, k), (k,), d, "tab:reduced-walk",
                               note="" if p7_literal else "one cluster of m removed: -|m^m| read as content"))
 
@@ -338,10 +344,13 @@ def declare(p7_literal: bool = False) -> list[Edge]:
 
     # P12: the basal chain (tab:reduced-walk, eq:basal-chain, eq:coal-cp).
     for k, k2, gate in COLLAPSES:
-        d = gated(k, gate, -1)
-        for entry, amount in gated(k2, gate, 1).items():
-            renamed = Amount(tuple((s.replace(f"[{k2},", f"[{k},"), c) for s, c in amount.terms))
-            _add(d, entry, renamed)
+        # moment by moment, the tail's then the head's (AIMMS's order)
+        tail, head = gated(k, gate, -1), gated(k2, gate, 1)
+        d = {}
+        for prefix in ("n", "c", "q"):
+            _add(d, f"{prefix}_{k}", tail[f"{prefix}_{k}"])
+            amount = head[f"{prefix}_{k2}"]
+            _add(d, f"{prefix}_{k2}", Amount(tuple((s.replace(f"[{k2},", f"[{k},"), c) for s, c in amount.terms)))
         edges.append(Edge(f"P12_collapse_{k}_{k2}", "P12", (k,), (k2,), d, "tab:reduced-walk",
                           note="Theta^(j) of the tail moved to the head"))
     d = moments("cf", one(-2), Amount.of("mbar[cf]", -2), Amount.of("q_over_n[cf]", -2))

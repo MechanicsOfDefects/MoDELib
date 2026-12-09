@@ -17,6 +17,10 @@ project of the zircaloy SRCD manuscript, `srcd_migration_plan/srcd_migration_pla
 | `validation/capacitance_bem.py` | The manuscript's boundary-element computation of the capacitances (B07), copied verbatim. |
 | `validation/basal_requests.py` | PR 4's requests: the basal energies, gates, rates, emission, Gauss-Hermite rules and family averages compared with AIMMS (one list, read by the exporter and the validator). |
 | `figures/basal_energies.py`, `figures/basal_collapse_573K.py` | The manuscript's basal scripts, copied verbatim; the validation runs them and compares the first's output with `figures/basal_energies_output.txt`. |
+| `network/write_reaction_graph.py` | Writes `include/SRCD/SRCDReactionGraph.h` from the declaration (the 142 edges, their deposits and amounts, the gate kinds); `--check` exits 1 if the header differs from what it would write. |
+| `validation/kinetics_reference.py` | AIMMS's Python reference of the kinetics (each process of `tab:rag-processes` written from its equation), copied with its header; V1 of PR 5 compares each process class with it. |
+| `validation/extract_run_states.py` | Extracts the states of AIMMS's 600 nm, 100 nm and mean-field runs (trajectory means and nodal states at checkpoints 4 to 18) for PR 5's requests; needs pyarrow, run by the author. |
+| `validation/kinetics_requests.py` | PR 5's request set: admissible states under six option sets, basal-active, dissolving and small-vacancy-loop states, the run states, B04's seed (one list, read by the exporter and the validator; the bundle holds its SHA-256). |
 | `validation/export_aimms_references.py` | Writes the AIMMS reference bundles from an export of AIMMS at the pinned commit and the run records. Used by the author, who has AIMMS; run it with an interpreter on which AIMMS is not installed (`python3 -I`). |
 
 ## Building and validating
@@ -61,6 +65,10 @@ by AIMMS's own bridge (the script refuses a module whose `aimms_build_source.jso
 `validation/tests/radiation_damage/spatially_resolved_cluster_dynamics/reference/capacitances_bem.json` to the export.
 For `pr04_basal` add `--kinetics-module PATH`: AIMMS's compiled `zircaloy_kinetics_kernels`, built from the same
 export (the script refuses a module built from another source folder).
+For `pr05_kinetics` add `--kinetics-module PATH` and `--requests FILE`, the request set written by
+`kinetics_requests.py --parameters Library/SRCD/Zircaloy2_Harte_573K.txt --run-states STATES --out FILE` from the
+states of `extract_run_states.py`; the smooth closure's numbers are read from the run's provenance. The bundle is
+compressed and kept under 1 MB, which sets the request count (520).
 
 A one-ulp change is measured by moving each input of a request that is not zero (one ulp from zero turns an empty family
 into a nonempty one, another branch); a result on such a state is held to its own ulp.
