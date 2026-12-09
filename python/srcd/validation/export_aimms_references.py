@@ -22,6 +22,11 @@ Cases so far:
     four species' tensors at 50 temperatures in the crystal frame and rotated by three fixed orientations, their mean
     diffusivities and anisotropies, and the equilibrium vacancy concentration.
 
+``pr02_reaction_graph``
+    The reaction graph (PR 2): the state, the weights and every edge's tail, head, role and deposits (entry, named
+    amount, integer coefficient) of AIMMS's generated ``rate_equation_structure.json``, with the file's SHA-256. The
+    amounts' definitions are kept as AIMMS prints them; no rate is evaluated.
+
 Usage::
 
     python3 -I export_aimms_references.py --aimms-export DIR --run RUN_DIR --case pr01_derived_quantities --out DIR
@@ -86,6 +91,7 @@ def import_export(export: Path):
         if root not in Path(module.__file__).resolve().parents:
             raise RuntimeError(f"{name} was imported from {module.__file__}, not from the export {root}: run this "
                                "script with an interpreter on which AIMMS is not installed (python3 -I)")
+    modules["__export__"] = root
     return modules
 
 
@@ -219,7 +225,29 @@ def pr01_derived_quantities(modules, record: dict) -> tuple[dict, dict]:
     return arrays, values
 
 
-CASES = {"pr01_derived_quantities": pr01_derived_quantities}
+STRUCTURE = ("material_models/radiation_damage/spatially_resolved_cluster_dynamics/model/kinetics/generated/"
+             "rate_equation_structure.json")
+
+
+def pr02_reaction_graph(modules, record: dict) -> tuple[dict, dict]:
+    """AIMMS's stoichiometry, edge by edge, as the generated structure file holds it."""
+    path = modules["__export__"] / STRUCTURE
+    structure = json.loads(path.read_text(encoding="utf-8"))
+    edges = []
+    for process in structure["process_classes"]:
+        for edge in process["edges"]:
+            edges.append({"label": edge["label"], "process": process["label"], "tail": edge["tail"],
+                          "head": edge["head"], "role": edge["role"],
+                          "deposits": [[d["entry"], d["amount"], d["coefficient"]] for d in edge["deposits"]]})
+    values = {"state": structure["state"], "weights": structure["weights"], "nodes": structure["nodes"],
+              "roles": structure["roles"], "checks": structure["checks"], "edges": edges,
+              "amounts": {a["name"]: {"definition": a["definition"], "equation": a["equation"]}
+                          for a in structure["amounts"]},
+              "structure_sha256": sha256(path)}
+    return {"host_weights": np.asarray(structure["weights"]["host"], dtype=np.int64)}, values
+
+
+CASES = {"pr01_derived_quantities": pr01_derived_quantities, "pr02_reaction_graph": pr02_reaction_graph}
 
 
 def write_bundle(out: Path, case: str, arrays: dict, values: dict, sources: dict) -> None:

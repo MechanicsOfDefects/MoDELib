@@ -3,6 +3,8 @@
 
 add_executable(SRCDDerivedQuantities SRCDDerivedQuantities.cpp)
 target_link_libraries(SRCDDerivedQuantities PRIVATE MoDELibSRCD)
+add_executable(SRCDStateLayout SRCDStateLayout.cpp)
+target_link_libraries(SRCDStateLayout PRIVATE MoDELibSRCD)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
@@ -12,6 +14,12 @@ if(Python3_Interpreter_FOUND)
                      --out ${CMAKE_CURRENT_BINARY_DIR}/validation_pr01)
     set_property(TEST srcd_pr01_parameters APPEND PROPERTY LABELS "srcd;numerical")
     set_tests_properties(srcd_pr01_parameters PROPERTIES TIMEOUT 300)
+    add_test(NAME srcd_pr02_reaction_graph
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/python/srcd/validation/validate_pr.py
+                     --pr 2 --level quick --build ${CMAKE_BINARY_DIR}
+                     --out ${CMAKE_CURRENT_BINARY_DIR}/validation_pr02)
+    set_property(TEST srcd_pr02_reaction_graph APPEND PROPERTY LABELS "srcd;numerical")
+    set_tests_properties(srcd_pr02_reaction_graph PROPERTIES TIMEOUT 120)
 else()
     message(WARNING "BUILD_SRCD: no Python 3 interpreter, so the SRCD validations are not registered with CTest")
 endif()

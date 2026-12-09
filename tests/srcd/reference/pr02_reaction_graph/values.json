@@ -1,0 +1,6646 @@
+{
+ "amounts": {
+  "content_LN_a1": {
+   "definition": "mbar_k Delta_k^p_LN, k = a1",
+   "equation": "eq:coal"
+  },
+  "content_LN_a1v": {
+   "definition": "mbar_k Delta_k^p_LN, k = a1v",
+   "equation": "eq:coal"
+  },
+  "content_LN_a2": {
+   "definition": "mbar_k Delta_k^p_LN, k = a2",
+   "equation": "eq:coal"
+  },
+  "content_LN_a2v": {
+   "definition": "mbar_k Delta_k^p_LN, k = a2v",
+   "equation": "eq:coal"
+  },
+  "content_LN_a3": {
+   "definition": "mbar_k Delta_k^p_LN, k = a3",
+   "equation": "eq:coal"
+  },
+  "content_LN_a3v": {
+   "definition": "mbar_k Delta_k^p_LN, k = a3v",
+   "equation": "eq:coal"
+  },
+  "content_LN_cf": {
+   "definition": "mbar_k Delta_k^p_LN, k = cf",
+   "equation": "eq:coal"
+  },
+  "content_LN_cp": {
+   "definition": "mbar_k Delta_k^p_LN, k = cp",
+   "equation": "eq:coal"
+  },
+  "gated_c_a1_cascade": {
+   "definition": "c_k itself, k = a1: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_c_a1_gb": {
+   "definition": "Theta^(1)_k(m_gb(x)) c_k, k = a1: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_c_a1_van": {
+   "definition": "[1 - Theta^(1)_k(m_van)] c_k, k = a1: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_c_a1v_cascade": {
+   "definition": "c_k itself, k = a1v: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_c_a1v_gb": {
+   "definition": "Theta^(1)_k(m_gb(x)) c_k, k = a1v: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_c_a1v_rem": {
+   "definition": "[1 - Theta^(1)_k(m_rem)] c_k, k = a1v, m_rem = 2: the fraction of loops of one or two vacancies",
+   "equation": "eq:gate-removal-vacancy-loops"
+  },
+  "gated_c_a1v_van": {
+   "definition": "[1 - Theta^(1)_k(m_van)] c_k, k = a1v: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_c_a2_cascade": {
+   "definition": "c_k itself, k = a2: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_c_a2_gb": {
+   "definition": "Theta^(1)_k(m_gb(x)) c_k, k = a2: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_c_a2_van": {
+   "definition": "[1 - Theta^(1)_k(m_van)] c_k, k = a2: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_c_a2v_cascade": {
+   "definition": "c_k itself, k = a2v: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_c_a2v_gb": {
+   "definition": "Theta^(1)_k(m_gb(x)) c_k, k = a2v: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_c_a2v_rem": {
+   "definition": "[1 - Theta^(1)_k(m_rem)] c_k, k = a2v, m_rem = 2: the fraction of loops of one or two vacancies",
+   "equation": "eq:gate-removal-vacancy-loops"
+  },
+  "gated_c_a2v_van": {
+   "definition": "[1 - Theta^(1)_k(m_van)] c_k, k = a2v: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_c_a3_cascade": {
+   "definition": "c_k itself, k = a3: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_c_a3_gb": {
+   "definition": "Theta^(1)_k(m_gb(x)) c_k, k = a3: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_c_a3_van": {
+   "definition": "[1 - Theta^(1)_k(m_van)] c_k, k = a3: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_c_a3v_cascade": {
+   "definition": "c_k itself, k = a3v: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_c_a3v_gb": {
+   "definition": "Theta^(1)_k(m_gb(x)) c_k, k = a3v: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_c_a3v_rem": {
+   "definition": "[1 - Theta^(1)_k(m_rem)] c_k, k = a3v, m_rem = 2: the fraction of loops of one or two vacancies",
+   "equation": "eq:gate-removal-vacancy-loops"
+  },
+  "gated_c_a3v_van": {
+   "definition": "[1 - Theta^(1)_k(m_van)] c_k, k = a3v: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_c_cf_cascade": {
+   "definition": "c_k itself, k = cf: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_c_cf_gb": {
+   "definition": "Theta^(1)_k(m_gb(x)) c_k, k = cf: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_c_cf_rem": {
+   "definition": "[1 - Theta^(1)_k(m_rem)] c_k, k = cf, m_rem = 2: the fraction of loops of one or two vacancies",
+   "equation": "eq:gate-removal-vacancy-loops"
+  },
+  "gated_c_cf_van": {
+   "definition": "[1 - Theta^(1)_k(m_van)] c_k, k = cf: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_c_cp_cascade": {
+   "definition": "c_k itself, k = cp: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_c_cp_gb": {
+   "definition": "Theta^(1)_k(m_gb(x)) c_k, k = cp: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_c_cp_rem": {
+   "definition": "[1 - Theta^(1)_k(m_rem)] c_k, k = cp, m_rem = 2: the fraction of loops of one or two vacancies",
+   "equation": "eq:gate-removal-vacancy-loops"
+  },
+  "gated_c_cp_van": {
+   "definition": "[1 - Theta^(1)_k(m_van)] c_k, k = cp: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_c_sfbp_bcol": {
+   "definition": "Theta^(1)_k(m*_bcol) c_k, k = sfbp: the fraction of moment 1 above the gate",
+   "equation": "eq:gate"
+  },
+  "gated_c_sfbp_dis": {
+   "definition": "[1 - Theta^(1)_k(m_dis,k)] c_k, k = sfbp: the fraction below the minimum stable size",
+   "equation": "eq:gate-dissolution-basal"
+  },
+  "gated_c_sfp_col": {
+   "definition": "Theta^(1)_k(m*_col) c_k, k = sfp: the fraction of moment 1 above the gate",
+   "equation": "eq:gate"
+  },
+  "gated_c_sfp_dis": {
+   "definition": "[1 - Theta^(1)_k(m_dis,k)] c_k, k = sfp: the fraction below the minimum stable size",
+   "equation": "eq:gate-dissolution-basal"
+  },
+  "gated_n_a1_cascade": {
+   "definition": "n_k itself, k = a1: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_n_a1_gb": {
+   "definition": "Theta^(0)_k(m_gb(x)) n_k, k = a1: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_n_a1_van": {
+   "definition": "[1 - Theta^(0)_k(m_van)] n_k, k = a1: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_n_a1v_cascade": {
+   "definition": "n_k itself, k = a1v: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_n_a1v_gb": {
+   "definition": "Theta^(0)_k(m_gb(x)) n_k, k = a1v: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_n_a1v_rem": {
+   "definition": "[1 - Theta^(0)_k(m_rem)] n_k, k = a1v, m_rem = 2: the fraction of loops of one or two vacancies",
+   "equation": "eq:gate-removal-vacancy-loops"
+  },
+  "gated_n_a1v_van": {
+   "definition": "[1 - Theta^(0)_k(m_van)] n_k, k = a1v: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_n_a2_cascade": {
+   "definition": "n_k itself, k = a2: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_n_a2_gb": {
+   "definition": "Theta^(0)_k(m_gb(x)) n_k, k = a2: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_n_a2_van": {
+   "definition": "[1 - Theta^(0)_k(m_van)] n_k, k = a2: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_n_a2v_cascade": {
+   "definition": "n_k itself, k = a2v: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_n_a2v_gb": {
+   "definition": "Theta^(0)_k(m_gb(x)) n_k, k = a2v: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_n_a2v_rem": {
+   "definition": "[1 - Theta^(0)_k(m_rem)] n_k, k = a2v, m_rem = 2: the fraction of loops of one or two vacancies",
+   "equation": "eq:gate-removal-vacancy-loops"
+  },
+  "gated_n_a2v_van": {
+   "definition": "[1 - Theta^(0)_k(m_van)] n_k, k = a2v: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_n_a3_cascade": {
+   "definition": "n_k itself, k = a3: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_n_a3_gb": {
+   "definition": "Theta^(0)_k(m_gb(x)) n_k, k = a3: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_n_a3_van": {
+   "definition": "[1 - Theta^(0)_k(m_van)] n_k, k = a3: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_n_a3v_cascade": {
+   "definition": "n_k itself, k = a3v: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_n_a3v_gb": {
+   "definition": "Theta^(0)_k(m_gb(x)) n_k, k = a3v: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_n_a3v_rem": {
+   "definition": "[1 - Theta^(0)_k(m_rem)] n_k, k = a3v, m_rem = 2: the fraction of loops of one or two vacancies",
+   "equation": "eq:gate-removal-vacancy-loops"
+  },
+  "gated_n_a3v_van": {
+   "definition": "[1 - Theta^(0)_k(m_van)] n_k, k = a3v: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_n_cf_cascade": {
+   "definition": "n_k itself, k = cf: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_n_cf_gb": {
+   "definition": "Theta^(0)_k(m_gb(x)) n_k, k = cf: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_n_cf_rem": {
+   "definition": "[1 - Theta^(0)_k(m_rem)] n_k, k = cf, m_rem = 2: the fraction of loops of one or two vacancies",
+   "equation": "eq:gate-removal-vacancy-loops"
+  },
+  "gated_n_cf_van": {
+   "definition": "[1 - Theta^(0)_k(m_van)] n_k, k = cf: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_n_cp_cascade": {
+   "definition": "n_k itself, k = cp: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_n_cp_gb": {
+   "definition": "Theta^(0)_k(m_gb(x)) n_k, k = cp: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_n_cp_rem": {
+   "definition": "[1 - Theta^(0)_k(m_rem)] n_k, k = cp, m_rem = 2: the fraction of loops of one or two vacancies",
+   "equation": "eq:gate-removal-vacancy-loops"
+  },
+  "gated_n_cp_van": {
+   "definition": "[1 - Theta^(0)_k(m_van)] n_k, k = cp: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_n_sfbp_bcol": {
+   "definition": "Theta^(0)_k(m*_bcol) n_k, k = sfbp: the fraction of moment 0 above the gate",
+   "equation": "eq:gate"
+  },
+  "gated_n_sfbp_dis": {
+   "definition": "[1 - Theta^(0)_k(m_dis,k)] n_k, k = sfbp: the fraction below the minimum stable size",
+   "equation": "eq:gate-dissolution-basal"
+  },
+  "gated_n_sfp_col": {
+   "definition": "Theta^(0)_k(m*_col) n_k, k = sfp: the fraction of moment 0 above the gate",
+   "equation": "eq:gate"
+  },
+  "gated_n_sfp_dis": {
+   "definition": "[1 - Theta^(0)_k(m_dis,k)] n_k, k = sfp: the fraction below the minimum stable size",
+   "equation": "eq:gate-dissolution-basal"
+  },
+  "gated_q_a1_cascade": {
+   "definition": "q_k itself, k = a1: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_q_a1_gb": {
+   "definition": "Theta^(2)_k(m_gb(x)) q_k, k = a1: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_q_a1_van": {
+   "definition": "[1 - Theta^(2)_k(m_van)] q_k, k = a1: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_q_a1v_cascade": {
+   "definition": "q_k itself, k = a1v: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_q_a1v_gb": {
+   "definition": "Theta^(2)_k(m_gb(x)) q_k, k = a1v: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_q_a1v_rem": {
+   "definition": "[1 - Theta^(2)_k(m_rem)] q_k, k = a1v, m_rem = 2: the fraction of loops of one or two vacancies",
+   "equation": "eq:gate-removal-vacancy-loops"
+  },
+  "gated_q_a1v_van": {
+   "definition": "[1 - Theta^(2)_k(m_van)] q_k, k = a1v: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_q_a2_cascade": {
+   "definition": "q_k itself, k = a2: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_q_a2_gb": {
+   "definition": "Theta^(2)_k(m_gb(x)) q_k, k = a2: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_q_a2_van": {
+   "definition": "[1 - Theta^(2)_k(m_van)] q_k, k = a2: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_q_a2v_cascade": {
+   "definition": "q_k itself, k = a2v: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_q_a2v_gb": {
+   "definition": "Theta^(2)_k(m_gb(x)) q_k, k = a2v: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_q_a2v_rem": {
+   "definition": "[1 - Theta^(2)_k(m_rem)] q_k, k = a2v, m_rem = 2: the fraction of loops of one or two vacancies",
+   "equation": "eq:gate-removal-vacancy-loops"
+  },
+  "gated_q_a2v_van": {
+   "definition": "[1 - Theta^(2)_k(m_van)] q_k, k = a2v: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_q_a3_cascade": {
+   "definition": "q_k itself, k = a3: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_q_a3_gb": {
+   "definition": "Theta^(2)_k(m_gb(x)) q_k, k = a3: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_q_a3_van": {
+   "definition": "[1 - Theta^(2)_k(m_van)] q_k, k = a3: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_q_a3v_cascade": {
+   "definition": "q_k itself, k = a3v: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_q_a3v_gb": {
+   "definition": "Theta^(2)_k(m_gb(x)) q_k, k = a3v: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_q_a3v_rem": {
+   "definition": "[1 - Theta^(2)_k(m_rem)] q_k, k = a3v, m_rem = 2: the fraction of loops of one or two vacancies",
+   "equation": "eq:gate-removal-vacancy-loops"
+  },
+  "gated_q_a3v_van": {
+   "definition": "[1 - Theta^(2)_k(m_van)] q_k, k = a3v: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_q_cf_cascade": {
+   "definition": "q_k itself, k = cf: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_q_cf_gb": {
+   "definition": "Theta^(2)_k(m_gb(x)) q_k, k = cf: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_q_cf_rem": {
+   "definition": "[1 - Theta^(2)_k(m_rem)] q_k, k = cf, m_rem = 2: the fraction of loops of one or two vacancies",
+   "equation": "eq:gate-removal-vacancy-loops"
+  },
+  "gated_q_cf_van": {
+   "definition": "[1 - Theta^(2)_k(m_van)] q_k, k = cf: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_q_cp_cascade": {
+   "definition": "q_k itself, k = cp: a cascade takes the whole loop, so the gate is 1",
+   "equation": "eq:cascade-dissolution"
+  },
+  "gated_q_cp_gb": {
+   "definition": "Theta^(2)_k(m_gb(x)) q_k, k = cp: the fraction above the boundary gate",
+   "equation": "eq:gate-removal"
+  },
+  "gated_q_cp_rem": {
+   "definition": "[1 - Theta^(2)_k(m_rem)] q_k, k = cp, m_rem = 2: the fraction of loops of one or two vacancies",
+   "equation": "eq:gate-removal-vacancy-loops"
+  },
+  "gated_q_cp_van": {
+   "definition": "[1 - Theta^(2)_k(m_van)] q_k, k = cp: the fraction below m_van",
+   "equation": "eq:gate-removal"
+  },
+  "gated_q_sfbp_bcol": {
+   "definition": "Theta^(2)_k(m*_bcol) q_k, k = sfbp: the fraction of moment 2 above the gate",
+   "equation": "eq:gate"
+  },
+  "gated_q_sfbp_dis": {
+   "definition": "[1 - Theta^(2)_k(m_dis,k)] q_k, k = sfbp: the fraction below the minimum stable size",
+   "equation": "eq:gate-dissolution-basal"
+  },
+  "gated_q_sfp_col": {
+   "definition": "Theta^(2)_k(m*_col) q_k, k = sfp: the fraction of moment 2 above the gate",
+   "equation": "eq:gate"
+  },
+  "gated_q_sfp_dis": {
+   "definition": "[1 - Theta^(2)_k(m_dis,k)] q_k, k = sfp: the fraction below the minimum stable size",
+   "equation": "eq:gate-dissolution-basal"
+  },
+  "knocked_c_a1": {
+   "definition": "(1 - f_keep) c_k, k = a1: the content a knocked-down loop loses",
+   "equation": "eq:cascade-renucleation"
+  },
+  "knocked_c_a1v": {
+   "definition": "(1 - f_keep) c_k, k = a1v: the content a knocked-down loop loses",
+   "equation": "eq:cascade-renucleation"
+  },
+  "knocked_c_a2": {
+   "definition": "(1 - f_keep) c_k, k = a2: the content a knocked-down loop loses",
+   "equation": "eq:cascade-renucleation"
+  },
+  "knocked_c_a2v": {
+   "definition": "(1 - f_keep) c_k, k = a2v: the content a knocked-down loop loses",
+   "equation": "eq:cascade-renucleation"
+  },
+  "knocked_c_a3": {
+   "definition": "(1 - f_keep) c_k, k = a3: the content a knocked-down loop loses",
+   "equation": "eq:cascade-renucleation"
+  },
+  "knocked_c_a3v": {
+   "definition": "(1 - f_keep) c_k, k = a3v: the content a knocked-down loop loses",
+   "equation": "eq:cascade-renucleation"
+  },
+  "knocked_c_cf": {
+   "definition": "(1 - f_keep) c_k, k = cf: the content a knocked-down loop loses",
+   "equation": "eq:cascade-renucleation"
+  },
+  "knocked_c_cp": {
+   "definition": "(1 - f_keep) c_k, k = cp: the content a knocked-down loop loses",
+   "equation": "eq:cascade-renucleation"
+  },
+  "knocked_q_a1": {
+   "definition": "(1 - f_keep^2) q_k, k = a1: its second moment, for m -> f_keep m",
+   "equation": "eq:cascade-renucleation"
+  },
+  "knocked_q_a1v": {
+   "definition": "(1 - f_keep^2) q_k, k = a1v: its second moment, for m -> f_keep m",
+   "equation": "eq:cascade-renucleation"
+  },
+  "knocked_q_a2": {
+   "definition": "(1 - f_keep^2) q_k, k = a2: its second moment, for m -> f_keep m",
+   "equation": "eq:cascade-renucleation"
+  },
+  "knocked_q_a2v": {
+   "definition": "(1 - f_keep^2) q_k, k = a2v: its second moment, for m -> f_keep m",
+   "equation": "eq:cascade-renucleation"
+  },
+  "knocked_q_a3": {
+   "definition": "(1 - f_keep^2) q_k, k = a3: its second moment, for m -> f_keep m",
+   "equation": "eq:cascade-renucleation"
+  },
+  "knocked_q_a3v": {
+   "definition": "(1 - f_keep^2) q_k, k = a3v: its second moment, for m -> f_keep m",
+   "equation": "eq:cascade-renucleation"
+  },
+  "knocked_q_cf": {
+   "definition": "(1 - f_keep^2) q_k, k = cf: its second moment, for m -> f_keep m",
+   "equation": "eq:cascade-renucleation"
+  },
+  "knocked_q_cp": {
+   "definition": "(1 - f_keep^2) q_k, k = cp: its second moment, for m -> f_keep m",
+   "equation": "eq:cascade-renucleation"
+  },
+  "m_min_a1": {
+   "definition": "m^min_k = M_i + 1, k = a1",
+   "equation": "eq:bin-def"
+  },
+  "m_min_a1_squared": {
+   "definition": "(m^min_k)^2, k = a1",
+   "equation": "eq:bin-def"
+  },
+  "m_min_a1v": {
+   "definition": "m^min_k = M_v + 1, k = a1v",
+   "equation": "eq:bin-def"
+  },
+  "m_min_a1v_squared": {
+   "definition": "(m^min_k)^2, k = a1v",
+   "equation": "eq:bin-def"
+  },
+  "m_min_a2": {
+   "definition": "m^min_k = M_i + 1, k = a2",
+   "equation": "eq:bin-def"
+  },
+  "m_min_a2_squared": {
+   "definition": "(m^min_k)^2, k = a2",
+   "equation": "eq:bin-def"
+  },
+  "m_min_a2v": {
+   "definition": "m^min_k = M_v + 1, k = a2v",
+   "equation": "eq:bin-def"
+  },
+  "m_min_a2v_squared": {
+   "definition": "(m^min_k)^2, k = a2v",
+   "equation": "eq:bin-def"
+  },
+  "m_min_a3": {
+   "definition": "m^min_k = M_i + 1, k = a3",
+   "equation": "eq:bin-def"
+  },
+  "m_min_a3_squared": {
+   "definition": "(m^min_k)^2, k = a3",
+   "equation": "eq:bin-def"
+  },
+  "m_min_a3v": {
+   "definition": "m^min_k = M_v + 1, k = a3v",
+   "equation": "eq:bin-def"
+  },
+  "m_min_a3v_squared": {
+   "definition": "(m^min_k)^2, k = a3v",
+   "equation": "eq:bin-def"
+  },
+  "m_min_cf": {
+   "definition": "m^min_k = m_col_star, k = cf",
+   "equation": "eq:bin-def"
+  },
+  "m_min_cf_squared": {
+   "definition": "(m^min_k)^2, k = cf",
+   "equation": "eq:bin-def"
+  },
+  "m_min_cp": {
+   "definition": "m^min_k = min(m_bcol_star, 2 m_col_star), k = cp",
+   "equation": "eq:bin-def"
+  },
+  "m_min_cp_squared": {
+   "definition": "(m^min_k)^2, k = cp",
+   "equation": "eq:bin-def"
+  },
+  "m_min_sfbp": {
+   "definition": "m^min_k = M_v + 1, k = sfbp",
+   "equation": "eq:bin-def"
+  },
+  "m_min_sfbp_squared": {
+   "definition": "(m^min_k)^2, k = sfbp",
+   "equation": "eq:bin-def"
+  },
+  "m_min_sfp": {
+   "definition": "m^min_k = M_v + 1, k = sfp",
+   "equation": "eq:bin-def"
+  },
+  "m_min_sfp_squared": {
+   "definition": "(m^min_k)^2, k = sfp",
+   "equation": "eq:bin-def"
+  },
+  "m_nuc_a": {
+   "definition": "m^nuc_a (prismatic) or m^nuc_c (basal chain), Table F.11",
+   "equation": "eq:nuc"
+  },
+  "m_nuc_a_squared": {
+   "definition": "(m_nuc_a)^2",
+   "equation": "eq:nuc"
+  },
+  "m_nuc_c": {
+   "definition": "m^nuc_a (prismatic) or m^nuc_c (basal chain), Table F.11",
+   "equation": "eq:nuc"
+  },
+  "m_nuc_c_squared": {
+   "definition": "(m_nuc_c)^2",
+   "equation": "eq:nuc"
+  },
+  "mbar_cf": {
+   "definition": "c_cf / n_cf",
+   "equation": "eq:coal-cp"
+  },
+  "mbar_squared_cf": {
+   "definition": "(c_cf / n_cf)^2",
+   "equation": "eq:coal-cp"
+  },
+  "network_density_squared": {
+   "definition": "rho_N^2",
+   "equation": "eq:rhoN-rad"
+  },
+  "network_excess": {
+   "definition": "rho_N - rho_N^0(T), rho_N^0(T) of eq:rhoN0-T",
+   "equation": "eq:rhoN"
+  },
+  "one": {
+   "definition": "1",
+   "equation": "Eq. nu"
+  },
+  "perimeter_LN_a1": {
+   "definition": "c_rhoN 2 pi R_k Delta_k^(p_LN/2 - 1/8) / Omega, k = a1",
+   "equation": "eq:rhoN"
+  },
+  "perimeter_LN_a1v": {
+   "definition": "c_rhoN 2 pi R_k Delta_k^(p_LN/2 - 1/8) / Omega, k = a1v",
+   "equation": "eq:rhoN"
+  },
+  "perimeter_LN_a2": {
+   "definition": "c_rhoN 2 pi R_k Delta_k^(p_LN/2 - 1/8) / Omega, k = a2",
+   "equation": "eq:rhoN"
+  },
+  "perimeter_LN_a2v": {
+   "definition": "c_rhoN 2 pi R_k Delta_k^(p_LN/2 - 1/8) / Omega, k = a2v",
+   "equation": "eq:rhoN"
+  },
+  "perimeter_LN_a3": {
+   "definition": "c_rhoN 2 pi R_k Delta_k^(p_LN/2 - 1/8) / Omega, k = a3",
+   "equation": "eq:rhoN"
+  },
+  "perimeter_LN_a3v": {
+   "definition": "c_rhoN 2 pi R_k Delta_k^(p_LN/2 - 1/8) / Omega, k = a3v",
+   "equation": "eq:rhoN"
+  },
+  "perimeter_LN_cf": {
+   "definition": "c_rhoN 2 pi R_k Delta_k^(p_LN/2 - 1/8) / Omega, k = cf",
+   "equation": "eq:rhoN"
+  },
+  "perimeter_LN_cp": {
+   "definition": "c_rhoN 2 pi R_k Delta_k^(p_LN/2 - 1/8) / Omega, k = cp",
+   "equation": "eq:rhoN"
+  },
+  "q_LN_a1": {
+   "definition": "Delta_k mbar_k^2 Delta_k^(2 p_LN), k = a1",
+   "equation": "eq:coal"
+  },
+  "q_LN_a1v": {
+   "definition": "Delta_k mbar_k^2 Delta_k^(2 p_LN), k = a1v",
+   "equation": "eq:coal"
+  },
+  "q_LN_a2": {
+   "definition": "Delta_k mbar_k^2 Delta_k^(2 p_LN), k = a2",
+   "equation": "eq:coal"
+  },
+  "q_LN_a2v": {
+   "definition": "Delta_k mbar_k^2 Delta_k^(2 p_LN), k = a2v",
+   "equation": "eq:coal"
+  },
+  "q_LN_a3": {
+   "definition": "Delta_k mbar_k^2 Delta_k^(2 p_LN), k = a3",
+   "equation": "eq:coal"
+  },
+  "q_LN_a3v": {
+   "definition": "Delta_k mbar_k^2 Delta_k^(2 p_LN), k = a3v",
+   "equation": "eq:coal"
+  },
+  "q_LN_cf": {
+   "definition": "Delta_k mbar_k^2 Delta_k^(2 p_LN), k = cf",
+   "equation": "eq:coal"
+  },
+  "q_LN_cp": {
+   "definition": "Delta_k mbar_k^2 Delta_k^(2 p_LN), k = cp",
+   "equation": "eq:coal"
+  },
+  "q_capture_a1_2i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = +1, |m^m| = 2, k = a1",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a1_3i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = +1, |m^m| = 3, k = a1",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a1_i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = +1, |m^m| = 1, k = a1",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a1_v": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 1, k = a1",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a1v_2i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 2, k = a1v",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a1v_3i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 3, k = a1v",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a1v_i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 1, k = a1v",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a1v_v": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = +1, |m^m| = 1, k = a1v",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a2_2i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = +1, |m^m| = 2, k = a2",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a2_3i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = +1, |m^m| = 3, k = a2",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a2_i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = +1, |m^m| = 1, k = a2",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a2_v": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 1, k = a2",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a2v_2i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 2, k = a2v",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a2v_3i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 3, k = a2v",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a2v_i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 1, k = a2v",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a2v_v": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = +1, |m^m| = 1, k = a2v",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a3_2i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = +1, |m^m| = 2, k = a3",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a3_3i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = +1, |m^m| = 3, k = a3",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a3_i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = +1, |m^m| = 1, k = a3",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a3_v": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 1, k = a3",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a3v_2i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 2, k = a3v",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a3v_3i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 3, k = a3v",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a3v_i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 1, k = a3v",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_a3v_v": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = +1, |m^m| = 1, k = a3v",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_cf_2i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 2, k = cf",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_cf_3i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 3, k = cf",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_cf_i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 1, k = cf",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_cf_v": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = +1, |m^m| = 1, k = cf",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_cp_2i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 2, k = cp",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_cp_3i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 3, k = cp",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_cp_i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 1, k = cp",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_cp_v": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = +1, |m^m| = 1, k = cp",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_sfbp_2i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 2, k = sfbp",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_sfbp_3i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 3, k = sfbp",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_sfbp_i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 1, k = sfbp",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_sfbp_v": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = +1, |m^m| = 1, k = sfbp",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_sfp_2i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 2, k = sfp",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_sfp_3i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 3, k = sfp",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_sfp_i": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = -1, |m^m| = 1, k = sfp",
+   "equation": "eq:q-FP"
+  },
+  "q_capture_sfp_v": {
+   "definition": "2 varsigma |m^m| mbar_k Delta_k^(1/2) + |m^m|^2 with varsigma = +1, |m^m| = 1, k = sfp",
+   "equation": "eq:q-FP"
+  },
+  "q_emission_a1": {
+   "definition": "2 chi_k mbar_k Delta_k^(1/2) + 1 with chi_k = +1, k = a1",
+   "equation": "eq:q-FP"
+  },
+  "q_emission_a1v": {
+   "definition": "2 chi_k mbar_k Delta_k^(1/2) + 1 with chi_k = -1, k = a1v",
+   "equation": "eq:q-FP"
+  },
+  "q_emission_a2": {
+   "definition": "2 chi_k mbar_k Delta_k^(1/2) + 1 with chi_k = +1, k = a2",
+   "equation": "eq:q-FP"
+  },
+  "q_emission_a2v": {
+   "definition": "2 chi_k mbar_k Delta_k^(1/2) + 1 with chi_k = -1, k = a2v",
+   "equation": "eq:q-FP"
+  },
+  "q_emission_a3": {
+   "definition": "2 chi_k mbar_k Delta_k^(1/2) + 1 with chi_k = +1, k = a3",
+   "equation": "eq:q-FP"
+  },
+  "q_emission_a3v": {
+   "definition": "2 chi_k mbar_k Delta_k^(1/2) + 1 with chi_k = -1, k = a3v",
+   "equation": "eq:q-FP"
+  },
+  "q_emission_cf": {
+   "definition": "2 chi_k mbar_k Delta_k^(1/2) + 1 with chi_k = -1, k = cf",
+   "equation": "eq:q-FP"
+  },
+  "q_emission_cp": {
+   "definition": "2 chi_k mbar_k Delta_k^(1/2) + 1 with chi_k = -1, k = cp",
+   "equation": "eq:q-FP"
+  },
+  "q_emission_sfbp": {
+   "definition": "2 chi_k mbar_k Delta_k^(1/2) + 1 with chi_k = -1, k = sfbp",
+   "equation": "eq:q-FP"
+  },
+  "q_emission_sfp": {
+   "definition": "2 chi_k mbar_k Delta_k^(1/2) + 1 with chi_k = -1, k = sfp",
+   "equation": "eq:q-FP"
+  },
+  "q_joined_a1": {
+   "definition": "2 m^nuc_k mbar_k + (m^nuc_k)^2, k = a1",
+   "equation": "eq:nuc-shadow-kept"
+  },
+  "q_joined_a1v": {
+   "definition": "2 m^nuc_k mbar_k + (m^nuc_k)^2, k = a1v",
+   "equation": "eq:nuc-shadow-kept"
+  },
+  "q_joined_a2": {
+   "definition": "2 m^nuc_k mbar_k + (m^nuc_k)^2, k = a2",
+   "equation": "eq:nuc-shadow-kept"
+  },
+  "q_joined_a2v": {
+   "definition": "2 m^nuc_k mbar_k + (m^nuc_k)^2, k = a2v",
+   "equation": "eq:nuc-shadow-kept"
+  },
+  "q_joined_a3": {
+   "definition": "2 m^nuc_k mbar_k + (m^nuc_k)^2, k = a3",
+   "equation": "eq:nuc-shadow-kept"
+  },
+  "q_joined_a3v": {
+   "definition": "2 m^nuc_k mbar_k + (m^nuc_k)^2, k = a3v",
+   "equation": "eq:nuc-shadow-kept"
+  },
+  "q_joined_sfbp": {
+   "definition": "2 m^nuc_k mbar_k + (m^nuc_k)^2, k = sfbp",
+   "equation": "eq:nuc-shadow-kept"
+  },
+  "q_joined_sfp": {
+   "definition": "2 m^nuc_k mbar_k + (m^nuc_k)^2, k = sfp",
+   "equation": "eq:nuc-shadow-kept"
+  },
+  "q_over_n_a1": {
+   "definition": "q_k / n_k = Delta_k mbar_k^2, k = a1",
+   "equation": "eq:coal"
+  },
+  "q_over_n_a1v": {
+   "definition": "q_k / n_k = Delta_k mbar_k^2, k = a1v",
+   "equation": "eq:coal"
+  },
+  "q_over_n_a2": {
+   "definition": "q_k / n_k = Delta_k mbar_k^2, k = a2",
+   "equation": "eq:coal"
+  },
+  "q_over_n_a2v": {
+   "definition": "q_k / n_k = Delta_k mbar_k^2, k = a2v",
+   "equation": "eq:coal"
+  },
+  "q_over_n_a3": {
+   "definition": "q_k / n_k = Delta_k mbar_k^2, k = a3",
+   "equation": "eq:coal"
+  },
+  "q_over_n_a3v": {
+   "definition": "q_k / n_k = Delta_k mbar_k^2, k = a3v",
+   "equation": "eq:coal"
+  },
+  "q_over_n_cf": {
+   "definition": "q_k / n_k = Delta_k mbar_k^2, k = cf",
+   "equation": "eq:coal"
+  },
+  "q_over_n_cp": {
+   "definition": "q_k / n_k = Delta_k mbar_k^2, k = cp",
+   "equation": "eq:coal"
+  }
+ },
+ "checks": {
+  "amount_count": 234,
+  "edge_count": 169,
+  "every_edge_closes_the_ledgers": true,
+  "internal_edges_conserve_host_weight": true,
+  "max_abs_host_weight_balance_internal": 0,
+  "max_abs_ledger_balance": 0,
+  "sink_classes": [
+   "P10",
+   "P11",
+   "P13",
+   "P14"
+  ],
+  "source_classes": [
+   "P4",
+   "P5",
+   "P11",
+   "P13"
+  ],
+  "source_or_sink_edges_that_change_nothing": []
+ },
+ "edges": [
+  {
+   "deposits": [
+    [
+     "c_v",
+     "one",
+     -1
+    ],
+    [
+     "c_i",
+     "one",
+     -1
+    ],
+    [
+     "recombination_v",
+     "one",
+     1
+    ],
+    [
+     "recombination_i",
+     "one",
+     1
+    ]
+   ],
+   "head": [],
+   "label": "P1_v_i",
+   "process": "P1",
+   "role": "internal",
+   "tail": [
+    "v",
+    "i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_v",
+     "one",
+     -1
+    ],
+    [
+     "c_2i",
+     "one",
+     -1
+    ],
+    [
+     "c_i",
+     "one",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     1
+    ],
+    [
+     "recombination_i",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "i"
+   ],
+   "label": "P1_v_2i",
+   "process": "P1",
+   "role": "internal",
+   "tail": [
+    "v",
+    "2i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_v",
+     "one",
+     -1
+    ],
+    [
+     "c_3i",
+     "one",
+     -1
+    ],
+    [
+     "c_2i",
+     "one",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     1
+    ],
+    [
+     "recombination_i",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "2i"
+   ],
+   "label": "P1_v_3i",
+   "process": "P1",
+   "role": "internal",
+   "tail": [
+    "v",
+    "3i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_i",
+     "one",
+     -2
+    ],
+    [
+     "c_2i",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "2i"
+   ],
+   "label": "P2_i_i",
+   "process": "P2",
+   "role": "internal",
+   "tail": [
+    "i",
+    "i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_i",
+     "one",
+     -1
+    ],
+    [
+     "c_2i",
+     "one",
+     -1
+    ],
+    [
+     "c_3i",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "3i"
+   ],
+   "label": "P2_i_2i",
+   "process": "P2",
+   "role": "internal",
+   "tail": [
+    "i",
+    "2i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_2i",
+     "one",
+     -1
+    ],
+    [
+     "c_i",
+     "one",
+     2
+    ]
+   ],
+   "head": [
+    "i",
+    "i"
+   ],
+   "label": "P3_2i",
+   "process": "P3",
+   "role": "internal",
+   "tail": [
+    "2i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_3i",
+     "one",
+     -1
+    ],
+    [
+     "c_i",
+     "one",
+     1
+    ],
+    [
+     "c_2i",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "i",
+    "2i"
+   ],
+   "label": "P3_3i",
+   "process": "P3",
+   "role": "internal",
+   "tail": [
+    "3i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_v",
+     "one",
+     1
+    ],
+    [
+     "production_v",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P4_cascade_v",
+   "process": "P4",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_i",
+     "one",
+     1
+    ],
+    [
+     "production_i",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "i"
+   ],
+   "label": "P4_cascade_i",
+   "process": "P4",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_2i",
+     "one",
+     1
+    ],
+    [
+     "production_i",
+     "one",
+     2
+    ]
+   ],
+   "head": [
+    "2i"
+   ],
+   "label": "P4_cascade_2i",
+   "process": "P4",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_3i",
+     "one",
+     1
+    ],
+    [
+     "production_i",
+     "one",
+     3
+    ]
+   ],
+   "head": [
+    "3i"
+   ],
+   "label": "P4_cascade_3i",
+   "process": "P4",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a1",
+     "one",
+     1
+    ],
+    [
+     "c_a1",
+     "m_nuc_a",
+     1
+    ],
+    [
+     "q_a1",
+     "m_nuc_a_squared",
+     1
+    ],
+    [
+     "production_i",
+     "m_nuc_a",
+     1
+    ]
+   ],
+   "head": [
+    "a1"
+   ],
+   "label": "P5_cascade_a1",
+   "process": "P5",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a2",
+     "one",
+     1
+    ],
+    [
+     "c_a2",
+     "m_nuc_a",
+     1
+    ],
+    [
+     "q_a2",
+     "m_nuc_a_squared",
+     1
+    ],
+    [
+     "production_i",
+     "m_nuc_a",
+     1
+    ]
+   ],
+   "head": [
+    "a2"
+   ],
+   "label": "P5_cascade_a2",
+   "process": "P5",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a3",
+     "one",
+     1
+    ],
+    [
+     "c_a3",
+     "m_nuc_a",
+     1
+    ],
+    [
+     "q_a3",
+     "m_nuc_a_squared",
+     1
+    ],
+    [
+     "production_i",
+     "m_nuc_a",
+     1
+    ]
+   ],
+   "head": [
+    "a3"
+   ],
+   "label": "P5_cascade_a3",
+   "process": "P5",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a1v",
+     "one",
+     1
+    ],
+    [
+     "c_a1v",
+     "m_nuc_a",
+     1
+    ],
+    [
+     "q_a1v",
+     "m_nuc_a_squared",
+     1
+    ],
+    [
+     "production_v",
+     "m_nuc_a",
+     1
+    ]
+   ],
+   "head": [
+    "a1v"
+   ],
+   "label": "P5_cascade_a1v",
+   "process": "P5",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a2v",
+     "one",
+     1
+    ],
+    [
+     "c_a2v",
+     "m_nuc_a",
+     1
+    ],
+    [
+     "q_a2v",
+     "m_nuc_a_squared",
+     1
+    ],
+    [
+     "production_v",
+     "m_nuc_a",
+     1
+    ]
+   ],
+   "head": [
+    "a2v"
+   ],
+   "label": "P5_cascade_a2v",
+   "process": "P5",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a3v",
+     "one",
+     1
+    ],
+    [
+     "c_a3v",
+     "m_nuc_a",
+     1
+    ],
+    [
+     "q_a3v",
+     "m_nuc_a_squared",
+     1
+    ],
+    [
+     "production_v",
+     "m_nuc_a",
+     1
+    ]
+   ],
+   "head": [
+    "a3v"
+   ],
+   "label": "P5_cascade_a3v",
+   "process": "P5",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_sfp",
+     "one",
+     1
+    ],
+    [
+     "c_sfp",
+     "m_nuc_c",
+     1
+    ],
+    [
+     "q_sfp",
+     "m_nuc_c_squared",
+     1
+    ],
+    [
+     "production_v",
+     "m_nuc_c",
+     1
+    ]
+   ],
+   "head": [
+    "sfp"
+   ],
+   "label": "P5_cascade_sfp",
+   "process": "P5",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_sfbp",
+     "one",
+     1
+    ],
+    [
+     "c_sfbp",
+     "m_nuc_c",
+     1
+    ],
+    [
+     "q_sfbp",
+     "m_nuc_c_squared",
+     1
+    ],
+    [
+     "production_v",
+     "m_nuc_c",
+     1
+    ]
+   ],
+   "head": [
+    "sfbp"
+   ],
+   "label": "P5_cascade_sfbp",
+   "process": "P5",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_i",
+     "m_nuc_a",
+     1
+    ],
+    [
+     "production_i",
+     "m_nuc_a",
+     1
+    ]
+   ],
+   "head": [
+    "i"
+   ],
+   "label": "P5_cascade_a1_unpinned",
+   "process": "P5",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_i",
+     "m_nuc_a",
+     1
+    ],
+    [
+     "production_i",
+     "m_nuc_a",
+     1
+    ]
+   ],
+   "head": [
+    "i"
+   ],
+   "label": "P5_cascade_a2_unpinned",
+   "process": "P5",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_i",
+     "m_nuc_a",
+     1
+    ],
+    [
+     "production_i",
+     "m_nuc_a",
+     1
+    ]
+   ],
+   "head": [
+    "i"
+   ],
+   "label": "P5_cascade_a3_unpinned",
+   "process": "P5",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_a1",
+     "m_nuc_a",
+     1
+    ],
+    [
+     "q_a1",
+     "q_joined_a1",
+     1
+    ],
+    [
+     "production_i",
+     "m_nuc_a",
+     1
+    ]
+   ],
+   "head": [
+    "a1"
+   ],
+   "label": "P5_cascade_a1_joined",
+   "process": "P5",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_a2",
+     "m_nuc_a",
+     1
+    ],
+    [
+     "q_a2",
+     "q_joined_a2",
+     1
+    ],
+    [
+     "production_i",
+     "m_nuc_a",
+     1
+    ]
+   ],
+   "head": [
+    "a2"
+   ],
+   "label": "P5_cascade_a2_joined",
+   "process": "P5",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_a3",
+     "m_nuc_a",
+     1
+    ],
+    [
+     "q_a3",
+     "q_joined_a3",
+     1
+    ],
+    [
+     "production_i",
+     "m_nuc_a",
+     1
+    ]
+   ],
+   "head": [
+    "a3"
+   ],
+   "label": "P5_cascade_a3_joined",
+   "process": "P5",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_a1v",
+     "m_nuc_a",
+     1
+    ],
+    [
+     "q_a1v",
+     "q_joined_a1v",
+     1
+    ],
+    [
+     "production_v",
+     "m_nuc_a",
+     1
+    ]
+   ],
+   "head": [
+    "a1v"
+   ],
+   "label": "P5_cascade_a1v_joined",
+   "process": "P5",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_a2v",
+     "m_nuc_a",
+     1
+    ],
+    [
+     "q_a2v",
+     "q_joined_a2v",
+     1
+    ],
+    [
+     "production_v",
+     "m_nuc_a",
+     1
+    ]
+   ],
+   "head": [
+    "a2v"
+   ],
+   "label": "P5_cascade_a2v_joined",
+   "process": "P5",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_a3v",
+     "m_nuc_a",
+     1
+    ],
+    [
+     "q_a3v",
+     "q_joined_a3v",
+     1
+    ],
+    [
+     "production_v",
+     "m_nuc_a",
+     1
+    ]
+   ],
+   "head": [
+    "a3v"
+   ],
+   "label": "P5_cascade_a3v_joined",
+   "process": "P5",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_sfp",
+     "m_nuc_c",
+     1
+    ],
+    [
+     "q_sfp",
+     "q_joined_sfp",
+     1
+    ],
+    [
+     "production_v",
+     "m_nuc_c",
+     1
+    ]
+   ],
+   "head": [
+    "sfp"
+   ],
+   "label": "P5_cascade_sfp_joined",
+   "process": "P5",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_sfbp",
+     "m_nuc_c",
+     1
+    ],
+    [
+     "q_sfbp",
+     "q_joined_sfbp",
+     1
+    ],
+    [
+     "production_v",
+     "m_nuc_c",
+     1
+    ]
+   ],
+   "head": [
+    "sfbp"
+   ],
+   "label": "P5_cascade_sfbp_joined",
+   "process": "P5",
+   "role": "source",
+   "tail": [
+    "cascade"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_i",
+     "one",
+     -1
+    ],
+    [
+     "c_3i",
+     "one",
+     -1
+    ],
+    [
+     "n_a1",
+     "one",
+     1
+    ],
+    [
+     "c_a1",
+     "one",
+     4
+    ],
+    [
+     "q_a1",
+     "one",
+     16
+    ]
+   ],
+   "head": [
+    "a1"
+   ],
+   "label": "P6_i_3i_a1",
+   "process": "P6",
+   "role": "internal",
+   "tail": [
+    "i",
+    "3i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_i",
+     "one",
+     -1
+    ],
+    [
+     "c_3i",
+     "one",
+     -1
+    ],
+    [
+     "n_a2",
+     "one",
+     1
+    ],
+    [
+     "c_a2",
+     "one",
+     4
+    ],
+    [
+     "q_a2",
+     "one",
+     16
+    ]
+   ],
+   "head": [
+    "a2"
+   ],
+   "label": "P6_i_3i_a2",
+   "process": "P6",
+   "role": "internal",
+   "tail": [
+    "i",
+    "3i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_i",
+     "one",
+     -1
+    ],
+    [
+     "c_3i",
+     "one",
+     -1
+    ],
+    [
+     "n_a3",
+     "one",
+     1
+    ],
+    [
+     "c_a3",
+     "one",
+     4
+    ],
+    [
+     "q_a3",
+     "one",
+     16
+    ]
+   ],
+   "head": [
+    "a3"
+   ],
+   "label": "P6_i_3i_a3",
+   "process": "P6",
+   "role": "internal",
+   "tail": [
+    "i",
+    "3i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_2i",
+     "one",
+     -2
+    ],
+    [
+     "n_a1",
+     "one",
+     1
+    ],
+    [
+     "c_a1",
+     "one",
+     4
+    ],
+    [
+     "q_a1",
+     "one",
+     16
+    ]
+   ],
+   "head": [
+    "a1"
+   ],
+   "label": "P6_2i_2i_a1",
+   "process": "P6",
+   "role": "internal",
+   "tail": [
+    "2i",
+    "2i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_2i",
+     "one",
+     -2
+    ],
+    [
+     "n_a2",
+     "one",
+     1
+    ],
+    [
+     "c_a2",
+     "one",
+     4
+    ],
+    [
+     "q_a2",
+     "one",
+     16
+    ]
+   ],
+   "head": [
+    "a2"
+   ],
+   "label": "P6_2i_2i_a2",
+   "process": "P6",
+   "role": "internal",
+   "tail": [
+    "2i",
+    "2i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_2i",
+     "one",
+     -2
+    ],
+    [
+     "n_a3",
+     "one",
+     1
+    ],
+    [
+     "c_a3",
+     "one",
+     4
+    ],
+    [
+     "q_a3",
+     "one",
+     16
+    ]
+   ],
+   "head": [
+    "a3"
+   ],
+   "label": "P6_2i_2i_a3",
+   "process": "P6",
+   "role": "internal",
+   "tail": [
+    "2i",
+    "2i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_2i",
+     "one",
+     -1
+    ],
+    [
+     "c_3i",
+     "one",
+     -1
+    ],
+    [
+     "n_a1",
+     "one",
+     1
+    ],
+    [
+     "c_a1",
+     "one",
+     5
+    ],
+    [
+     "q_a1",
+     "one",
+     25
+    ]
+   ],
+   "head": [
+    "a1"
+   ],
+   "label": "P6_2i_3i_a1",
+   "process": "P6",
+   "role": "internal",
+   "tail": [
+    "2i",
+    "3i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_2i",
+     "one",
+     -1
+    ],
+    [
+     "c_3i",
+     "one",
+     -1
+    ],
+    [
+     "n_a2",
+     "one",
+     1
+    ],
+    [
+     "c_a2",
+     "one",
+     5
+    ],
+    [
+     "q_a2",
+     "one",
+     25
+    ]
+   ],
+   "head": [
+    "a2"
+   ],
+   "label": "P6_2i_3i_a2",
+   "process": "P6",
+   "role": "internal",
+   "tail": [
+    "2i",
+    "3i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_2i",
+     "one",
+     -1
+    ],
+    [
+     "c_3i",
+     "one",
+     -1
+    ],
+    [
+     "n_a3",
+     "one",
+     1
+    ],
+    [
+     "c_a3",
+     "one",
+     5
+    ],
+    [
+     "q_a3",
+     "one",
+     25
+    ]
+   ],
+   "head": [
+    "a3"
+   ],
+   "label": "P6_2i_3i_a3",
+   "process": "P6",
+   "role": "internal",
+   "tail": [
+    "2i",
+    "3i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_v",
+     "one",
+     -1
+    ],
+    [
+     "c_a1",
+     "one",
+     -1
+    ],
+    [
+     "q_a1",
+     "q_capture_a1_v",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     1
+    ],
+    [
+     "recombination_i",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "a1"
+   ],
+   "label": "P7_a1_v",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "v",
+    "a1"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_i",
+     "one",
+     -1
+    ],
+    [
+     "c_a1",
+     "one",
+     1
+    ],
+    [
+     "q_a1",
+     "q_capture_a1_i",
+     1
+    ]
+   ],
+   "head": [
+    "a1"
+   ],
+   "label": "P7_a1_i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "i",
+    "a1"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_2i",
+     "one",
+     -1
+    ],
+    [
+     "c_a1",
+     "one",
+     2
+    ],
+    [
+     "q_a1",
+     "q_capture_a1_2i",
+     1
+    ]
+   ],
+   "head": [
+    "a1"
+   ],
+   "label": "P7_a1_2i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "2i",
+    "a1"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_3i",
+     "one",
+     -1
+    ],
+    [
+     "c_a1",
+     "one",
+     3
+    ],
+    [
+     "q_a1",
+     "q_capture_a1_3i",
+     1
+    ]
+   ],
+   "head": [
+    "a1"
+   ],
+   "label": "P7_a1_3i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "3i",
+    "a1"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_v",
+     "one",
+     -1
+    ],
+    [
+     "c_a2",
+     "one",
+     -1
+    ],
+    [
+     "q_a2",
+     "q_capture_a2_v",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     1
+    ],
+    [
+     "recombination_i",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "a2"
+   ],
+   "label": "P7_a2_v",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "v",
+    "a2"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_i",
+     "one",
+     -1
+    ],
+    [
+     "c_a2",
+     "one",
+     1
+    ],
+    [
+     "q_a2",
+     "q_capture_a2_i",
+     1
+    ]
+   ],
+   "head": [
+    "a2"
+   ],
+   "label": "P7_a2_i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "i",
+    "a2"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_2i",
+     "one",
+     -1
+    ],
+    [
+     "c_a2",
+     "one",
+     2
+    ],
+    [
+     "q_a2",
+     "q_capture_a2_2i",
+     1
+    ]
+   ],
+   "head": [
+    "a2"
+   ],
+   "label": "P7_a2_2i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "2i",
+    "a2"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_3i",
+     "one",
+     -1
+    ],
+    [
+     "c_a2",
+     "one",
+     3
+    ],
+    [
+     "q_a2",
+     "q_capture_a2_3i",
+     1
+    ]
+   ],
+   "head": [
+    "a2"
+   ],
+   "label": "P7_a2_3i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "3i",
+    "a2"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_v",
+     "one",
+     -1
+    ],
+    [
+     "c_a3",
+     "one",
+     -1
+    ],
+    [
+     "q_a3",
+     "q_capture_a3_v",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     1
+    ],
+    [
+     "recombination_i",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "a3"
+   ],
+   "label": "P7_a3_v",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "v",
+    "a3"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_i",
+     "one",
+     -1
+    ],
+    [
+     "c_a3",
+     "one",
+     1
+    ],
+    [
+     "q_a3",
+     "q_capture_a3_i",
+     1
+    ]
+   ],
+   "head": [
+    "a3"
+   ],
+   "label": "P7_a3_i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "i",
+    "a3"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_2i",
+     "one",
+     -1
+    ],
+    [
+     "c_a3",
+     "one",
+     2
+    ],
+    [
+     "q_a3",
+     "q_capture_a3_2i",
+     1
+    ]
+   ],
+   "head": [
+    "a3"
+   ],
+   "label": "P7_a3_2i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "2i",
+    "a3"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_3i",
+     "one",
+     -1
+    ],
+    [
+     "c_a3",
+     "one",
+     3
+    ],
+    [
+     "q_a3",
+     "q_capture_a3_3i",
+     1
+    ]
+   ],
+   "head": [
+    "a3"
+   ],
+   "label": "P7_a3_3i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "3i",
+    "a3"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_v",
+     "one",
+     -1
+    ],
+    [
+     "c_a1v",
+     "one",
+     1
+    ],
+    [
+     "q_a1v",
+     "q_capture_a1v_v",
+     1
+    ]
+   ],
+   "head": [
+    "a1v"
+   ],
+   "label": "P7_a1v_v",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "v",
+    "a1v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_i",
+     "one",
+     -1
+    ],
+    [
+     "c_a1v",
+     "one",
+     -1
+    ],
+    [
+     "q_a1v",
+     "q_capture_a1v_i",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     1
+    ],
+    [
+     "recombination_i",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "a1v"
+   ],
+   "label": "P7_a1v_i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "i",
+    "a1v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_2i",
+     "one",
+     -1
+    ],
+    [
+     "c_a1v",
+     "one",
+     -2
+    ],
+    [
+     "q_a1v",
+     "q_capture_a1v_2i",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     2
+    ],
+    [
+     "recombination_i",
+     "one",
+     2
+    ]
+   ],
+   "head": [
+    "a1v"
+   ],
+   "label": "P7_a1v_2i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "2i",
+    "a1v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_3i",
+     "one",
+     -1
+    ],
+    [
+     "c_a1v",
+     "one",
+     -3
+    ],
+    [
+     "q_a1v",
+     "q_capture_a1v_3i",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     3
+    ],
+    [
+     "recombination_i",
+     "one",
+     3
+    ]
+   ],
+   "head": [
+    "a1v"
+   ],
+   "label": "P7_a1v_3i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "3i",
+    "a1v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_v",
+     "one",
+     -1
+    ],
+    [
+     "c_a2v",
+     "one",
+     1
+    ],
+    [
+     "q_a2v",
+     "q_capture_a2v_v",
+     1
+    ]
+   ],
+   "head": [
+    "a2v"
+   ],
+   "label": "P7_a2v_v",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "v",
+    "a2v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_i",
+     "one",
+     -1
+    ],
+    [
+     "c_a2v",
+     "one",
+     -1
+    ],
+    [
+     "q_a2v",
+     "q_capture_a2v_i",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     1
+    ],
+    [
+     "recombination_i",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "a2v"
+   ],
+   "label": "P7_a2v_i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "i",
+    "a2v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_2i",
+     "one",
+     -1
+    ],
+    [
+     "c_a2v",
+     "one",
+     -2
+    ],
+    [
+     "q_a2v",
+     "q_capture_a2v_2i",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     2
+    ],
+    [
+     "recombination_i",
+     "one",
+     2
+    ]
+   ],
+   "head": [
+    "a2v"
+   ],
+   "label": "P7_a2v_2i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "2i",
+    "a2v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_3i",
+     "one",
+     -1
+    ],
+    [
+     "c_a2v",
+     "one",
+     -3
+    ],
+    [
+     "q_a2v",
+     "q_capture_a2v_3i",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     3
+    ],
+    [
+     "recombination_i",
+     "one",
+     3
+    ]
+   ],
+   "head": [
+    "a2v"
+   ],
+   "label": "P7_a2v_3i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "3i",
+    "a2v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_v",
+     "one",
+     -1
+    ],
+    [
+     "c_a3v",
+     "one",
+     1
+    ],
+    [
+     "q_a3v",
+     "q_capture_a3v_v",
+     1
+    ]
+   ],
+   "head": [
+    "a3v"
+   ],
+   "label": "P7_a3v_v",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "v",
+    "a3v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_i",
+     "one",
+     -1
+    ],
+    [
+     "c_a3v",
+     "one",
+     -1
+    ],
+    [
+     "q_a3v",
+     "q_capture_a3v_i",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     1
+    ],
+    [
+     "recombination_i",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "a3v"
+   ],
+   "label": "P7_a3v_i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "i",
+    "a3v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_2i",
+     "one",
+     -1
+    ],
+    [
+     "c_a3v",
+     "one",
+     -2
+    ],
+    [
+     "q_a3v",
+     "q_capture_a3v_2i",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     2
+    ],
+    [
+     "recombination_i",
+     "one",
+     2
+    ]
+   ],
+   "head": [
+    "a3v"
+   ],
+   "label": "P7_a3v_2i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "2i",
+    "a3v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_3i",
+     "one",
+     -1
+    ],
+    [
+     "c_a3v",
+     "one",
+     -3
+    ],
+    [
+     "q_a3v",
+     "q_capture_a3v_3i",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     3
+    ],
+    [
+     "recombination_i",
+     "one",
+     3
+    ]
+   ],
+   "head": [
+    "a3v"
+   ],
+   "label": "P7_a3v_3i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "3i",
+    "a3v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_v",
+     "one",
+     -1
+    ],
+    [
+     "c_sfp",
+     "one",
+     1
+    ],
+    [
+     "q_sfp",
+     "q_capture_sfp_v",
+     1
+    ]
+   ],
+   "head": [
+    "sfp"
+   ],
+   "label": "P7_sfp_v",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "v",
+    "sfp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_i",
+     "one",
+     -1
+    ],
+    [
+     "c_sfp",
+     "one",
+     -1
+    ],
+    [
+     "q_sfp",
+     "q_capture_sfp_i",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     1
+    ],
+    [
+     "recombination_i",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "sfp"
+   ],
+   "label": "P7_sfp_i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "i",
+    "sfp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_2i",
+     "one",
+     -1
+    ],
+    [
+     "c_sfp",
+     "one",
+     -2
+    ],
+    [
+     "q_sfp",
+     "q_capture_sfp_2i",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     2
+    ],
+    [
+     "recombination_i",
+     "one",
+     2
+    ]
+   ],
+   "head": [
+    "sfp"
+   ],
+   "label": "P7_sfp_2i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "2i",
+    "sfp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_3i",
+     "one",
+     -1
+    ],
+    [
+     "c_sfp",
+     "one",
+     -3
+    ],
+    [
+     "q_sfp",
+     "q_capture_sfp_3i",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     3
+    ],
+    [
+     "recombination_i",
+     "one",
+     3
+    ]
+   ],
+   "head": [
+    "sfp"
+   ],
+   "label": "P7_sfp_3i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "3i",
+    "sfp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_v",
+     "one",
+     -1
+    ],
+    [
+     "c_sfbp",
+     "one",
+     1
+    ],
+    [
+     "q_sfbp",
+     "q_capture_sfbp_v",
+     1
+    ]
+   ],
+   "head": [
+    "sfbp"
+   ],
+   "label": "P7_sfbp_v",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "v",
+    "sfbp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_i",
+     "one",
+     -1
+    ],
+    [
+     "c_sfbp",
+     "one",
+     -1
+    ],
+    [
+     "q_sfbp",
+     "q_capture_sfbp_i",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     1
+    ],
+    [
+     "recombination_i",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "sfbp"
+   ],
+   "label": "P7_sfbp_i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "i",
+    "sfbp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_2i",
+     "one",
+     -1
+    ],
+    [
+     "c_sfbp",
+     "one",
+     -2
+    ],
+    [
+     "q_sfbp",
+     "q_capture_sfbp_2i",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     2
+    ],
+    [
+     "recombination_i",
+     "one",
+     2
+    ]
+   ],
+   "head": [
+    "sfbp"
+   ],
+   "label": "P7_sfbp_2i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "2i",
+    "sfbp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_3i",
+     "one",
+     -1
+    ],
+    [
+     "c_sfbp",
+     "one",
+     -3
+    ],
+    [
+     "q_sfbp",
+     "q_capture_sfbp_3i",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     3
+    ],
+    [
+     "recombination_i",
+     "one",
+     3
+    ]
+   ],
+   "head": [
+    "sfbp"
+   ],
+   "label": "P7_sfbp_3i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "3i",
+    "sfbp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_v",
+     "one",
+     -1
+    ],
+    [
+     "c_cf",
+     "one",
+     1
+    ],
+    [
+     "q_cf",
+     "q_capture_cf_v",
+     1
+    ]
+   ],
+   "head": [
+    "cf"
+   ],
+   "label": "P7_cf_v",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "v",
+    "cf"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_i",
+     "one",
+     -1
+    ],
+    [
+     "c_cf",
+     "one",
+     -1
+    ],
+    [
+     "q_cf",
+     "q_capture_cf_i",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     1
+    ],
+    [
+     "recombination_i",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "cf"
+   ],
+   "label": "P7_cf_i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "i",
+    "cf"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_2i",
+     "one",
+     -1
+    ],
+    [
+     "c_cf",
+     "one",
+     -2
+    ],
+    [
+     "q_cf",
+     "q_capture_cf_2i",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     2
+    ],
+    [
+     "recombination_i",
+     "one",
+     2
+    ]
+   ],
+   "head": [
+    "cf"
+   ],
+   "label": "P7_cf_2i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "2i",
+    "cf"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_3i",
+     "one",
+     -1
+    ],
+    [
+     "c_cf",
+     "one",
+     -3
+    ],
+    [
+     "q_cf",
+     "q_capture_cf_3i",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     3
+    ],
+    [
+     "recombination_i",
+     "one",
+     3
+    ]
+   ],
+   "head": [
+    "cf"
+   ],
+   "label": "P7_cf_3i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "3i",
+    "cf"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_v",
+     "one",
+     -1
+    ],
+    [
+     "c_cp",
+     "one",
+     1
+    ],
+    [
+     "q_cp",
+     "q_capture_cp_v",
+     1
+    ]
+   ],
+   "head": [
+    "cp"
+   ],
+   "label": "P7_cp_v",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "v",
+    "cp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_i",
+     "one",
+     -1
+    ],
+    [
+     "c_cp",
+     "one",
+     -1
+    ],
+    [
+     "q_cp",
+     "q_capture_cp_i",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     1
+    ],
+    [
+     "recombination_i",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "cp"
+   ],
+   "label": "P7_cp_i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "i",
+    "cp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_2i",
+     "one",
+     -1
+    ],
+    [
+     "c_cp",
+     "one",
+     -2
+    ],
+    [
+     "q_cp",
+     "q_capture_cp_2i",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     2
+    ],
+    [
+     "recombination_i",
+     "one",
+     2
+    ]
+   ],
+   "head": [
+    "cp"
+   ],
+   "label": "P7_cp_2i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "2i",
+    "cp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_3i",
+     "one",
+     -1
+    ],
+    [
+     "c_cp",
+     "one",
+     -3
+    ],
+    [
+     "q_cp",
+     "q_capture_cp_3i",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     3
+    ],
+    [
+     "recombination_i",
+     "one",
+     3
+    ]
+   ],
+   "head": [
+    "cp"
+   ],
+   "label": "P7_cp_3i",
+   "process": "P7",
+   "role": "internal",
+   "tail": [
+    "3i",
+    "cp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_a1",
+     "one",
+     1
+    ],
+    [
+     "q_a1",
+     "q_emission_a1",
+     1
+    ],
+    [
+     "c_v",
+     "one",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     -1
+    ],
+    [
+     "recombination_i",
+     "one",
+     -1
+    ]
+   ],
+   "head": [
+    "a1",
+    "v"
+   ],
+   "label": "P8_a1",
+   "process": "P8",
+   "role": "internal",
+   "tail": [
+    "a1"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_a2",
+     "one",
+     1
+    ],
+    [
+     "q_a2",
+     "q_emission_a2",
+     1
+    ],
+    [
+     "c_v",
+     "one",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     -1
+    ],
+    [
+     "recombination_i",
+     "one",
+     -1
+    ]
+   ],
+   "head": [
+    "a2",
+    "v"
+   ],
+   "label": "P8_a2",
+   "process": "P8",
+   "role": "internal",
+   "tail": [
+    "a2"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_a3",
+     "one",
+     1
+    ],
+    [
+     "q_a3",
+     "q_emission_a3",
+     1
+    ],
+    [
+     "c_v",
+     "one",
+     1
+    ],
+    [
+     "recombination_v",
+     "one",
+     -1
+    ],
+    [
+     "recombination_i",
+     "one",
+     -1
+    ]
+   ],
+   "head": [
+    "a3",
+    "v"
+   ],
+   "label": "P8_a3",
+   "process": "P8",
+   "role": "internal",
+   "tail": [
+    "a3"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_a1v",
+     "one",
+     -1
+    ],
+    [
+     "q_a1v",
+     "q_emission_a1v",
+     1
+    ],
+    [
+     "c_v",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "a1v",
+    "v"
+   ],
+   "label": "P8_a1v",
+   "process": "P8",
+   "role": "internal",
+   "tail": [
+    "a1v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_a2v",
+     "one",
+     -1
+    ],
+    [
+     "q_a2v",
+     "q_emission_a2v",
+     1
+    ],
+    [
+     "c_v",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "a2v",
+    "v"
+   ],
+   "label": "P8_a2v",
+   "process": "P8",
+   "role": "internal",
+   "tail": [
+    "a2v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_a3v",
+     "one",
+     -1
+    ],
+    [
+     "q_a3v",
+     "q_emission_a3v",
+     1
+    ],
+    [
+     "c_v",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "a3v",
+    "v"
+   ],
+   "label": "P8_a3v",
+   "process": "P8",
+   "role": "internal",
+   "tail": [
+    "a3v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_sfp",
+     "one",
+     -1
+    ],
+    [
+     "q_sfp",
+     "q_emission_sfp",
+     1
+    ],
+    [
+     "c_v",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "sfp",
+    "v"
+   ],
+   "label": "P8_sfp",
+   "process": "P8",
+   "role": "internal",
+   "tail": [
+    "sfp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_sfbp",
+     "one",
+     -1
+    ],
+    [
+     "q_sfbp",
+     "q_emission_sfbp",
+     1
+    ],
+    [
+     "c_v",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "sfbp",
+    "v"
+   ],
+   "label": "P8_sfbp",
+   "process": "P8",
+   "role": "internal",
+   "tail": [
+    "sfbp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_cf",
+     "one",
+     -1
+    ],
+    [
+     "q_cf",
+     "q_emission_cf",
+     1
+    ],
+    [
+     "c_v",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "cf",
+    "v"
+   ],
+   "label": "P8_cf",
+   "process": "P8",
+   "role": "internal",
+   "tail": [
+    "cf"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_cp",
+     "one",
+     -1
+    ],
+    [
+     "q_cp",
+     "q_emission_cp",
+     1
+    ],
+    [
+     "c_v",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "cp",
+    "v"
+   ],
+   "label": "P8_cp",
+   "process": "P8",
+   "role": "internal",
+   "tail": [
+    "cp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a1",
+     "one",
+     -1
+    ],
+    [
+     "q_a1",
+     "q_over_n_a1",
+     1
+    ]
+   ],
+   "head": [
+    "a1"
+   ],
+   "label": "P9_a1",
+   "process": "P9",
+   "role": "internal",
+   "tail": [
+    "a1",
+    "a1"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a2",
+     "one",
+     -1
+    ],
+    [
+     "q_a2",
+     "q_over_n_a2",
+     1
+    ]
+   ],
+   "head": [
+    "a2"
+   ],
+   "label": "P9_a2",
+   "process": "P9",
+   "role": "internal",
+   "tail": [
+    "a2",
+    "a2"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a3",
+     "one",
+     -1
+    ],
+    [
+     "q_a3",
+     "q_over_n_a3",
+     1
+    ]
+   ],
+   "head": [
+    "a3"
+   ],
+   "label": "P9_a3",
+   "process": "P9",
+   "role": "internal",
+   "tail": [
+    "a3",
+    "a3"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a1v",
+     "one",
+     -1
+    ],
+    [
+     "q_a1v",
+     "q_over_n_a1v",
+     1
+    ]
+   ],
+   "head": [
+    "a1v"
+   ],
+   "label": "P9_a1v",
+   "process": "P9",
+   "role": "internal",
+   "tail": [
+    "a1v",
+    "a1v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a2v",
+     "one",
+     -1
+    ],
+    [
+     "q_a2v",
+     "q_over_n_a2v",
+     1
+    ]
+   ],
+   "head": [
+    "a2v"
+   ],
+   "label": "P9_a2v",
+   "process": "P9",
+   "role": "internal",
+   "tail": [
+    "a2v",
+    "a2v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a3v",
+     "one",
+     -1
+    ],
+    [
+     "q_a3v",
+     "q_over_n_a3v",
+     1
+    ]
+   ],
+   "head": [
+    "a3v"
+   ],
+   "label": "P9_a3v",
+   "process": "P9",
+   "role": "internal",
+   "tail": [
+    "a3v",
+    "a3v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_cf",
+     "one",
+     -1
+    ],
+    [
+     "q_cf",
+     "q_over_n_cf",
+     1
+    ]
+   ],
+   "head": [
+    "cf"
+   ],
+   "label": "P9_cf",
+   "process": "P9",
+   "role": "internal",
+   "tail": [
+    "cf",
+    "cf"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_cp",
+     "one",
+     -1
+    ],
+    [
+     "q_cp",
+     "q_over_n_cp",
+     1
+    ]
+   ],
+   "head": [
+    "cp"
+   ],
+   "label": "P9_cp",
+   "process": "P9",
+   "role": "internal",
+   "tail": [
+    "cp",
+    "cp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a1",
+     "one",
+     -1
+    ],
+    [
+     "c_a1",
+     "content_LN_a1",
+     -1
+    ],
+    [
+     "q_a1",
+     "q_LN_a1",
+     -1
+    ],
+    [
+     "rho_N",
+     "perimeter_LN_a1",
+     1
+    ],
+    [
+     "sink_i",
+     "content_LN_a1",
+     1
+    ]
+   ],
+   "head": [
+    "network"
+   ],
+   "label": "P10_a1",
+   "process": "P10",
+   "role": "sink",
+   "tail": [
+    "a1"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a2",
+     "one",
+     -1
+    ],
+    [
+     "c_a2",
+     "content_LN_a2",
+     -1
+    ],
+    [
+     "q_a2",
+     "q_LN_a2",
+     -1
+    ],
+    [
+     "rho_N",
+     "perimeter_LN_a2",
+     1
+    ],
+    [
+     "sink_i",
+     "content_LN_a2",
+     1
+    ]
+   ],
+   "head": [
+    "network"
+   ],
+   "label": "P10_a2",
+   "process": "P10",
+   "role": "sink",
+   "tail": [
+    "a2"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a3",
+     "one",
+     -1
+    ],
+    [
+     "c_a3",
+     "content_LN_a3",
+     -1
+    ],
+    [
+     "q_a3",
+     "q_LN_a3",
+     -1
+    ],
+    [
+     "rho_N",
+     "perimeter_LN_a3",
+     1
+    ],
+    [
+     "sink_i",
+     "content_LN_a3",
+     1
+    ]
+   ],
+   "head": [
+    "network"
+   ],
+   "label": "P10_a3",
+   "process": "P10",
+   "role": "sink",
+   "tail": [
+    "a3"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a1v",
+     "one",
+     -1
+    ],
+    [
+     "c_a1v",
+     "content_LN_a1v",
+     -1
+    ],
+    [
+     "q_a1v",
+     "q_LN_a1v",
+     -1
+    ],
+    [
+     "rho_N",
+     "perimeter_LN_a1v",
+     1
+    ],
+    [
+     "sink_v",
+     "content_LN_a1v",
+     1
+    ]
+   ],
+   "head": [
+    "network"
+   ],
+   "label": "P10_a1v",
+   "process": "P10",
+   "role": "sink",
+   "tail": [
+    "a1v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a2v",
+     "one",
+     -1
+    ],
+    [
+     "c_a2v",
+     "content_LN_a2v",
+     -1
+    ],
+    [
+     "q_a2v",
+     "q_LN_a2v",
+     -1
+    ],
+    [
+     "rho_N",
+     "perimeter_LN_a2v",
+     1
+    ],
+    [
+     "sink_v",
+     "content_LN_a2v",
+     1
+    ]
+   ],
+   "head": [
+    "network"
+   ],
+   "label": "P10_a2v",
+   "process": "P10",
+   "role": "sink",
+   "tail": [
+    "a2v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a3v",
+     "one",
+     -1
+    ],
+    [
+     "c_a3v",
+     "content_LN_a3v",
+     -1
+    ],
+    [
+     "q_a3v",
+     "q_LN_a3v",
+     -1
+    ],
+    [
+     "rho_N",
+     "perimeter_LN_a3v",
+     1
+    ],
+    [
+     "sink_v",
+     "content_LN_a3v",
+     1
+    ]
+   ],
+   "head": [
+    "network"
+   ],
+   "label": "P10_a3v",
+   "process": "P10",
+   "role": "sink",
+   "tail": [
+    "a3v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_cf",
+     "one",
+     -1
+    ],
+    [
+     "c_cf",
+     "content_LN_cf",
+     -1
+    ],
+    [
+     "q_cf",
+     "q_LN_cf",
+     -1
+    ],
+    [
+     "rho_N",
+     "perimeter_LN_cf",
+     1
+    ],
+    [
+     "sink_v",
+     "content_LN_cf",
+     1
+    ]
+   ],
+   "head": [
+    "network"
+   ],
+   "label": "P10_cf",
+   "process": "P10",
+   "role": "sink",
+   "tail": [
+    "cf"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_cp",
+     "one",
+     -1
+    ],
+    [
+     "c_cp",
+     "content_LN_cp",
+     -1
+    ],
+    [
+     "q_cp",
+     "q_LN_cp",
+     -1
+    ],
+    [
+     "rho_N",
+     "perimeter_LN_cp",
+     1
+    ],
+    [
+     "sink_v",
+     "content_LN_cp",
+     1
+    ]
+   ],
+   "head": [
+    "network"
+   ],
+   "label": "P10_cp",
+   "process": "P10",
+   "role": "sink",
+   "tail": [
+    "cp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "rho_N",
+     "network_excess",
+     -1
+    ]
+   ],
+   "head": [
+    "network"
+   ],
+   "label": "P10_network_recovery",
+   "process": "P10",
+   "role": "auxiliary",
+   "tail": [
+    "network"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "rho_N",
+     "network_density_squared",
+     -1
+    ]
+   ],
+   "head": [
+    "network"
+   ],
+   "label": "P10_network_radiation_recovery",
+   "process": "P10",
+   "role": "auxiliary",
+   "tail": [
+    "network"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_v",
+     "one",
+     -1
+    ],
+    [
+     "sink_v",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "network"
+   ],
+   "label": "P11_network_v",
+   "process": "P11",
+   "role": "sink",
+   "tail": [
+    "v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_i",
+     "one",
+     -1
+    ],
+    [
+     "sink_i",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "network"
+   ],
+   "label": "P11_network_i",
+   "process": "P11",
+   "role": "sink",
+   "tail": [
+    "i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_2i",
+     "one",
+     -1
+    ],
+    [
+     "sink_i",
+     "one",
+     2
+    ]
+   ],
+   "head": [
+    "network"
+   ],
+   "label": "P11_network_2i",
+   "process": "P11",
+   "role": "sink",
+   "tail": [
+    "2i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_3i",
+     "one",
+     -1
+    ],
+    [
+     "sink_i",
+     "one",
+     3
+    ]
+   ],
+   "head": [
+    "network"
+   ],
+   "label": "P11_network_3i",
+   "process": "P11",
+   "role": "sink",
+   "tail": [
+    "3i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_v",
+     "one",
+     1
+    ],
+    [
+     "sink_v",
+     "one",
+     -1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P11_network_vacancy_emission",
+   "process": "P11",
+   "role": "source",
+   "tail": [
+    "network"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_sfp",
+     "gated_n_sfp_col",
+     -1
+    ],
+    [
+     "n_cf",
+     "gated_n_sfp_col",
+     1
+    ],
+    [
+     "c_sfp",
+     "gated_c_sfp_col",
+     -1
+    ],
+    [
+     "c_cf",
+     "gated_c_sfp_col",
+     1
+    ],
+    [
+     "q_sfp",
+     "gated_q_sfp_col",
+     -1
+    ],
+    [
+     "q_cf",
+     "gated_q_sfp_col",
+     1
+    ]
+   ],
+   "head": [
+    "cf"
+   ],
+   "label": "P12_collapse_sfp_cf",
+   "process": "P12",
+   "role": "internal",
+   "tail": [
+    "sfp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_sfbp",
+     "gated_n_sfbp_bcol",
+     -1
+    ],
+    [
+     "n_cp",
+     "gated_n_sfbp_bcol",
+     1
+    ],
+    [
+     "c_sfbp",
+     "gated_c_sfbp_bcol",
+     -1
+    ],
+    [
+     "c_cp",
+     "gated_c_sfbp_bcol",
+     1
+    ],
+    [
+     "q_sfbp",
+     "gated_q_sfbp_bcol",
+     -1
+    ],
+    [
+     "q_cp",
+     "gated_q_sfbp_bcol",
+     1
+    ]
+   ],
+   "head": [
+    "cp"
+   ],
+   "label": "P12_collapse_sfbp_cp",
+   "process": "P12",
+   "role": "internal",
+   "tail": [
+    "sfbp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_cf",
+     "one",
+     -2
+    ],
+    [
+     "c_cf",
+     "mbar_cf",
+     -2
+    ],
+    [
+     "q_cf",
+     "q_over_n_cf",
+     -2
+    ],
+    [
+     "n_cp",
+     "one",
+     1
+    ],
+    [
+     "c_cp",
+     "mbar_cf",
+     2
+    ],
+    [
+     "q_cp",
+     "q_over_n_cf",
+     2
+    ],
+    [
+     "q_cp",
+     "mbar_squared_cf",
+     2
+    ]
+   ],
+   "head": [
+    "cp"
+   ],
+   "label": "P12_coalescence_cf_cf_cp",
+   "process": "P12",
+   "role": "internal",
+   "tail": [
+    "cf",
+    "cf"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_v",
+     "one",
+     -1
+    ],
+    [
+     "sink_v",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "boundary"
+   ],
+   "label": "P13_boundary_v",
+   "process": "P13",
+   "role": "sink",
+   "tail": [
+    "v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_i",
+     "one",
+     -1
+    ],
+    [
+     "sink_i",
+     "one",
+     1
+    ]
+   ],
+   "head": [
+    "boundary"
+   ],
+   "label": "P13_boundary_i",
+   "process": "P13",
+   "role": "sink",
+   "tail": [
+    "i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_2i",
+     "one",
+     -1
+    ],
+    [
+     "sink_i",
+     "one",
+     2
+    ]
+   ],
+   "head": [
+    "boundary"
+   ],
+   "label": "P13_boundary_2i",
+   "process": "P13",
+   "role": "sink",
+   "tail": [
+    "2i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_3i",
+     "one",
+     -1
+    ],
+    [
+     "sink_i",
+     "one",
+     3
+    ]
+   ],
+   "head": [
+    "boundary"
+   ],
+   "label": "P13_boundary_3i",
+   "process": "P13",
+   "role": "sink",
+   "tail": [
+    "3i"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_v",
+     "one",
+     1
+    ],
+    [
+     "sink_v",
+     "one",
+     -1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P13_boundary_vacancy_emission",
+   "process": "P13",
+   "role": "source",
+   "tail": [
+    "boundary"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a1",
+     "gated_n_a1_gb",
+     -1
+    ],
+    [
+     "c_a1",
+     "gated_c_a1_gb",
+     -1
+    ],
+    [
+     "q_a1",
+     "gated_q_a1_gb",
+     -1
+    ],
+    [
+     "boundary_loops_i",
+     "gated_c_a1_gb",
+     1
+    ]
+   ],
+   "head": [
+    "boundary"
+   ],
+   "label": "P14_a1",
+   "process": "P14",
+   "role": "sink",
+   "tail": [
+    "a1"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a2",
+     "gated_n_a2_gb",
+     -1
+    ],
+    [
+     "c_a2",
+     "gated_c_a2_gb",
+     -1
+    ],
+    [
+     "q_a2",
+     "gated_q_a2_gb",
+     -1
+    ],
+    [
+     "boundary_loops_i",
+     "gated_c_a2_gb",
+     1
+    ]
+   ],
+   "head": [
+    "boundary"
+   ],
+   "label": "P14_a2",
+   "process": "P14",
+   "role": "sink",
+   "tail": [
+    "a2"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a3",
+     "gated_n_a3_gb",
+     -1
+    ],
+    [
+     "c_a3",
+     "gated_c_a3_gb",
+     -1
+    ],
+    [
+     "q_a3",
+     "gated_q_a3_gb",
+     -1
+    ],
+    [
+     "boundary_loops_i",
+     "gated_c_a3_gb",
+     1
+    ]
+   ],
+   "head": [
+    "boundary"
+   ],
+   "label": "P14_a3",
+   "process": "P14",
+   "role": "sink",
+   "tail": [
+    "a3"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a1v",
+     "gated_n_a1v_gb",
+     -1
+    ],
+    [
+     "c_a1v",
+     "gated_c_a1v_gb",
+     -1
+    ],
+    [
+     "q_a1v",
+     "gated_q_a1v_gb",
+     -1
+    ],
+    [
+     "boundary_loops_v",
+     "gated_c_a1v_gb",
+     1
+    ]
+   ],
+   "head": [
+    "boundary"
+   ],
+   "label": "P14_a1v",
+   "process": "P14",
+   "role": "sink",
+   "tail": [
+    "a1v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a2v",
+     "gated_n_a2v_gb",
+     -1
+    ],
+    [
+     "c_a2v",
+     "gated_c_a2v_gb",
+     -1
+    ],
+    [
+     "q_a2v",
+     "gated_q_a2v_gb",
+     -1
+    ],
+    [
+     "boundary_loops_v",
+     "gated_c_a2v_gb",
+     1
+    ]
+   ],
+   "head": [
+    "boundary"
+   ],
+   "label": "P14_a2v",
+   "process": "P14",
+   "role": "sink",
+   "tail": [
+    "a2v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a3v",
+     "gated_n_a3v_gb",
+     -1
+    ],
+    [
+     "c_a3v",
+     "gated_c_a3v_gb",
+     -1
+    ],
+    [
+     "q_a3v",
+     "gated_q_a3v_gb",
+     -1
+    ],
+    [
+     "boundary_loops_v",
+     "gated_c_a3v_gb",
+     1
+    ]
+   ],
+   "head": [
+    "boundary"
+   ],
+   "label": "P14_a3v",
+   "process": "P14",
+   "role": "sink",
+   "tail": [
+    "a3v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_cf",
+     "gated_n_cf_gb",
+     -1
+    ],
+    [
+     "c_cf",
+     "gated_c_cf_gb",
+     -1
+    ],
+    [
+     "q_cf",
+     "gated_q_cf_gb",
+     -1
+    ],
+    [
+     "boundary_loops_v",
+     "gated_c_cf_gb",
+     1
+    ]
+   ],
+   "head": [
+    "boundary"
+   ],
+   "label": "P14_cf",
+   "process": "P14",
+   "role": "sink",
+   "tail": [
+    "cf"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_cp",
+     "gated_n_cp_gb",
+     -1
+    ],
+    [
+     "c_cp",
+     "gated_c_cp_gb",
+     -1
+    ],
+    [
+     "q_cp",
+     "gated_q_cp_gb",
+     -1
+    ],
+    [
+     "boundary_loops_v",
+     "gated_c_cp_gb",
+     1
+    ]
+   ],
+   "head": [
+    "boundary"
+   ],
+   "label": "P14_cp",
+   "process": "P14",
+   "role": "sink",
+   "tail": [
+    "cp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a1",
+     "gated_n_a1_van",
+     -1
+    ],
+    [
+     "c_a1",
+     "gated_c_a1_van",
+     -1
+    ],
+    [
+     "q_a1",
+     "gated_q_a1_van",
+     -1
+    ],
+    [
+     "c_i",
+     "gated_c_a1_van",
+     1
+    ]
+   ],
+   "head": [
+    "i"
+   ],
+   "label": "P15_a1",
+   "process": "P15",
+   "role": "internal",
+   "tail": [
+    "a1"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a2",
+     "gated_n_a2_van",
+     -1
+    ],
+    [
+     "c_a2",
+     "gated_c_a2_van",
+     -1
+    ],
+    [
+     "q_a2",
+     "gated_q_a2_van",
+     -1
+    ],
+    [
+     "c_i",
+     "gated_c_a2_van",
+     1
+    ]
+   ],
+   "head": [
+    "i"
+   ],
+   "label": "P15_a2",
+   "process": "P15",
+   "role": "internal",
+   "tail": [
+    "a2"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a3",
+     "gated_n_a3_van",
+     -1
+    ],
+    [
+     "c_a3",
+     "gated_c_a3_van",
+     -1
+    ],
+    [
+     "q_a3",
+     "gated_q_a3_van",
+     -1
+    ],
+    [
+     "c_i",
+     "gated_c_a3_van",
+     1
+    ]
+   ],
+   "head": [
+    "i"
+   ],
+   "label": "P15_a3",
+   "process": "P15",
+   "role": "internal",
+   "tail": [
+    "a3"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a1v",
+     "gated_n_a1v_van",
+     -1
+    ],
+    [
+     "c_a1v",
+     "gated_c_a1v_van",
+     -1
+    ],
+    [
+     "q_a1v",
+     "gated_q_a1v_van",
+     -1
+    ],
+    [
+     "c_v",
+     "gated_c_a1v_van",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P15_a1v",
+   "process": "P15",
+   "role": "internal",
+   "tail": [
+    "a1v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a2v",
+     "gated_n_a2v_van",
+     -1
+    ],
+    [
+     "c_a2v",
+     "gated_c_a2v_van",
+     -1
+    ],
+    [
+     "q_a2v",
+     "gated_q_a2v_van",
+     -1
+    ],
+    [
+     "c_v",
+     "gated_c_a2v_van",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P15_a2v",
+   "process": "P15",
+   "role": "internal",
+   "tail": [
+    "a2v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a3v",
+     "gated_n_a3v_van",
+     -1
+    ],
+    [
+     "c_a3v",
+     "gated_c_a3v_van",
+     -1
+    ],
+    [
+     "q_a3v",
+     "gated_q_a3v_van",
+     -1
+    ],
+    [
+     "c_v",
+     "gated_c_a3v_van",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P15_a3v",
+   "process": "P15",
+   "role": "internal",
+   "tail": [
+    "a3v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_cf",
+     "gated_n_cf_van",
+     -1
+    ],
+    [
+     "c_cf",
+     "gated_c_cf_van",
+     -1
+    ],
+    [
+     "q_cf",
+     "gated_q_cf_van",
+     -1
+    ],
+    [
+     "c_v",
+     "gated_c_cf_van",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P15_cf",
+   "process": "P15",
+   "role": "internal",
+   "tail": [
+    "cf"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_cp",
+     "gated_n_cp_van",
+     -1
+    ],
+    [
+     "c_cp",
+     "gated_c_cp_van",
+     -1
+    ],
+    [
+     "q_cp",
+     "gated_q_cp_van",
+     -1
+    ],
+    [
+     "c_v",
+     "gated_c_cp_van",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P15_cp",
+   "process": "P15",
+   "role": "internal",
+   "tail": [
+    "cp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_sfp",
+     "gated_n_sfp_dis",
+     -1
+    ],
+    [
+     "c_sfp",
+     "gated_c_sfp_dis",
+     -1
+    ],
+    [
+     "q_sfp",
+     "gated_q_sfp_dis",
+     -1
+    ],
+    [
+     "c_v",
+     "gated_c_sfp_dis",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P15_sfp",
+   "process": "P15",
+   "role": "internal",
+   "tail": [
+    "sfp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_sfbp",
+     "gated_n_sfbp_dis",
+     -1
+    ],
+    [
+     "c_sfbp",
+     "gated_c_sfbp_dis",
+     -1
+    ],
+    [
+     "q_sfbp",
+     "gated_q_sfbp_dis",
+     -1
+    ],
+    [
+     "c_v",
+     "gated_c_sfbp_dis",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P15_sfbp",
+   "process": "P15",
+   "role": "internal",
+   "tail": [
+    "sfbp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a1v",
+     "gated_n_a1v_rem",
+     -1
+    ],
+    [
+     "c_a1v",
+     "gated_c_a1v_rem",
+     -1
+    ],
+    [
+     "q_a1v",
+     "gated_q_a1v_rem",
+     -1
+    ],
+    [
+     "c_v",
+     "gated_c_a1v_rem",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P15_a1v_rem",
+   "process": "P15",
+   "role": "internal",
+   "tail": [
+    "a1v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a2v",
+     "gated_n_a2v_rem",
+     -1
+    ],
+    [
+     "c_a2v",
+     "gated_c_a2v_rem",
+     -1
+    ],
+    [
+     "q_a2v",
+     "gated_q_a2v_rem",
+     -1
+    ],
+    [
+     "c_v",
+     "gated_c_a2v_rem",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P15_a2v_rem",
+   "process": "P15",
+   "role": "internal",
+   "tail": [
+    "a2v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a3v",
+     "gated_n_a3v_rem",
+     -1
+    ],
+    [
+     "c_a3v",
+     "gated_c_a3v_rem",
+     -1
+    ],
+    [
+     "q_a3v",
+     "gated_q_a3v_rem",
+     -1
+    ],
+    [
+     "c_v",
+     "gated_c_a3v_rem",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P15_a3v_rem",
+   "process": "P15",
+   "role": "internal",
+   "tail": [
+    "a3v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_cf",
+     "gated_n_cf_rem",
+     -1
+    ],
+    [
+     "c_cf",
+     "gated_c_cf_rem",
+     -1
+    ],
+    [
+     "q_cf",
+     "gated_q_cf_rem",
+     -1
+    ],
+    [
+     "c_v",
+     "gated_c_cf_rem",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P15_cf_rem",
+   "process": "P15",
+   "role": "internal",
+   "tail": [
+    "cf"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_cp",
+     "gated_n_cp_rem",
+     -1
+    ],
+    [
+     "c_cp",
+     "gated_c_cp_rem",
+     -1
+    ],
+    [
+     "q_cp",
+     "gated_q_cp_rem",
+     -1
+    ],
+    [
+     "c_v",
+     "gated_c_cp_rem",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P15_cp_rem",
+   "process": "P15",
+   "role": "internal",
+   "tail": [
+    "cp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a1",
+     "gated_n_a1_cascade",
+     -1
+    ],
+    [
+     "c_a1",
+     "gated_c_a1_cascade",
+     -1
+    ],
+    [
+     "q_a1",
+     "gated_q_a1_cascade",
+     -1
+    ],
+    [
+     "c_i",
+     "gated_c_a1_cascade",
+     1
+    ]
+   ],
+   "head": [
+    "i"
+   ],
+   "label": "P16_a1",
+   "process": "P16",
+   "role": "internal",
+   "tail": [
+    "a1"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_a1",
+     "knocked_c_a1",
+     -1
+    ],
+    [
+     "q_a1",
+     "knocked_q_a1",
+     -1
+    ],
+    [
+     "c_i",
+     "knocked_c_a1",
+     1
+    ]
+   ],
+   "head": [
+    "i"
+   ],
+   "label": "P16_a1_knockdown",
+   "process": "P16",
+   "role": "internal",
+   "tail": [
+    "a1"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a2",
+     "gated_n_a2_cascade",
+     -1
+    ],
+    [
+     "c_a2",
+     "gated_c_a2_cascade",
+     -1
+    ],
+    [
+     "q_a2",
+     "gated_q_a2_cascade",
+     -1
+    ],
+    [
+     "c_i",
+     "gated_c_a2_cascade",
+     1
+    ]
+   ],
+   "head": [
+    "i"
+   ],
+   "label": "P16_a2",
+   "process": "P16",
+   "role": "internal",
+   "tail": [
+    "a2"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_a2",
+     "knocked_c_a2",
+     -1
+    ],
+    [
+     "q_a2",
+     "knocked_q_a2",
+     -1
+    ],
+    [
+     "c_i",
+     "knocked_c_a2",
+     1
+    ]
+   ],
+   "head": [
+    "i"
+   ],
+   "label": "P16_a2_knockdown",
+   "process": "P16",
+   "role": "internal",
+   "tail": [
+    "a2"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a3",
+     "gated_n_a3_cascade",
+     -1
+    ],
+    [
+     "c_a3",
+     "gated_c_a3_cascade",
+     -1
+    ],
+    [
+     "q_a3",
+     "gated_q_a3_cascade",
+     -1
+    ],
+    [
+     "c_i",
+     "gated_c_a3_cascade",
+     1
+    ]
+   ],
+   "head": [
+    "i"
+   ],
+   "label": "P16_a3",
+   "process": "P16",
+   "role": "internal",
+   "tail": [
+    "a3"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_a3",
+     "knocked_c_a3",
+     -1
+    ],
+    [
+     "q_a3",
+     "knocked_q_a3",
+     -1
+    ],
+    [
+     "c_i",
+     "knocked_c_a3",
+     1
+    ]
+   ],
+   "head": [
+    "i"
+   ],
+   "label": "P16_a3_knockdown",
+   "process": "P16",
+   "role": "internal",
+   "tail": [
+    "a3"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a1v",
+     "gated_n_a1v_cascade",
+     -1
+    ],
+    [
+     "c_a1v",
+     "gated_c_a1v_cascade",
+     -1
+    ],
+    [
+     "q_a1v",
+     "gated_q_a1v_cascade",
+     -1
+    ],
+    [
+     "c_v",
+     "gated_c_a1v_cascade",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P16_a1v",
+   "process": "P16",
+   "role": "internal",
+   "tail": [
+    "a1v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_a1v",
+     "knocked_c_a1v",
+     -1
+    ],
+    [
+     "q_a1v",
+     "knocked_q_a1v",
+     -1
+    ],
+    [
+     "c_v",
+     "knocked_c_a1v",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P16_a1v_knockdown",
+   "process": "P16",
+   "role": "internal",
+   "tail": [
+    "a1v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a2v",
+     "gated_n_a2v_cascade",
+     -1
+    ],
+    [
+     "c_a2v",
+     "gated_c_a2v_cascade",
+     -1
+    ],
+    [
+     "q_a2v",
+     "gated_q_a2v_cascade",
+     -1
+    ],
+    [
+     "c_v",
+     "gated_c_a2v_cascade",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P16_a2v",
+   "process": "P16",
+   "role": "internal",
+   "tail": [
+    "a2v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_a2v",
+     "knocked_c_a2v",
+     -1
+    ],
+    [
+     "q_a2v",
+     "knocked_q_a2v",
+     -1
+    ],
+    [
+     "c_v",
+     "knocked_c_a2v",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P16_a2v_knockdown",
+   "process": "P16",
+   "role": "internal",
+   "tail": [
+    "a2v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a3v",
+     "gated_n_a3v_cascade",
+     -1
+    ],
+    [
+     "c_a3v",
+     "gated_c_a3v_cascade",
+     -1
+    ],
+    [
+     "q_a3v",
+     "gated_q_a3v_cascade",
+     -1
+    ],
+    [
+     "c_v",
+     "gated_c_a3v_cascade",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P16_a3v",
+   "process": "P16",
+   "role": "internal",
+   "tail": [
+    "a3v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_a3v",
+     "knocked_c_a3v",
+     -1
+    ],
+    [
+     "q_a3v",
+     "knocked_q_a3v",
+     -1
+    ],
+    [
+     "c_v",
+     "knocked_c_a3v",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P16_a3v_knockdown",
+   "process": "P16",
+   "role": "internal",
+   "tail": [
+    "a3v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_cf",
+     "gated_n_cf_cascade",
+     -1
+    ],
+    [
+     "c_cf",
+     "gated_c_cf_cascade",
+     -1
+    ],
+    [
+     "q_cf",
+     "gated_q_cf_cascade",
+     -1
+    ],
+    [
+     "c_v",
+     "gated_c_cf_cascade",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P16_cf",
+   "process": "P16",
+   "role": "internal",
+   "tail": [
+    "cf"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_cf",
+     "knocked_c_cf",
+     -1
+    ],
+    [
+     "q_cf",
+     "knocked_q_cf",
+     -1
+    ],
+    [
+     "c_v",
+     "knocked_c_cf",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P16_cf_knockdown",
+   "process": "P16",
+   "role": "internal",
+   "tail": [
+    "cf"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_cp",
+     "gated_n_cp_cascade",
+     -1
+    ],
+    [
+     "c_cp",
+     "gated_c_cp_cascade",
+     -1
+    ],
+    [
+     "q_cp",
+     "gated_q_cp_cascade",
+     -1
+    ],
+    [
+     "c_v",
+     "gated_c_cp_cascade",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P16_cp",
+   "process": "P16",
+   "role": "internal",
+   "tail": [
+    "cp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "c_cp",
+     "knocked_c_cp",
+     -1
+    ],
+    [
+     "q_cp",
+     "knocked_q_cp",
+     -1
+    ],
+    [
+     "c_v",
+     "knocked_c_cp",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "P16_cp_knockdown",
+   "process": "P16",
+   "role": "internal",
+   "tail": [
+    "cp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a1",
+     "one",
+     -1
+    ],
+    [
+     "c_a1",
+     "m_min_a1",
+     -1
+    ],
+    [
+     "q_a1",
+     "m_min_a1_squared",
+     -1
+    ],
+    [
+     "c_i",
+     "m_min_a1",
+     1
+    ]
+   ],
+   "head": [
+    "i"
+   ],
+   "label": "Jmin_a1",
+   "process": "Jmin",
+   "role": "internal",
+   "tail": [
+    "a1"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a2",
+     "one",
+     -1
+    ],
+    [
+     "c_a2",
+     "m_min_a2",
+     -1
+    ],
+    [
+     "q_a2",
+     "m_min_a2_squared",
+     -1
+    ],
+    [
+     "c_i",
+     "m_min_a2",
+     1
+    ]
+   ],
+   "head": [
+    "i"
+   ],
+   "label": "Jmin_a2",
+   "process": "Jmin",
+   "role": "internal",
+   "tail": [
+    "a2"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a3",
+     "one",
+     -1
+    ],
+    [
+     "c_a3",
+     "m_min_a3",
+     -1
+    ],
+    [
+     "q_a3",
+     "m_min_a3_squared",
+     -1
+    ],
+    [
+     "c_i",
+     "m_min_a3",
+     1
+    ]
+   ],
+   "head": [
+    "i"
+   ],
+   "label": "Jmin_a3",
+   "process": "Jmin",
+   "role": "internal",
+   "tail": [
+    "a3"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a1v",
+     "one",
+     -1
+    ],
+    [
+     "c_a1v",
+     "m_min_a1v",
+     -1
+    ],
+    [
+     "q_a1v",
+     "m_min_a1v_squared",
+     -1
+    ],
+    [
+     "c_v",
+     "m_min_a1v",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "Jmin_a1v",
+   "process": "Jmin",
+   "role": "internal",
+   "tail": [
+    "a1v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a2v",
+     "one",
+     -1
+    ],
+    [
+     "c_a2v",
+     "m_min_a2v",
+     -1
+    ],
+    [
+     "q_a2v",
+     "m_min_a2v_squared",
+     -1
+    ],
+    [
+     "c_v",
+     "m_min_a2v",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "Jmin_a2v",
+   "process": "Jmin",
+   "role": "internal",
+   "tail": [
+    "a2v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_a3v",
+     "one",
+     -1
+    ],
+    [
+     "c_a3v",
+     "m_min_a3v",
+     -1
+    ],
+    [
+     "q_a3v",
+     "m_min_a3v_squared",
+     -1
+    ],
+    [
+     "c_v",
+     "m_min_a3v",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "Jmin_a3v",
+   "process": "Jmin",
+   "role": "internal",
+   "tail": [
+    "a3v"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_sfp",
+     "one",
+     -1
+    ],
+    [
+     "c_sfp",
+     "m_min_sfp",
+     -1
+    ],
+    [
+     "q_sfp",
+     "m_min_sfp_squared",
+     -1
+    ],
+    [
+     "c_v",
+     "m_min_sfp",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "Jmin_sfp",
+   "process": "Jmin",
+   "role": "internal",
+   "tail": [
+    "sfp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_sfbp",
+     "one",
+     -1
+    ],
+    [
+     "c_sfbp",
+     "m_min_sfbp",
+     -1
+    ],
+    [
+     "q_sfbp",
+     "m_min_sfbp_squared",
+     -1
+    ],
+    [
+     "c_v",
+     "m_min_sfbp",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "Jmin_sfbp",
+   "process": "Jmin",
+   "role": "internal",
+   "tail": [
+    "sfbp"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_cf",
+     "one",
+     -1
+    ],
+    [
+     "c_cf",
+     "m_min_cf",
+     -1
+    ],
+    [
+     "q_cf",
+     "m_min_cf_squared",
+     -1
+    ],
+    [
+     "c_v",
+     "m_min_cf",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "Jmin_cf",
+   "process": "Jmin",
+   "role": "internal",
+   "tail": [
+    "cf"
+   ]
+  },
+  {
+   "deposits": [
+    [
+     "n_cp",
+     "one",
+     -1
+    ],
+    [
+     "c_cp",
+     "m_min_cp",
+     -1
+    ],
+    [
+     "q_cp",
+     "m_min_cp_squared",
+     -1
+    ],
+    [
+     "c_v",
+     "m_min_cp",
+     1
+    ]
+   ],
+   "head": [
+    "v"
+   ],
+   "label": "Jmin_cp",
+   "process": "Jmin",
+   "role": "internal",
+   "tail": [
+    "cp"
+   ]
+  }
+ ],
+ "nodes": [
+  "v",
+  "i",
+  "2i",
+  "3i",
+  "a1",
+  "a2",
+  "a3",
+  "a1v",
+  "a2v",
+  "a3v",
+  "sfp",
+  "sfbp",
+  "cf",
+  "cp",
+  "cascade",
+  "network",
+  "boundary"
+ ],
+ "roles": [
+  "internal",
+  "source",
+  "sink",
+  "auxiliary"
+ ],
+ "state": {
+  "accumulators": [
+   "production_v",
+   "recombination_v",
+   "sink_v",
+   "production_i",
+   "recombination_i",
+   "sink_i"
+  ],
+  "blocks": {
+   "accumulators": [
+    35,
+    41
+   ],
+   "boundary_ledgers": [
+    41,
+    43
+   ],
+   "mobile_species": [
+    0,
+    4
+   ],
+   "network": [
+    34,
+    35
+   ],
+   "number_of_clusters": [
+    4,
+    14
+   ],
+   "second_moment": [
+    24,
+    34
+   ],
+   "stored_defects": [
+    14,
+    24
+   ]
+  },
+  "boundary_ledgers": [
+   "boundary_loops_v",
+   "boundary_loops_i"
+  ],
+  "entries": [
+   "c_v",
+   "c_i",
+   "c_2i",
+   "c_3i",
+   "n_a1",
+   "n_a2",
+   "n_a3",
+   "n_a1v",
+   "n_a2v",
+   "n_a3v",
+   "n_sfp",
+   "n_sfbp",
+   "n_cf",
+   "n_cp",
+   "c_a1",
+   "c_a2",
+   "c_a3",
+   "c_a1v",
+   "c_a2v",
+   "c_a3v",
+   "c_sfp",
+   "c_sfbp",
+   "c_cf",
+   "c_cp",
+   "q_a1",
+   "q_a2",
+   "q_a3",
+   "q_a1v",
+   "q_a2v",
+   "q_a3v",
+   "q_sfp",
+   "q_sfbp",
+   "q_cf",
+   "q_cp",
+   "rho_N",
+   "production_v",
+   "recombination_v",
+   "sink_v",
+   "production_i",
+   "recombination_i",
+   "sink_i",
+   "boundary_loops_v",
+   "boundary_loops_i"
+  ],
+  "families": [
+   "a1",
+   "a2",
+   "a3",
+   "a1v",
+   "a2v",
+   "a3v",
+   "sfp",
+   "sfbp",
+   "cf",
+   "cp"
+  ],
+  "mobile_species": [
+   "v",
+   "i",
+   "2i",
+   "3i"
+  ],
+  "moments": [
+   "n",
+   "c",
+   "q"
+  ],
+  "narrower_lengths": [
+   35,
+   41,
+   43
+  ],
+  "slow_step": [
+   4,
+   43
+  ],
+  "state_size": 43,
+  "unknown_count": 35
+ },
+ "structure_sha256": "1c1746d686b00f80c4fda3548a10dde9678b366b42c4ae3945c1f39dcb90dfc9",
+ "weights": {
+  "host": [
+   -1,
+   1,
+   2,
+   3,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   1,
+   1,
+   1,
+   -1,
+   -1,
+   -1,
+   -1,
+   -1,
+   -1,
+   -1,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "ledger": {
+   "i": [
+    0,
+    1,
+    2,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    -1,
+    1,
+    1,
+    0,
+    1
+   ],
+   "v": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    -1,
+    1,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0
+   ]
+  }
+ }
+}
