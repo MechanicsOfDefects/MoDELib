@@ -11,6 +11,15 @@ add_executable(SRCDBasalKernels SRCDBasalKernels.cpp)
 target_link_libraries(SRCDBasalKernels PRIVATE MoDELibSRCD)
 add_executable(SRCDKineticsKernels SRCDKineticsKernels.cpp)
 target_link_libraries(SRCDKineticsKernels PRIVATE MoDELibSRCD)
+# PR 7: a mesh read through SimplicialMesh into the quadratic space (include/SRCD/SRCDMeshes.h). MSVC's 1 MB stack is
+# too small for PlanarMeshFace on the 600 nm cube, so the executable asks for 256 MB.
+add_executable(SRCDMeshes SRCDMeshes.cpp)
+target_link_libraries(SRCDMeshes PRIVATE MoDELibSRCD)
+if(MSVC)
+    target_link_options(SRCDMeshes PRIVATE /STACK:268435456)
+elseif(APPLE)
+    target_link_options(SRCDMeshes PRIVATE -Wl,-stack_size,0x10000000)
+endif()
 get_property(SRCD_MEAN_FIELD GLOBAL PROPERTY SRCD_MEAN_FIELD)   # src/SRCD sets it when SUNDIALS 7 is found
 if(SRCD_MEAN_FIELD)
     add_executable(SRCDMeanField SRCDMeanField.cpp)
@@ -59,6 +68,12 @@ if(Python3_Interpreter_FOUND)
     else()
         message(WARNING "BUILD_SRCD: without SUNDIALS the mean field's validation (PR 6) is not registered")
     endif()
+    add_test(NAME srcd_pr07_meshes
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/python/srcd/validation/validate_pr.py
+                     --pr 7 --level quick --build ${CMAKE_BINARY_DIR}
+                     --out ${CMAKE_CURRENT_BINARY_DIR}/validation_pr07)
+    set_property(TEST srcd_pr07_meshes APPEND PROPERTY LABELS "srcd;numerical")
+    set_tests_properties(srcd_pr07_meshes PROPERTIES TIMEOUT 1200)
 else()
     message(WARNING "BUILD_SRCD: no Python 3 interpreter, so the SRCD validations are not registered with CTest")
 endif()

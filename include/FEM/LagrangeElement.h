@@ -11,6 +11,8 @@
 #include <vector>
 #include <map>
 #include <deque>
+#include <array>
+#include <algorithm>
 
 #include <Eigen/Dense>
 
@@ -130,7 +132,7 @@ namespace model
             std::vector<Eigen::Matrix<double,dim+1,degree+1>> temp;
             for (int n=0;n<nodesPerElement;++n)
             {
-                temp.push_back(getSFcoeffs(baryStarsAndBars.row(n)));
+                temp.push_back(getSFcoeffs(StarsAndBars<dim+1,degree>::sAb().row(n))); // not baryStarsAndBars: see below
             }
             return temp;
         }
@@ -194,6 +196,9 @@ namespace model
     public:
         
         
+        //! A node's topology: (mesh vertex ID, numerator of its barycentric coordinate) for the non-zero coordinates, by ID
+        typedef std::vector<std::pair<size_t,int>> NodeTopologyType;
+        
         static const Eigen::Matrix<int   ,CombinationWithRepetition<_dim+1,degree>::value,_dim+1> baryStarsAndBars;
         static const Eigen::Matrix<double,CombinationWithRepetition<_dim+1,degree>::value,_dim+1> baryNodalCoordinates;
         static const std::vector<Eigen::Matrix<double,_dim+1,degree+1>>  sfCoeffsVector;
@@ -206,13 +211,38 @@ namespace model
         
         
         /**********************************************************************/
+        static NodeTopologyType nodeTopologyKey(const Simplex<dim,dim>& s,const int& n)
+        {/*!eturns the topology of node n of an element on s (NodeTopologyType): the same for every element that shares
+          * the node, since the barycentric coordinates of a node are those of the mesh vertices it lies between.
+          */
+            const Eigen::Matrix<int,1,dim+1> numerators(StarsAndBars<dim+1,degree>::sAb().row(n));
+            NodeTopologyType key;
+            for (int k=0;k<dim+1;++k)
+            {
+                if (numerators(k)!=0)
+                {
+                    key.emplace_back(s.vertices()[k]->xID(0),numerators(k));
+                }
+            }
+            std::sort(key.begin(),key.end());
+            return key;
+        }
+        
+        /**********************************************************************/
         LagrangeElement(const Simplex<dim,dim>& s,
                         std::deque<NodeType>& nodeContainer,
                         std::map<Eigen::Matrix<double,dim,1>, NodeType* const,
                         CompareVectorsByComponent<double,dim,float> >& nodeFinder,
-                        std::map<size_t,const NodeType* const>& mesh2femIDmap) :
+                        std::map<size_t,const NodeType* const>& mesh2femIDmap,
+                        std::map<NodeTopologyType,NodeType*>* nodeTopology=nullptr) :
         /* init list */ simplex(s)
         {/*!@param[in] s A const reference to a Simplex<dim,dim>
+          *@param[in] nodeTopology when given, a node is identified by its topology: the IDs of the mesh vertices whose
+          * barycentric coordinates are not zero at it, with those coordinates' numerators (nodeTopologyKey). That
+          * identity is exact. By position alone (nodeTopology null, as before) the nodeFinder's comparison, which takes
+          * components within the float epsilon as equal, is not a strict weak ordering, so a lookup could miss a node
+          * that exists and make a second one at its place (6 of the 458,145 edges of a 600 nm crystal mesh; SRCD PR 7).
+          * Either way a node is placed as before.
           */
             
             const typename SimplexTraits<dim,0>::SimplexIDType last(std::set<size_t>{s.xID(dim)});
@@ -227,9 +257,28 @@ namespace model
                 // Place nodes linearly
                 const Eigen::Matrix<double,dim,1> P(FL*BarycentricTraits<dim>::l2x(baryNodalCoordinates.row(n))+s.mesh->template simplexFactory<0>().getRef(last).P0);
                 
+                NodeType* pN(nullptr);
+                bool isNew(false);
+                if (nodeTopology)
+                {// identify the node by its topology
+                    const NodeTopologyType key(nodeTopologyKey(s,n));
+                    const auto tIter(nodeTopology->find(key));
+                    if (tIter!=nodeTopology->end())
+                    {
+                        pN=tIter->second;
+                    }
+                    else
+                    {
+                        nodeContainer.emplace_back(P,nodeContainer.size()); // create a new one in nodeContainer
+                        pN=&*nodeContainer.rbegin(); // grab node pointer
+                        nodeTopology->emplace(key,pN);
+                        nodeFinder.insert(std::make_pair(P,pN)); // the position index keeps the first node it takes as equal
+                        isNew=true;
+                    }
+                }
+                else
+                {
                 typename std::map<Eigen::Matrix<double,dim,1>, NodeType* const, CompareVectorsByComponent<double,dim,float> >::const_iterator nIter(nodeFinder.find(P));
-                
-                NodeType* pN;
                 
                 if (nIter!=nodeFinder.end())
                 {// A node already exists at P.
@@ -245,7 +294,12 @@ namespace model
                     {
                         throw std::runtime_error("NODE NOT INSERTED in nodeFinder");
                     }
-                    
+                    isNew=true;
+                }
+                }
+                
+                if (isNew)
+                {
                     size_t maxID=0;
                     const double maxVal(baryNodalCoordinates.row(n).maxCoeff(&maxID));
                     if(maxVal==1.0)
@@ -456,7 +510,10 @@ namespace model
     const Eigen::Matrix<int,CombinationWithRepetition<dim+1,degree>::value,dim+1> LagrangeElement<dim,degree,MappingType>::baryStarsAndBars=StarsAndBars<dim+1,degree>::sAb();
     
     template<int dim,int degree, template<typename T> class MappingType>
-    const Eigen::Matrix<double,CombinationWithRepetition<dim+1,degree>::value,dim+1> LagrangeElement<dim,degree,MappingType>::baryNodalCoordinates=LagrangeElement<dim,degree>::baryStarsAndBars.template cast<double>()/degree;
+    const Eigen::Matrix<double,CombinationWithRepetition<dim+1,degree>::value,dim+1> LagrangeElement<dim,degree,MappingType>::baryNodalCoordinates=StarsAndBars<dim+1,degree>::sAb().template cast<double>()/degree;
+    // baryNodalCoordinates and sfCoeffsVector are computed from StarsAndBars directly, never from baryStarsAndBars: the
+    // dynamic initialization of static members of class templates is unordered, and under MSVC baryNodalCoordinates was
+    // initialized before baryStarsAndBars (all zero), so that FiniteElement<LagrangeElement<3,2>> failed (SRCD PR 7).
     
     template<int dim,int degree, template<typename T> class MappingType>
     const std::vector<Eigen::Matrix<double,dim+1,degree+1>>  LagrangeElement<dim,degree,MappingType>::sfCoeffsVector=LagrangeElement<dim,degree,MappingType>::get_sfCoeffsVector();

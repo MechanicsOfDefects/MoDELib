@@ -21,6 +21,8 @@ project of the zircaloy SRCD manuscript, `srcd_migration_plan/srcd_migration_pla
 | `validation/kinetics_reference.py` | AIMMS's Python reference of the kinetics (each process of `tab:rag-processes` written from its equation), copied with its header; V1 of PR 5 compares each process class with it. |
 | `validation/extract_run_states.py` | Extracts the states of AIMMS's 600 nm, 100 nm and mean-field runs (trajectory means and nodal states at checkpoints 4 to 18) for PR 5's requests; needs pyarrow, run by the author. |
 | `validation/kinetics_requests.py` | PR 5's request set: admissible states under six option sets, basal-active, dissolving and small-vacancy-loop states, the run states, B04's seed (one list, read by the exporter and the validator; the bundle holds its SHA-256). |
+| `meshes/crystal_meshes.py` | The meshes of a single crystal (`sec:S-mesh`, `eq:mesh-size`): the graded cube by Gmsh's Python wheel (run as a script, never linked; Delaunay, seed 0, one thread) with the delivered face size held to 3 %, and the tensor cube (Kuhn's six tetrahedra a box). `python3 crystal_meshes.py graded|tensor ... --out DIR`. |
+| `meshes/polycrystal_meshes.py` | The grown polycrystal's mesh from its record (the periodic power diagram of its seeds and weights, regularized, the grains' polyhedra, Gmsh's size fields). `python3 polycrystal_meshes.py --record JSON --out DIR`. |
 | `validation/export_aimms_references.py` | Writes the AIMMS reference bundles from an export of AIMMS at the pinned commit and the run records. Used by the author, who has AIMMS; run it with an interpreter on which AIMMS is not installed (`python3 -I`). |
 
 ## Building and validating
@@ -37,6 +39,17 @@ computed value rounds to it at its printed figures); V2 compares with AIMMS's bu
 (discrete outcomes exactly; pointwise quantities within the change of AIMMS's own result when one of its inputs moves
 by one ulp, measured on AIMMS and carried in the bundle). A check the case file declares under `expected_failures`, with
 its reason, is a strict expected failure: reported, and it fails the report only if it passes.
+
+### PR 7: the meshes
+
+`tests/srcd/SRCDMeshes MESH.msh absorbing|reflecting|periodic PREFIX` reads a Gmsh 2.2 file through MoDELib's
+`SimplicialMesh` into the quadratic space (`include/SRCD/SRCDMeshes.h`) and prints its counts, face sets and free nodes.
+The validation reads the reported meshes from the folder named by `SRCD_REPORTED_MESHES` (copies are allowed; each is
+checked by its SHA-256; the 100 nm cube is committed in `tests/srcd/meshes/`), and `--level full` adds the 600 nm cube
+and the polycrystal (about 3 GB). The graded cubes are compared with AIMMS's generator on the platform the bundle was
+made on (Gmsh's graded meshes differ between platforms); the tensor cubes and the polycrystal are compared with the
+reported files byte for byte. On Windows, MSVC is used (the executable needs a 256 MB stack), and the projects folder's
+longest paths exceed `MAX_PATH`, so copy the meshes to a short folder.
 
 ## The parameter file
 
