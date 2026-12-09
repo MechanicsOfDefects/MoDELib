@@ -5,6 +5,10 @@ k figures; a value the manuscript does not print is held to the criterion the ma
 V2, AIMMS: discrete outcomes exactly; pointwise kernels within the change of AIMMS's own result when one of its inputs
 moves by one ulp (measured on AIMMS and carried in the bundle); solves within s_A + s_M. A value that does not
 reproduce is reported with its measured value; neither the criterion nor the value is changed.
+
+A check that does not pass for a reason a case file states (a misprint of the manuscript, a finding) is a strict
+expected failure: it is reported as failing with its measured value and its reason and does not fail the report; if it
+passes, it fails the report (the reason no longer holds and the case file must be changed).
 """
 from __future__ import annotations
 
@@ -24,6 +28,7 @@ class Check:
     expected: str = ""
     label: str = ""              # the manuscript label or the benchmark
     note: str = ""
+    expected_failure: str = ""   # the reason, when the case file declares that this check does not pass
 
     def __post_init__(self):
         if self.passed is not None:
@@ -31,7 +36,15 @@ class Check:
 
     def as_dict(self) -> dict:
         return {"name": self.name, "rule": self.rule, "passed": self.passed, "measured": self.measured,
-                "expected": self.expected, "label": self.label, "note": self.note}
+                "expected": self.expected, "label": self.label, "note": self.note,
+                "expected_failure": self.expected_failure}
+
+    @property
+    def counts_as_failed(self) -> bool:
+        """A failure not declared, or a declared failure that passes (strict)."""
+        if self.expected_failure:
+            return self.passed is True
+        return self.passed is False
 
 
 @dataclass
@@ -45,7 +58,7 @@ class Report:
 
     @property
     def failed(self) -> list[Check]:
-        return [c for c in self.checks if c.passed is False]
+        return [c for c in self.checks if c.counts_as_failed]
 
     @property
     def passed(self) -> bool:
@@ -100,21 +113,32 @@ def v2_exact(report: Report, name: str, modelib, aimms, label: str = "") -> Chec
                             f"of {a.size} differ", "0 differ", label))
 
 
+def expect_failure(check: Check, reason: str) -> Check:
+    """Declare a check a strict expected failure (its reason from the case file)."""
+    check.expected_failure = " ".join(reason.split())
+    return check
+
+
 def not_evaluated(report: Report, name: str, label: str, reason: str) -> Check:
     return report.add(Check(name, "not evaluated", None, label=label, note=reason))
 
 
 def markdown(report: Report, header: list[str]) -> str:
     def verdict(c: Check) -> str:
+        if c.expected_failure:
+            return "**PASS, expected to fail**" if c.passed else "fails, expected"
         return {True: "pass", False: "**FAIL**", None: "not evaluated"}[c.passed]
 
     lines = list(header) + ["", f"**{'PASS' if report.passed else 'FAIL'}**: "
-                            f"{sum(c.passed is True for c in report.checks)} passed, {len(report.failed)} failed, "
-                            f"{sum(c.passed is None for c in report.checks)} not evaluated.", "",
+                            f"{sum(c.passed is True and not c.expected_failure for c in report.checks)} passed, "
+                            f"{len(report.failed)} failed, "
+                            f"{sum(bool(c.expected_failure) and c.passed is False for c in report.checks)} expected "
+                            f"failures, {sum(c.passed is None for c in report.checks)} not evaluated.", "",
                             "| Check | Label | Rule | Measured | Expected | Verdict | Note |",
                             "|---|---|---|---|---|---|---|"]
     for c in report.checks:
-        cells = [c.name, c.label, c.rule, c.measured, c.expected, verdict(c), c.note]
+        note = c.note + (("; " if c.note else "") + "expected failure: " + c.expected_failure if c.expected_failure else "")
+        cells = [c.name, c.label, c.rule, c.measured, c.expected, verdict(c), note]
         lines.append("| " + " | ".join(x.replace("|", "\\|") for x in cells) + " |")
     return "\n".join(lines) + "\n"
 

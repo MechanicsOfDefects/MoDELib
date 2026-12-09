@@ -15,6 +15,8 @@ project of the zircaloy SRCD manuscript, `srcd_migration_plan/srcd_migration_pla
 | `validation/closure_requests.py` | PR 3's requests: the lattice of family states and every closure, geometry and capture evaluation compared with AIMMS (one list, read by the exporter and the validator; the bundle holds its SHA-256). |
 | `validation/closure_quadrature.py` | Quadrature of the log-normal in NumPy (B05), written anew: the closed forms are never used in it. |
 | `validation/capacitance_bem.py` | The manuscript's boundary-element computation of the capacitances (B07), copied verbatim. |
+| `validation/basal_requests.py` | PR 4's requests: the basal energies, gates, rates, emission, Gauss-Hermite rules and family averages compared with AIMMS (one list, read by the exporter and the validator). |
+| `figures/basal_energies.py`, `figures/basal_collapse_573K.py` | The manuscript's basal scripts, copied verbatim; the validation runs them and compares the first's output with `figures/basal_energies_output.txt`. |
 | `validation/export_aimms_references.py` | Writes the AIMMS reference bundles from an export of AIMMS at the pinned commit and the run records. Used by the author, who has AIMMS; run it with an interpreter on which AIMMS is not installed (`python3 -I`). |
 
 ## Building and validating
@@ -29,7 +31,8 @@ The validations are registered with CTest under the label `srcd` (with `numerica
 ones), so `ctest --preset quick` runs them. V1 compares with the manuscript (a printed value is reproduced when the
 computed value rounds to it at its printed figures); V2 compares with AIMMS's bundles in `tests/srcd/reference/`
 (discrete outcomes exactly; pointwise quantities within the change of AIMMS's own result when one of its inputs moves
-by one ulp, measured on AIMMS and carried in the bundle).
+by one ulp, measured on AIMMS and carried in the bundle). A check the case file declares under `expected_failures`, with
+its reason, is a strict expected failure: reported, and it fails the report only if it passes.
 
 ## The parameter file
 
@@ -56,6 +59,9 @@ python3 -I python/srcd/validation/export_aimms_references.py \
 For `pr03_closure` add `--closure-module PATH`: AIMMS's compiled `zircaloy_closure_kernels`, built from the same export
 by AIMMS's own bridge (the script refuses a module whose `aimms_build_source.json` names another source folder), and add
 `validation/tests/radiation_damage/spatially_resolved_cluster_dynamics/reference/capacitances_bem.json` to the export.
+For `pr04_basal` add `--kinetics-module PATH`: AIMMS's compiled `zircaloy_kinetics_kernels`, built from the same
+export (the script refuses a module built from another source folder).
+
 A one-ulp change is measured by moving each input of a request that is not zero (one ulp from zero turns an empty family
 into a nonempty one, another branch); a result on such a state is held to its own ulp.
 

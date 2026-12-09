@@ -33,10 +33,19 @@ Cases so far:
     evaluated on the requests of ``closure_requests.py``, with each result's one-ulp change; and AIMMS's record of
     the boundary-element capacitances (B07), ``reference/capacitances_bem.json`` of its tests.
 
+``pr04_basal``
+    The basal chain and its emission (PR 4): AIMMS's compiled module ``zircaloy_kinetics_kernels`` (built from the
+    export by AIMMS's own bridge, given by ``--kinetics-module``) evaluated on the requests of ``basal_requests.py``
+    with the run's parameter array, and each result's one-ulp change: every numeric argument of the request and every
+    basal input of the array (``basal_requests.ARRAY_INPUTS``) moved by one ulp in turn. The array is
+    ``kinetic_parameters.parameter_array`` of the inputs resolved again from the record, checked equal to the record's
+    ``kernel_inputs_si`` bit for bit.
+
 Usage::
 
     python3 -I export_aimms_references.py --aimms-export DIR --run RUN_DIR --case pr01_derived_quantities --out DIR
     python3 -I export_aimms_references.py ... --case pr03_closure --closure-module PATH_TO_PYD --out DIR
+    python3 -I export_aimms_references.py ... --case pr04_basal --kinetics-module PATH_TO_PYD --out DIR
 """
 from __future__ import annotations
 
@@ -51,6 +60,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # python -I does not put the script's folder on the path
+import basal_requests  # noqa: E402
 import closure_requests  # noqa: E402
 
 AIMMS_COMMIT = "908940e"
@@ -400,8 +410,138 @@ def pr03_closure(modules, record: dict) -> tuple[dict, dict]:
     return arrays, values
 
 
+def load_module(path: Path, name: str):
+    """An AIMMS compiled module, loaded from the file its bridge built from the export."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def basal_conditions(temperature_k: float) -> dict:
+    """AIMMS's ``compiled_kinetics.conditions(T)`` with no other argument: the material point at T, nothing else on."""
+    return {"temperature_k": float(temperature_k), "displacement_rate_dpa_s": 0.0, "boundary_distance_m": 0.0,
+            "grain_boundary_sink_strength_m2": 0.0}
+
+
+def gate_numbers(g: dict) -> list[float]:
+    return [g["gate"], float(g["iterations"]), 1.0 if g["converged"] else 0.0, 1.0 if g["at_floor"] else 0.0]
+
+
+def aimms_basal(m, array: np.ndarray, names: list[str], request: tuple) -> list[float]:
+    """One request evaluated by AIMMS's binding of the same function, with the parameter array given."""
+    op, *x = request
+
+    def with_kappa(kappa):
+        if kappa == -1.0:
+            return array
+        a = array.copy()
+        a[names.index("kappa_p")] = kappa
+        return a
+
+    if op == "diag":
+        d = m.basal_diagnostics(array, x[0])
+        out = gate_numbers(d["gates"]["col"]) + gate_numbers(d["gates"]["bcol"]) + gate_numbers(d["gates"]["coal"])
+        out += [d["m_min"][k] for k in basal_requests.FAMILIES]
+        out += [d["m_dis"]["sfp"], d["m_dis"]["sfbp"]]
+        out += [d["fault_energy_mev"][s] for s in basal_requests.STATES]
+        return out + [d["nu_col"], d["nu_bcol"], d["rate_prefactor"], d["barrier_reduction_ev"]]
+    if op == "gates":
+        kappa, top = x
+        d = m.collapse_gates(array, kappa, top)
+        return gate_numbers(d["col"]) + gate_numbers(d["bcol"]) + gate_numbers(d["coal"])
+    if op == "energy":
+        state, size, kappa = x
+        d = m.basal_energies(with_kappa(kappa), state, np.array([size]))
+        return [float(np.asarray(d[k])[0]) for k in ("formation_energy_ev", "line_coefficient_j", "self_energy_slope_ev",
+                                                     "binding_energy_ev")] + [d["fault_energy_ev"]]
+    if op == "trans":
+        t, size, kappa = x
+        return [float(np.asarray(m.transition_energies(with_kappa(kappa), t, np.array([size])))[0])]
+    if op == "rate":
+        t, size, temperature, gate = x
+        d = m.collapse_rates(array, t, np.array([size]), temperature, gate)
+        return [float(np.asarray(d[k])[0]) for k in ("driving_force", "barrier_ev", "rate")] + [d["rate_at_gate"]]
+    if op == "emit":
+        state, size, temperature, z, d = x
+        return [float(np.asarray(m.single_cluster_emission_rates(array, state, np.array([size]), temperature, z, d))[0])]
+    if op == "cavity":
+        size, gamma, temperature, z, d = x
+        r = m.cavity_reference(array, np.array([size]), gamma, temperature, z, d)
+        return [r["energy_prefactor_ev"], float(np.asarray(r["binding_energy_ev"])[0]),
+                float(np.asarray(r["emission_rate"])[0])]
+    if op == "rule":
+        nodes, weights = m.gauss_hermite_rule(int(x[0]))
+        return [float(v) for v in nodes] + [float(v) for v in weights]
+    if op == "family":
+        state, n, c, q, _z, _d, temperature, nodes = x
+        r = m.family_emission(array, basal_conditions(temperature), state, n, c, q, int(nodes))
+        return [r[k] for k in ("mean_rate", "size_weighted_rate", "emission_rate", "emission_size", "equilibrium_vacancy")]
+    if op == "zd":
+        out = []
+        for state in ("sfp", "sfbp"):
+            r = m.family_emission(array, basal_conditions(x[0]), state, 1e-9, 1e-7, 1e-5, 16)
+            out.append(r["capture_efficiency_v"])
+        return out + [r["vacancy_diffusivity"]]
+    raise KeyError(op)
+
+
+def pr04_basal(modules, record: dict) -> tuple[dict, dict]:
+    m = modules["__kinetics__"]
+    names = list(m.parameter_names())
+    resolved = resolve_kernel_inputs(modules, record)
+    array = np.ascontiguousarray(modules["kinetic_parameters"].parameter_array(resolved), dtype=float)
+    recorded = np.array([record["kernel_inputs_si"][name] for name in names], dtype=float)
+    if not np.array_equal(array, recorded):
+        raise RuntimeError("the parameter array differs from the record's kernel_inputs_si")
+    family_zd = {}
+    for temperature in basal_requests.FAMILY_TEMPERATURES:
+        z_sfp, z_sfbp, d = aimms_basal(m, array, names, ("zd", temperature))
+        family_zd[repr(temperature)] = {"sfp": [z_sfp, d], "sfbp": [z_sfbp, d]}
+    requests = basal_requests.requests(family_zd, record["kernel_inputs_si"]["kappa_p"])
+    lines = [basal_requests.line(r) for r in requests]
+    base = []
+    for request in requests:
+        value = [float(v) for v in aimms_basal(m, array, names, request)]
+        if len(value) != basal_requests.outputs(request):
+            raise RuntimeError(f"{request[0]} gave {len(value)} numbers")
+        base.append(np.asarray(value))
+    changes = [np.zeros_like(b) for b in base]
+
+    def widen(i, other):
+        with np.errstate(invalid="ignore"):
+            step = np.abs(np.asarray(other, dtype=float) - base[i])
+        changes[i] = np.maximum(changes[i], np.where(np.isnan(step), np.inf, step))
+
+    # every numeric argument of a request, one at a time
+    for i, request in enumerate(requests):
+        for position in basal_requests.perturbable(request):
+            for direction in (math.inf, -math.inf):
+                moved = list(request)
+                moved[1 + position] = math.nextafter(float(request[1 + position]), direction)
+                widen(i, aimms_basal(m, array, names, tuple(moved)))
+    # every basal input of the array, one at a time, for every request
+    for name in basal_requests.ARRAY_INPUTS:
+        index = names.index(name)
+        for direction in (math.inf, -math.inf):
+            moved = array.copy()
+            moved[index] = math.nextafter(array[index], direction)
+            for i, request in enumerate(requests):
+                try:
+                    widen(i, aimms_basal(m, moved, names, request))
+                except (ValueError, RuntimeError):
+                    changes[i] = np.full_like(base[i], np.inf)
+    values = {"requests": len(requests), "requests_sha256": basal_requests.digest(lines), "family_zd": family_zd,
+              "file_kappa_p": record["kernel_inputs_si"]["kappa_p"], "parameter_names": names,
+              "kinetics_module_sha256": modules["__kinetics_sha256__"],
+              "kinetics_module_source": modules["__kinetics_source__"]}
+    arrays = {"results": np.concatenate(base), "one_ulp_change": np.concatenate(changes)}
+    return arrays, values
+
+
 CASES = {"pr01_derived_quantities": pr01_derived_quantities, "pr02_reaction_graph": pr02_reaction_graph,
-         "pr03_closure": pr03_closure}
+         "pr03_closure": pr03_closure, "pr04_basal": pr04_basal}
 
 
 def write_bundle(out: Path, case: str, arrays: dict, values: dict, sources: dict) -> None:
@@ -425,6 +565,8 @@ def main() -> None:
     parser.add_argument("--out", type=Path, required=True, help="the bundle's folder")
     parser.add_argument("--closure-module", type=Path,
                         help="pr03_closure: AIMMS's zircaloy_closure_kernels built from the export by its bridge")
+    parser.add_argument("--kinetics-module", type=Path,
+                        help="pr04_basal: AIMMS's zircaloy_kinetics_kernels built from the export by its bridge")
     arguments = parser.parse_args()
 
     if AIMMS_COMMIT not in arguments.run.name:
@@ -440,6 +582,16 @@ def main() -> None:
         modules["__closure__"] = load_closure_module(arguments.closure_module)
         modules["__closure_sha256__"] = sha256(arguments.closure_module)
         modules["__closure_source__"] = {"source_fingerprint": source["source_fingerprint"]}
+    if arguments.case == "pr04_basal":
+        if arguments.kinetics_module is None:
+            raise SystemExit("pr04_basal needs --kinetics-module")
+        source = json.loads((arguments.kinetics_module.parent / "aimms_build_source.json").read_text(encoding="utf-8"))
+        kinetics_folder = (arguments.aimms_export / MODEL.replace(".", "/") / "kinetics").resolve()
+        if Path(source["source_dir"]).resolve() != kinetics_folder:
+            raise SystemExit(f"the kinetics module was not built from the export's {kinetics_folder}")
+        modules["__kinetics__"] = load_module(arguments.kinetics_module, "zircaloy_kinetics_kernels")
+        modules["__kinetics_sha256__"] = sha256(arguments.kinetics_module)
+        modules["__kinetics_source__"] = {"source_fingerprint": source["source_fingerprint"]}
     record_path = arguments.run / "parameters_used.json"
     record = json.loads(record_path.read_text(encoding="utf-8"))
 
