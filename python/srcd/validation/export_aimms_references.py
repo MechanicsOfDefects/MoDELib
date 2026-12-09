@@ -678,6 +678,10 @@ RUN_EXCEPTIONS = {
         "the mean-field run of tab:zry2-crystal-size, made at 65d257a, an ancestor of 908940e; between the two the "
         "model's folder differs by one line of march_driver.py (CRYSTAL_PARAMETERS gains growth_factor, which the "
         "surrogate does not read), and the run's 162 kernel inputs equal those of the 908940e runs bit for bit",
+    "20261202_002010_65d257a_zry2_573K_cube_100nm_to_30dpa_compact_nsub2":
+        "the reported 100 nm run of tab:zry2-crystal-size, made at 65d257a, an ancestor of 908940e; between the two "
+        "the model's folder and the fast step's solver differ by the same one line of march_driver.py, and the seed "
+        "is computed again here at 908940e from the run's resolved inputs, checked against the record",
 }
 
 MEAN_FIELD_CUT_NM = 2.0
@@ -830,14 +834,95 @@ def pr07_meshes(modules, projects: Path, meshes: Path, work: Path) -> tuple[dict
     return arrays, out
 
 
+#: PR 8: the run whose seed fast step is compared (the 100 nm cube of tab:zry2-crystal-size) and its mesh's stem.
+PR08_RUN = "20261202_002010_65d257a_zry2_573K_cube_100nm_to_30dpa_compact_nsub2"
+PR08_MESH = "crystal_cube_100nm_f10_n1_far28_d33_k0.25_seed0"
+#: The fast step's tolerances that V2's sensitivity divides tenfold (sec:fem, eq:forcing).
+PR08_TOLERANCES = ("tolerance", "gmres_tolerance", "forcing_first", "forcing_factor", "forcing_floor")
+
+
+def pr08_fast_step(modules, record: dict) -> tuple[dict, dict]:
+    """The seed's fast step (sec:split: the march begins with a fast step on the seed, from the pure-diffusion solution)
+    on the reported 100 nm mesh, by AIMMS's compiled march at the pinned commit with the run's configuration: the run's
+    settings, and every tolerance of the fast step divided by ten (V2's sensitivity)."""
+    sd, md, cm, layout = modules["__driver__"], modules["__march_driver__"], modules["__compiled_march__"], modules["__layout__"]
+    from geometry.io import read_gmsh
+    from geometry.mesh import TetrahedralMesh
+    from geometry.mesh.lagrange_tetrahedra import quadratic_connectivity
+    c = modules["__configuration__"]
+    cfg = sd.configure(c["preset"], **{k: c[k] for k in sd.DEFAULTS if k in c})
+    values = sd.parameters(cfg)
+    resolved = resolve_kernel_inputs(modules, record)
+    if any(float(resolved[n]) != float(record["kernel_inputs_si"][n]) for n in modules["kinetic_parameters"].PARAMETER_NAMES):
+        raise RuntimeError("the kernel inputs differ from the record's kernel_inputs_si")
+    array = modules["kinetic_parameters"].parameter_array(values)
+    if not np.array_equal(array, modules["kinetic_parameters"].parameter_array(resolved)):
+        raise RuntimeError("the driver's parameters are not the record's")
+    mesh_record = modules["__mesh_record__"]
+    scale = md.mesh_scale_m(cfg, mesh_record)
+    raw = read_gmsh(modules["__mesh_path__"])
+    mesh = TetrahedralMesh(np.asarray(raw.vertices, dtype=float) * scale, raw.tetrahedra, raw.regions)
+    _, edges, nodes = quadratic_connectivity(np.asarray(mesh.vertices, dtype=float), np.asarray(mesh.tetrahedra, dtype=np.int64))
+    irr, controls = cfg["IRRADIATION"], cfg["MODEL_CONTROLS"]
+    conditions = cm.conditions(float(irr["temperature_K"]), 0.0, **sd.specimen_conditions(cfg))
+    options = cm.options(cfg["MESH"]["faces"], thermal_emission=controls["thermal_emission"],
+                         basal_chain=controls["basal_chain"], **sd.closure_options(controls), **sd.trap_options(controls),
+                         **sd.shadow_options(controls))
+    sets = md.face_sets(cfg, mesh, mesh_record, scale)
+
+    def seed(divide: float):
+        base = md.march_settings(cfg)
+        fast = {**cm.MANUSCRIPT_SETTINGS["fast"], **base["fast"]}
+        settings = {**base, "fast": {**fast, **{k: float(fast[k]) / divide for k in PR08_TOLERANCES}}}
+        buffer = np.zeros((len(nodes), layout.STATE_SIZE))
+        buffer[:] = sd.initial_state(cfg, values)
+        march = cm.march(buffer, mesh, sets, array, conditions, options, sd.schedule(cfg), settings, rotations={},
+                         quadrature=cfg["FAST_STEP"]["quadrature"])
+        if not np.allclose(march.nodes(), nodes, rtol=0.0, atol=1e-12 * float(np.abs(nodes).max())):
+            raise RuntimeError("the march's node order differs from the quadratic connectivity")
+        fast = dict(march.fast_step(0.0, "cold"))
+        weights = np.asarray(march.node_weights())
+        mobile = buffer[:, layout.MOBILE_BEGIN:layout.MOBILE_BEGIN + layout.MOBILE_COUNT].copy()
+        return mobile, fast, weights, settings["fast"], np.asarray(march.production()), np.asarray(march.dirichlet_values())
+
+    rerun, fast, weights, settings, production, dirichlet = seed(1.0)
+    tight, fast_tight, _, settings_tight, _, _ = seed(10.0)
+    trajectory = modules["__trajectory__"]
+    recorded = np.asarray(trajectory["state"][0][layout.MOBILE_BEGIN:layout.MOBILE_BEGIN + layout.MOBILE_COUNT], dtype=float)
+    means = lambda field: (weights @ field) / weights.sum()   # noqa: E731  (march_driver.volume_means)
+    arrays = {"edges": np.asarray(edges, dtype=np.int32), "vertex_count": np.int64(len(mesh.vertices)),
+              "node_weights_m3": weights,
+              "rerun_field": rerun, "tight_field": tight,
+              "recorded_means": recorded, "rerun_means": means(rerun), "tight_means": means(tight)}
+    keep = ("newton_iterations", "gmres_iterations", "gmres_total", "converged", "errors", "residual_norms", "floored",
+            "start", "coarse_factorizations")
+    summary = json.loads((modules["__run_dir__"] / "summary.json").read_text(encoding="utf-8"))
+    out = {"run": PR08_RUN, "run_exception": RUN_EXCEPTIONS[PR08_RUN], "mesh": PR08_MESH,
+           "mesh_sha256": modules["__mesh_sha256__"],
+           "temperature_k": float(irr["temperature_K"]), "dose_rate_dpa_s": float(irr["dose_rate_dpa_s"]),
+           "specimen": {k: (None if v is None else float(v)) for k, v in cfg["SPECIMEN"].items()},
+           "model_controls": controls, "options": {k: str(v) for k, v in options.items()},
+           "conditions": {k: (float(v) if isinstance(v, (int, float)) else v) for k, v in conditions.items()},
+           "settings": {"rerun": settings, "tight": settings_tight},
+           "production_per_s": production.tolist(), "dirichlet_values": dirichlet.tolist(),
+           "recorded_production_per_s": summary["production_per_s"], "recorded_dirichlet_values": summary["dirichlet_values"],
+           "recorded_seed": {k: summary["seed_fast_step"][k] for k in keep},
+           "rerun_seed": {k: fast[k] for k in keep}, "tight_seed": {k: fast_tight[k] for k in keep},
+           "made_on": modules["__made_on__"], "platform": {"system": platform.system(), "machine": platform.machine()},
+           "march_module_sha256": modules["__march_sha256__"], "march_module_source": modules["__march_source__"],
+           "trajectory_npz_sha256": modules["__trajectory_sha256__"]}
+    return arrays, json.loads(json.dumps(out, default=lambda v: v.tolist() if hasattr(v, "tolist") else str(v)))
+
+
 CASES = {"pr01_derived_quantities": pr01_derived_quantities, "pr02_reaction_graph": pr02_reaction_graph,
          "pr03_closure": pr03_closure, "pr04_basal": pr04_basal, "pr05_kinetics": pr05_kinetics,
-         "pr06_mean_field": pr06_mean_field, "pr07_meshes": pr07_meshes}
+         "pr06_mean_field": pr06_mean_field, "pr07_meshes": pr07_meshes,
+         "pr08_fast_step": pr08_fast_step}
 
 
 def write_bundle(out: Path, case: str, arrays: dict, values: dict, sources: dict) -> None:
     out.mkdir(parents=True, exist_ok=True)
-    (np.savez_compressed if case == "pr05_kinetics" else np.savez)(out / "arrays.npz", **arrays)
+    (np.savez_compressed if case in ("pr05_kinetics", "pr08_fast_step") else np.savez)(out / "arrays.npz", **arrays)
     (out / "values.json").write_text(json.dumps(values, indent=1, sort_keys=True) + "\n", encoding="utf-8",
                                      newline="\n")
     files = {name: sha256(out / name) for name in ("arrays.npz", "values.json")}
@@ -868,6 +953,9 @@ def main() -> None:
     parser.add_argument("--surrogate-module", type=Path,
                         help="pr06_mean_field: AIMMS's zircaloy_surrogate_kernels built from the export by its bridge "
                              "(the file compiled_surrogate loads from AIMMS_CACHE)")
+    parser.add_argument("--march-module", type=Path,
+                        help="pr08_fast_step: AIMMS's zircaloy_march_kernels built from the export by its bridge (the "
+                             "file compiled_march loads from AIMMS_CACHE)")
     arguments = parser.parse_args()
 
     if arguments.case == "pr07_meshes":
@@ -954,6 +1042,39 @@ def main() -> None:
         modules["__trajectory_sha256__"] = sha256(arguments.run / "trajectory.npz")
         modules["__run_name__"] = arguments.run.name
 
+    if arguments.case == "pr08_fast_step":
+        if arguments.march_module is None or arguments.meshes is None:
+            raise SystemExit("pr08_fast_step needs --march-module and --meshes")
+        if arguments.run.name != PR08_RUN:
+            raise SystemExit(f"pr08_fast_step reads the seed of {PR08_RUN}")
+        record_file = next(folder / "aimms_build_source.json" for folder in (arguments.march_module.parent,
+                                                                            arguments.march_module.parent.parent)
+                           if (folder / "aimms_build_source.json").exists())
+        source = json.loads(record_file.read_text(encoding="utf-8"))
+        march_folder = (arguments.aimms_export / MODEL.replace(".", "/") / "march").resolve()
+        if Path(source["source_dir"]).resolve() != march_folder:
+            raise SystemExit(f"the march module was not built from the export's {march_folder}")
+        cmarch = importlib.import_module(f"{MODEL}.march.compiled_march")
+        if cmarch.module_file() is None or cmarch.module_file().resolve() != arguments.march_module.resolve():
+            raise SystemExit(f"compiled_march loads {cmarch.module_file()}, not {arguments.march_module} "
+                             "(set AIMMS_CACHE to the cache that holds it)")
+        mesh_path = arguments.meshes / f"{PR08_MESH}.msh"
+        mesh_record = json.loads((arguments.meshes / f"{PR08_MESH}.json").read_text(encoding="utf-8"))
+        run_mesh = json.loads((arguments.run / "mesh_record.json").read_text(encoding="utf-8"))
+        if sha256(mesh_path) != mesh_record["sha256"] or run_mesh["sha256"] != mesh_record["sha256"]:
+            raise SystemExit("the 100 nm mesh is not the file the run read")
+        provenance = json.loads((arguments.run / "provenance.json").read_text(encoding="utf-8"))
+        modules.update({"__driver__": importlib.import_module(f"{MODEL}.simulation_driver"),
+                        "__march_driver__": importlib.import_module(f"{MODEL}.march_driver"),
+                        "__compiled_march__": cmarch, "__layout__": importlib.import_module(f"{MODEL}.state_layout"),
+                        "__configuration__": provenance["configuration"],
+                        "__made_on__": {k: provenance["machine"][k] for k in ("system", "machine")},
+                        "__mesh_path__": mesh_path, "__mesh_record__": mesh_record, "__mesh_sha256__": sha256(mesh_path),
+                        "__march_sha256__": sha256(arguments.march_module),
+                        "__march_source__": {"source_fingerprint": source["source_fingerprint"]},
+                        "__trajectory__": dict(np.load(arguments.run / "trajectory.npz")),
+                        "__trajectory_sha256__": sha256(arguments.run / "trajectory.npz"), "__run_dir__": arguments.run})
+
     first = CASES[arguments.case](modules, record)
     second = CASES[arguments.case](modules, record)
     for name in first[0]:
@@ -963,7 +1084,7 @@ def main() -> None:
         raise RuntimeError("the case's values do not recompute bit for bit")
 
     sources = {"run": arguments.run.name, "parameters_used.json": sha256(record_path)}
-    if arguments.case == "pr06_mean_field":
+    if arguments.case in ("pr06_mean_field", "pr08_fast_step"):
         sources.update({"provenance.json": sha256(arguments.run / "provenance.json"),
                         "trajectory.npz": sha256(arguments.run / "trajectory.npz")})
     write_bundle(arguments.out, arguments.case, *first, sources)

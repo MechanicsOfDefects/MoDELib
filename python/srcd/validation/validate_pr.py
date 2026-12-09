@@ -2084,8 +2084,270 @@ def validate_pr07(case: dict, build: Path, references: Path, out: Path, level: s
     return report
 
 
+def parse_fast_step(path: Path) -> dict:
+    """SRCDFastStep's output: per run its lines `name values...` (numbers where they parse) or `failed MESSAGE`."""
+    runs, current = {}, None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        w = line.split()
+        if not w:
+            continue
+        if w[0] == "run":
+            current = runs.setdefault(w[1], {"failed": ""})
+        elif w[0] == "end":
+            current = None
+        elif w[0] == "failed":
+            current["failed"] = line[len("failed "):]
+        elif w[0] == "nodes":
+            current.update({w[k]: int(w[k + 1]) for k in range(0, len(w), 2)})
+        else:
+            current[w[0]] = [float(x) for x in w[1:]]
+    return runs
+
+
+def read_field(path: Path, n_species: int) -> tuple[np.ndarray, np.ndarray]:
+    """A field SRCDFastStep writes: per node its topology (two vertex IDs) and the species' values."""
+    record = np.fromfile(path, dtype=np.dtype([("key", "<u8", 2), ("value", "<f8", n_species)]))
+    return record["key"].astype(np.int64), record["value"]
+
+
+def fast_step_block(name: str, kind: str, mesh: Path, scale: float, settings: list, extra: list[str] = ()) -> list[str]:
+    words = ["none" if s is None or s == "none" else (s if isinstance(s, str) else repr(s)) for s in settings]
+    return ([f"run {name}", f"kind {kind}", f"mesh {mesh.as_posix()} {scale!r} absorbing"] + list(extra)
+            + ["settings " + " ".join(words), "end"])
+
+
+def fast_step_settings(s: dict) -> list:
+    """The march's fast settings (the bundle's) as SRCDFastStep's settings line."""
+    if s["linear_solver"] != "two_level_gmres" or s["coarse_solver"] is not None:
+        raise ValueError("the fast step's linear solver is two_level_gmres with the default coarse solver")
+    return [s["tolerance"], int(s["max_iterations"]), s["floor"], s["gmres_tolerance"], int(s["gmres_restart"]),
+            int(s["gmres_max_restarts"]), s["damping"], int(s["smoothing_steps"]), s["gmres_tolerance_rule"],
+            s["forcing_first"], s["forcing_factor"], s["forcing_floor"], s["coarse_reuse"]]
+
+
+def validate_pr08(case: dict, build: Path, references: Path, out: Path, level: str = "quick") -> cmp.Report:
+    import platform
+    sys.path.insert(0, str(HERE.parent / "meshes"))
+    import crystal_meshes as cm
+
+    report = cmp.Report(pr=8)
+    manifest, A, values = load_bundle(references / case["bundle"])
+    parameter_file = ROOT / case["parameter_file"]
+    f = read_parameter_file(parameter_file)
+    expected = case.get("expected_failures", {}) or {}
+    executable = build / case["executable"]
+    mesh_path = ROOT / case["mesh"]
+    scale = float(case["mesh_scale_m"])
+    run_dir = out / "run"
+    run_dir.mkdir(parents=True, exist_ok=True)
+
+    def declared(check: cmp.Check, tag: str) -> cmp.Check:
+        if tag in expected:
+            cmp.expect_failure(check, expected[tag])
+        return check
+
+    # --- the run's conditions, from the file and the bundle
+    specimen, conditions, options = values["specimen"], values["conditions"], values["options"]
+    T, G = values["temperature_k"], values["dose_rate_dpa_s"]
+    same = (sha256(mesh_path) == values["mesh_sha256"]
+            and f["network_density_multiplier"] == specimen["network_density_multiplier"]
+            and f["prismatic_cascade_partition"] == specimen["prismatic_cascade_partition"]
+            and f["m_nuc_a"] == specimen["prismatic_nucleus_size"]
+            and specimen["prismatic_cascade_activation_energy_ev"] is None and specimen["trap_site_density_m3"] == 0.0
+            and options["grain_boundary_sink"] == "off" and options["boundary_loop_removal"] == "on"
+            and options["closure"] == "smooth" and conditions["grain_boundary_sink_strength_m2"] == 0.0)
+    report.add(cmp.Check("the run's mesh, specimen and options are the case's", "exact", same,
+                         f"mesh {values['mesh']}, s = {specimen['network_density_multiplier']!r}, "
+                         f"cp = {specimen['prismatic_cascade_partition']!r}", "the file's and the bundle's", "sec:split"))
+    srcd = [f"conditions {T!r} {G!r} {f['network_density_multiplier']!r} {f['prismatic_cascade_partition']!r} "
+            f"{specimen['prismatic_nucleus_size']!r}",
+            f"switches {int(options['thermal_emission'] == 'on')} {int(options['basal_chain'] == 'on')}",
+            "state pristine"]
+    rerun_settings = fast_step_settings(values["settings"]["rerun"])
+    tight_settings = fast_step_settings(values["settings"]["tight"])
+    lines = (fast_step_block("seed", "srcd", mesh_path, scale, rerun_settings, srcd)
+             + fast_step_block("seed_tight", "srcd", mesh_path, scale, tight_settings, srcd)
+             + fast_step_block("balance", "srcd", mesh_path, scale, case["b23"]["settings"], srcd))
+
+    # B22's unit cubes (Kuhn's six tetrahedra a box, region 1) and the 600 nm tensor cube of PR 7
+    meshes = out / "meshes"
+    meshes.mkdir(parents=True, exist_ok=True)
+    b22 = case["b22"]
+    for n in b22["divisions"]:
+        axis = np.linspace(0.0, 1.0, n + 1)
+        x, y, z = np.meshgrid(axis, axis, axis, indexing="ij")
+        vertices = np.column_stack([x.ravel(), y.ravel(), z.ravel()])
+        index = np.arange((n + 1) ** 3).reshape(n + 1, n + 1, n + 1)
+        i, j, k = (a.ravel() for a in np.meshgrid(*(np.arange(n),) * 3, indexing="ij"))
+        corners = np.stack([index[i + (c & 1), j + ((c >> 1) & 1), k + ((c >> 2) & 1)] for c in range(8)], axis=1)
+        tets = np.concatenate([corners[:, list(t)] for t in cm.KUHN])
+        a, b, c, d = (vertices[tets[:, m]] for m in range(4))
+        flip = np.einsum("ij,ij->i", b - a, np.cross(c - a, d - a)) < 0.0
+        tets[flip] = tets[flip][:, [0, 2, 1, 3]]
+        cube = cm.write_gmsh(meshes / f"unit_cube_{n}.msh", vertices, tets)
+        lines += fast_step_block(f"b22_{n}", "manufactured", cube, 1.0, rerun_settings[:2] + ["none"] + rerun_settings[3:])
+    it = case["iterations"]
+    spec = json.loads((references / "pr07_meshes" / "values.json").read_text(encoding="utf-8"))["meshes"][it["mesh"]]["spec"]
+    recipe = cm.TensorCube(spec["size_nm"], spec["face_size_nm"], spec["layer_elements"], spec["growth_factor"],
+                           spec["far_size_nm"])
+    tensor_mesh = cm.write_mesh(cm.tensor_cube_mesh(recipe), recipe, meshes / it["mesh"])
+    lines += fast_step_block("iterations", "srcd", tensor_mesh, scale, rerun_settings, srcd)
+
+    case_file = run_dir / "case.txt"
+    case_file.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    prefix = run_dir / "fast_step"
+    run_case([executable, parameter_file, case_file, prefix], run_dir,
+             {"case": case_file, "parameter_file": parameter_file, "mesh": mesh_path})
+    runs = parse_fast_step(run_dir / "fast_step.txt")
+    for name, r in runs.items():
+        report.add(cmp.Check(f"{name}: the solve completes and converges", "converged",
+                             not r["failed"] and r.get("converged", [0])[0] == 1.0,
+                             r["failed"] or f"{int(r['newton_iterations'][0])} Newton iterations", "converged", "sec:fem"))
+    M, Mt, Mb = runs["seed"], runs["seed_tight"], runs["balance"]
+
+    # --- the cascade production and the fixed values (eq:bc) against AIMMS's march
+    cmp.v2_exact(report, "the cascade production G epsilon f_m (per s), the four mobile species",
+                 np.array(M["production_per_s"]), np.array(values["production_per_s"]), "sec:fem")
+    cmp.v2_exact(report, "the Dirichlet values (c_v^th, 0, 0, 0)", np.array(M["dirichlet_values"]),
+                 np.array(values["dirichlet_values"]), "eq:bc")
+    report.add(cmp.Check("the mesh's nodes against AIMMS's (vertices and unique edges)", "exact",
+                         M["nodes"] == len(A["node_weights_m3"]) and M["vertex_nodes"] == int(A["vertex_count"]),
+                         f"{M['nodes']} nodes, {M['vertex_nodes']} vertices, {M['free_nodes']} free",
+                         f"{len(A['node_weights_m3'])} nodes, {int(A['vertex_count'])} vertices", "sec:S-mesh"))
+
+    # --- V1: B22
+    h = np.array([runs[f"b22_{n}"]["mean_edge"][0] for n in b22["divisions"]])
+    errors = np.array([runs[f"b22_{n}"]["l2_error"] for n in b22["divisions"]])
+    finest = int(b22["finest"])
+    for s in range(errors.shape[1]):
+        order = float(np.polyfit(np.log(h[-finest:]), np.log(errors[-finest:, s]), 1)[0])
+        report.add(declared(cmp.Check(
+            f"B22: the relative L2 order of species {s} over the {finest} finest cubes",
+            f"{b22['order']} +- {b22['order_tolerance']}", abs(order - b22["order"]) <= b22["order_tolerance"],
+            f"{order:.3f} (errors {', '.join(f'{e:.3g}' for e in errors[:, s])} at h = "
+            f"{', '.join(f'{x:.3g}' for x in h)})", f"{b22['order']}", "B22"), f"b22_order_{s}"))
+
+    # --- V1: B23 (eq:balance-space)
+    for r, title in ((M, "the seed"), (Mb, "the tight steady state")):
+        identity = np.abs(np.array(r["all_rows"]) - np.array(r["reaction_integral"])) / np.array(r["reaction_magnitude"])
+        report.add(declared(cmp.Check(
+            f"B23: the row sums equal the reaction integral at {title} (sum_A N_A = 1)", f"<= {case['b23']['row_sum']:g}",
+            bool(np.all(identity <= case["b23"]["row_sum"])), f"max {identity.max():.3g} of int (|r| + |g|)",
+            f"{case['b23']['row_sum']:g}", "eq:balance-space"), "b23_identity"))
+    flux = np.abs(np.array(Mb["boundary_reaction"]) - np.array(Mb["reaction_integral"])) / np.abs(np.array(Mb["reaction_integral"]))
+    report.add(declared(cmp.Check(
+        "B23: the boundary flux (the fixed rows) against the reaction integral at a tight steady state",
+        f"<= {case['b23']['boundary']:g}", bool(np.all(flux <= case["b23"]["boundary"])),
+        f"max {flux.max():.3g} relative", f"{case['b23']['boundary']:g}", "eq:balance-space"), "b23_boundary"))
+
+    # --- V1: the iterations on 5e4 to 9e4 nodes
+    R = runs["iterations"]
+    newton, gmres = int(R["newton_iterations"][0]), [int(x) for x in R["gmres_iterations"]]
+    low, high = it["gmres"]
+    report.add(declared(cmp.Check(
+        f"Newton's iterations on the {it['mesh']} ({R['nodes']} nodes)", f"<= {it['newton_at_most']} (about five)",
+        newton <= it["newton_at_most"], str(newton), f"AIMMS's record: {it['aimms_newton']}", "sec:S-numfull"),
+        "newton_iterations"))
+    report.add(declared(cmp.Check(
+        f"GMRES's iterations per solve on the {it['mesh']}", f"within {low} to {high}",
+        all(low <= g <= high for g in gmres), ", ".join(map(str, gmres)),
+        "AIMMS's record: " + ", ".join(map(str, it["aimms_gmres"])), "sec:S-numfull"), "gmres_iterations"))
+
+    # --- V2: the seed's fields and means
+    n = 4
+    mesh = read_gmsh_ascii(mesh_path)
+    ids = mesh["ids"]
+    vcount = int(A["vertex_count"])
+    keys_a = np.concatenate([np.column_stack([ids, ids]), np.sort(ids[A["edges"]], axis=1)])
+    keys_m, field_m = read_field(run_dir / "fast_step_seed.field", n)
+    _, field_mt = read_field(run_dir / "fast_step_seed_tight.field", n)
+    order = {tuple(k): i for i, k in enumerate(keys_m.tolist())}
+    try:
+        position = np.array([order[tuple(k)] for k in keys_a.tolist()])
+        matched = len(set(position.tolist())) == len(position) == len(keys_m)
+    except KeyError:
+        matched, position = False, None
+    report.add(cmp.Check("every node of AIMMS's (by its vertices) is one of MoDELib's", "exact (a bijection)", matched,
+                         f"{len(keys_m)} MoDELib nodes", f"{len(keys_a)} AIMMS nodes ({vcount} vertices)", "sec:S-mesh"))
+    if matched:
+        fm, fmt = field_m[position], field_mt[position]
+        a, at = A["rerun_field"], A["tight_field"]
+
+        def v2(name: str, tag: str, m, mt, q_a, q_rerun, q_tight, label: str, note: str, d_p=None) -> None:
+            m, mt, q_a, q_rerun, q_tight = (np.asarray(x, dtype=float) for x in (m, mt, q_a, q_rerun, q_tight))
+            bound = np.abs(q_rerun - q_tight) + np.abs(m - mt)
+            rule, symbol = "V2: |q_M - q_A| <= s_A + s_M", "(s_A + s_M)"
+            if d_p is not None:
+                bound = bound + np.abs(np.asarray(d_p, dtype=float))
+                rule, symbol = "V2: |q_M - q_A| <= d_P + s_A + s_M (decision:platform-tolerance)", "(d_P + s_A + s_M)"
+            difference = np.abs(m - q_a)
+            ratio = np.where(bound > 0.0, difference / np.where(bound > 0.0, bound, 1.0),
+                             np.where(difference > 0.0, np.inf, 0.0))
+            worst = np.unravel_index(int(np.argmax(ratio)), ratio.shape)
+            relative = float(np.max(difference / np.maximum(np.abs(q_a), 1e-300)))
+            report.add(declared(cmp.Check(
+                name, rule, bool(np.all(difference <= bound)),
+                f"max |M-A| / {symbol} = {float(ratio.max()):.3g} at {tuple(int(i) for i in worst)}, "
+                f"{int(np.sum(difference > bound))} of {difference.size} values above; max |M-A| / |A| = {relative:.3g}",
+                "<= 1", label, note), tag))
+
+        # A field is compared as a whole, each species in the max norm over the nodes: the sensitivity of a field is
+        # its largest change. A value's own change under tightening is a sample of the solves' last error, zero where
+        # a code's tightened run is equal to the last bit, so value by value it is no bound between two codes that sum
+        # in other orders; the count of values above it is reported in the note.
+        difference = np.abs(fm - a).max(axis=0)
+        bound = np.abs(a - at).max(axis=0) + np.abs(fm - fmt).max(axis=0)
+        above = np.abs(fm - a) > np.abs(a - at) + np.abs(fm - fmt)
+        unmeasured = (a == at) & (fm == fmt)
+        report.add(declared(cmp.Check(
+            "V2: the seed's nodal fields c_v, c_i, c_2i, c_3i, each species' largest difference over the nodes, against "
+            "AIMMS's rerun", "V2: max |q_M - q_A| <= max s_A + max s_M, per species", bool(np.all(difference <= bound)),
+            "max |M-A| / (s_A + s_M) = " + ", ".join(f"{x:.3g}" for x in difference / bound)
+            + f"; max |M-A| / |A| = {float(np.max(np.abs(fm - a) / np.maximum(np.abs(a), 1e-300))):.3g}", "<= 1",
+            "sec:fem",
+            "q_A AIMMS's rerun of the seed's fast step on the bundle's machine, nodes matched by topology. Value by "
+            f"value, {int(above.sum())} of {fm.size} values lie above their own s_A + s_M, {int((above & unmeasured).sum())} "
+            f"of them where both codes' tightened runs are equal to the last bit (s = 0; {int(unmeasured.sum())} values, "
+            "the fixed nodes among them), where a value's sensitivity cannot be measured"), "v2_field"))
+        weights = A["node_weights_m3"]
+        means = lambda field: (weights @ field) / weights.sum()  # noqa: E731
+        v2("V2: the seed's volume means, against AIMMS's rerun", "v2_means_rerun", means(fm), means(fmt),
+           A["rerun_means"], A["rerun_means"], A["tight_means"], "sec:fem",
+           "the means by AIMMS's node weights (march_driver.volume_means)")
+        v2("V2: the seed's volume means, against the run's record", "v2_means_recorded", means(fm), means(fmt),
+           A["recorded_means"], A["rerun_means"], A["tight_means"], "sec:fem",
+           "q_A the run's trajectory.npz, state 0 (macOS arm64); d_P = |q_A - q_A'| with q_A' AIMMS's rerun",
+           d_p=A["recorded_means"] - A["rerun_means"])
+    else:
+        for name in ("V2: the seed's nodal fields", "V2: the seed's volume means"):
+            cmp.not_evaluated(report, name, "sec:fem", "the nodes could not be matched")
+
+    # --- the iteration counts, reported (decision:platform-tolerance: counts are reported, not required equal)
+    for title, mine, theirs in (("the seed", M, values["rerun_seed"]), ("the seed, tolerances / 10", Mt, values["tight_seed"])):
+        report.add(cmp.Check(
+            f"{title}: Newton and GMRES iterations (reported)", "reported", True,
+            f"MoDELib: {int(mine['newton_iterations'][0])} Newton, GMRES {[int(x) for x in mine['gmres_iterations']]} "
+            f"({[int(x) for x in mine['gmres_calls']]} calls of Eigen's GMRES), errors "
+            f"{[float(f'{e:.3g}') for e in mine['errors']]}",
+            f"AIMMS: {theirs['newton_iterations']} Newton, GMRES {theirs['gmres_iterations']}, errors "
+            f"{[float(f'{e:.3g}') for e in theirs['errors']]}", "sec:S-numfull"))
+
+    from run_srcd import machine, modelib_state
+    record = json.loads((run_dir / "record.json").read_text(encoding="utf-8"))
+    record.update({"modelib": modelib_state(), "machine": machine(), "level": level,
+                   "platform": {"system": platform.system(), "machine": platform.machine()}})
+    (run_dir / "record.json").write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8", newline="\n")
+    for finding in case.get("findings", []) or []:
+        cmp.not_evaluated(report, "finding", "", " ".join(finding.split()))
+    for key in expected:
+        if not any(c.expected_failure for c in report.checks):
+            raise RuntimeError(f"the expected failure {key} names no check")
+    report.manifest = manifest
+    return report
+
+
 VALIDATIONS = {1: validate_pr01, 2: validate_pr02, 3: validate_pr03, 4: validate_pr04, 5: validate_pr05,
-               6: validate_pr06, 7: validate_pr07}
+               6: validate_pr06, 7: validate_pr07, 8: validate_pr08}
 
 
 def main() -> int:

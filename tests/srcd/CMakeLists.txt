@@ -20,6 +20,15 @@ if(MSVC)
 elseif(APPLE)
     target_link_options(SRCDMeshes PRIVATE -Wl,-stack_size,0x10000000)
 endif()
+# PR 8: the fast step on the 100 nm mesh and the manufactured problem's cubes (include/SRCD/SRCDFastStep.h); the same
+# stack as SRCDMeshes, which reads the mesh the same way.
+add_executable(SRCDFastStep SRCDFastStep.cpp)
+target_link_libraries(SRCDFastStep PRIVATE MoDELibSRCD)
+if(MSVC)
+    target_link_options(SRCDFastStep PRIVATE /STACK:268435456)
+elseif(APPLE)
+    target_link_options(SRCDFastStep PRIVATE -Wl,-stack_size,0x10000000)
+endif()
 get_property(SRCD_MEAN_FIELD GLOBAL PROPERTY SRCD_MEAN_FIELD)   # src/SRCD sets it when SUNDIALS 7 is found
 if(SRCD_MEAN_FIELD)
     add_executable(SRCDMeanField SRCDMeanField.cpp)
@@ -74,6 +83,12 @@ if(Python3_Interpreter_FOUND)
                      --out ${CMAKE_CURRENT_BINARY_DIR}/validation_pr07)
     set_property(TEST srcd_pr07_meshes APPEND PROPERTY LABELS "srcd;numerical")
     set_tests_properties(srcd_pr07_meshes PROPERTIES TIMEOUT 1200)
+    add_test(NAME srcd_pr08_fast_step
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/python/srcd/validation/validate_pr.py
+                     --pr 8 --level quick --build ${CMAKE_BINARY_DIR}
+                     --out ${CMAKE_CURRENT_BINARY_DIR}/validation_pr08)
+    set_property(TEST srcd_pr08_fast_step APPEND PROPERTY LABELS "srcd;numerical")
+    set_tests_properties(srcd_pr08_fast_step PROPERTIES TIMEOUT 1800)
 else()
     message(WARNING "BUILD_SRCD: no Python 3 interpreter, so the SRCD validations are not registered with CTest")
 endif()
