@@ -1,0 +1,17 @@
+# The SRCD module's checks (BUILD_SRCD). Each pull request's quick validation is registered under the labels srcd
+# and numerical or integration, so that `ctest --preset quick` runs it; long runs carry srcd, simulation and long.
+
+add_executable(SRCDDerivedQuantities SRCDDerivedQuantities.cpp)
+target_link_libraries(SRCDDerivedQuantities PRIVATE MoDELibSRCD)
+
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME srcd_pr01_parameters
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/python/srcd/validation/validate_pr.py
+                     --pr 1 --level quick --build ${CMAKE_BINARY_DIR}
+                     --out ${CMAKE_CURRENT_BINARY_DIR}/validation_pr01)
+    set_property(TEST srcd_pr01_parameters APPEND PROPERTY LABELS "srcd;numerical")
+    set_tests_properties(srcd_pr01_parameters PROPERTIES TIMEOUT 300)
+else()
+    message(WARNING "BUILD_SRCD: no Python 3 interpreter, so the SRCD validations are not registered with CTest")
+endif()

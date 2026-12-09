@@ -1,0 +1,75 @@
+# PR 1: the module, the parameters and the derived quantities (migration plan, PR 1).
+# The manuscript's values are transcribed once from the zircaloy SRCD manuscript at Overleaf commit ea6fe45
+# (Zr_SRCD_v7.tex), each with its label and printed digits.
+pr: 1
+title: The module, the parameters and the derived quantities
+manuscript_commit: ea6fe45
+parameter_file: Library/SRCD/Zircaloy2_Harte_573K.txt
+parameter_record: Library/SRCD/Zircaloy2_Harte_573K.parameters_used.json
+bundle: pr01_derived_quantities
+executable: tests/srcd/SRCDDerivedQuantities
+
+v1:
+  # tab:cd-families (caption and lambda_k column)
+  - {name: Omega (m^3), quantity: geometry.omega, printed: "2.3281e-29", label: tab:cd-families}
+  - {name: c/a, quantity: c_over_a, printed: "1.5925", label: tab:cd-families}
+  - {name: lambda a1 (nm), quantity: geometry.lambda_a1, scale: 1.0e+9, printed: "0.151", label: tab:cd-families}
+  - {name: lambda a1v (nm), quantity: geometry.lambda_a1v, scale: 1.0e+9, printed: "0.151", label: tab:cd-families}
+  - {name: lambda cf (nm), quantity: geometry.lambda_cf, scale: 1.0e+9, printed: "0.170", label: tab:cd-families}
+  - {name: lambda cp (nm), quantity: geometry.lambda_cp, scale: 1.0e+9, printed: "0.120", label: tab:cd-families}
+  - {name: lambda sfp (nm), quantity: geometry.lambda_sfp, scale: 1.0e+9, printed: "0.457", label: tab:cd-families}
+  - {name: lambda sfbp (nm), quantity: geometry.lambda_sfbp, scale: 1.0e+9, printed: "0.323", label: tab:cd-families}
+  # tab:S-mobile at 573 K
+  - {name: E_eff v (eV), quantity: input.migration_energy_v, printed: "1.200", label: tab:S-mobile}
+  - {name: E_eff i (eV), quantity: input.migration_energy_i, printed: "0.31048", label: tab:S-mobile}
+  - {name: E^f v (eV), quantity: input.e_f_v, printed: "1.6", label: tab:S-mobile}
+  - {name: p v, quantity: anisotropy.v.573, printed: "0.690", label: tab:S-mobile}
+  - {name: p i, quantity: anisotropy.i.573, printed: "0.393", label: tab:S-mobile}
+  - {name: p 2i, quantity: anisotropy.2i.573, printed: "0.393", label: tab:S-mobile}
+  - {name: p 3i, quantity: anisotropy.3i.573, printed: "0.393", label: tab:S-mobile}
+  - {name: E_22 v (eV), quantity: energies.v.22, printed: "1.1633", label: tab:S-mobile}
+  - {name: E_33 v (eV), quantity: energies.v.33, printed: "1.2733", label: tab:S-mobile}
+  - {name: E_22 i (eV), quantity: energies.i.22, printed: "0.21813", label: tab:S-mobile}
+  - {name: E_33 i (eV), quantity: energies.i.33, printed: "0.49518", label: tab:S-mobile}
+  - {name: E_22 2i (eV), quantity: energies.2i.22, printed: "0.21813", label: tab:S-mobile}
+  - {name: E_33 2i (eV), quantity: energies.2i.33, printed: "0.49518", label: tab:S-mobile}
+  - {name: E_22 3i (eV), quantity: energies.3i.22, printed: "0.21813", label: tab:S-mobile}
+  - {name: E_33 3i (eV), quantity: energies.3i.33, printed: "0.49518", label: tab:S-mobile}
+  - {name: Dbar v (m^2/s), quantity: mean.v.573, printed: "1.45e-17", label: tab:S-mobile}
+  - {name: Dbar i (m^2/s), quantity: mean.i.573, printed: "9.69e-10", label: tab:S-mobile}
+  - {name: Dbar 2i (m^2/s), quantity: mean.2i.573, printed: "9.69e-10", label: tab:S-mobile}
+  - {name: Dbar 3i (m^2/s), quantity: mean.3i.573, printed: "9.69e-10", label: tab:S-mobile}
+  - {name: c_eq v, quantity: vacancy_fraction.573, printed: "8.5e-15", label: tab:S-mobile}
+  - {name: f_m v, quantity: input.cascade_share_v, printed: "0.995", label: tab:S-mobile}
+  - {name: f_m i, quantity: input.cascade_share_i, printed: "0.97789", label: tab:S-mobile}
+  - {name: f_m 2i, quantity: input.cascade_share_2i, printed: "0.005", label: tab:S-mobile}
+  - {name: f_m 3i, quantity: input.cascade_share_3i, printed: "0.0033333", label: tab:S-mobile}
+  - {name: D_0 (m^2/s), quantity: input.d0, printed: "5.216e-7", label: tab:S-mobile}
+  # sec:pinned, after eq:pinned-pm
+  - {name: p v at 473 K, quantity: anisotropy.v.473, printed: "0.64", label: eq:pinned-pm}
+  - {name: p v at 573 K, quantity: anisotropy.v.573, printed: "0.69", label: eq:pinned-pm}
+  - {name: p v at 673 K, quantity: anisotropy.v.673, printed: "0.73", label: eq:pinned-pm}
+  - {name: Delta E v (eV), quantity: input.migration_split_v, printed: "0.11", label: eq:pinned-pm}
+
+not_evaluated:
+  - name: c_eq of i, 2i, 3i
+    label: tab:S-mobile
+    reason: >-
+      The table prints 4.1e-27, 1.7e-53 and 4.3e-71 from formation energies 3.0, 6.0 and 8.0 eV. E^f_i = 3.0 eV is an
+      entry of AIMMS's Table F.11 but not a kernel input (no reaction reads it: absorbing faces impose zero for every
+      interstitial species, eq:bc), and E^f_2i and E^f_3i have no entry at all; 6.0 and 8.0 eV do not follow from
+      E^f_i and the binding energies (2 x 3.0 - 0.957 = 5.04 eV). A finding for the manuscript.
+  - name: B14, Delta E^i below 0.12 eV rejected
+    label: B14
+    reason: >-
+      0.12 eV is the lower search bound of Delta E^i in AIMMS's Table F.11, a bound of the calibration, which stays
+      in AIMMS; MoDELib's parameter file carries no search bounds. The window part of B14 is checked.
+
+benchmarks:
+  # AIMMS's benchmark_cases.json at 908940e, with the tolerances AIMMS's test_derived_quantities.py holds them to
+  B02:
+    Omega_A3: {expected: 23.28, abs_tol: 5.0e-3}
+    lambda_nm: {abs_tol: 5.0e-4, expected: {a1: 0.151, a1v: 0.151, sfp: 0.457, sfbp: 0.323, cf: 0.170, cp: 0.120}}
+    identities_rel_tol: 1.0e-12   # lambda_cp = lambda_cf / sqrt 2, lambda_sfp = sqrt 2 a, pi R^2 (b.n) / Omega = m
+  B13:
+    p_v: {abs_tol: 5.0e-4, expected: {"473": 0.638, "573": 0.690, "673": 0.729}}

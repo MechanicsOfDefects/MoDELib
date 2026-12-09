@@ -122,6 +122,20 @@
    -0.4
   ]
  ],
+ "geometry_names": [
+  "omega",
+  "lambda_a1",
+  "lambda_sfp",
+  "lambda_sfbp",
+  "lambda_cf",
+  "lambda_cp",
+  "burgers_cf",
+  "b_b",
+  "b_pi",
+  "s_tilde",
+  "l_tilde",
+  "ledge_height"
+ ],
  "kernel_inputs_si": {
   "a_2i_2i": 1.0,
   "a_2i_3i": 1.0,

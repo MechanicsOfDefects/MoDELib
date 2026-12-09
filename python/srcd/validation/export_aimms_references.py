@@ -49,6 +49,15 @@ ANISOTROPY_TEMPERATURES_K = (473.0, 573.0, 673.0)
 EULER_ANGLES = ((0.0, 0.0, 0.0), (0.3, 0.7, 1.1), (2.0, 1.2, -0.4))
 
 
+def split_pairs(split_i: float, split_v: float) -> list[tuple[float, float]]:
+    """(Delta E^i, Delta E^v) pairs of the coexistence window (eq:window; AIMMS's B14): the run's pair, equal splits,
+    splits one ulp apart either way, and a grid across Table F.11's range of Delta E^i (0.12 to 0.30 eV)."""
+    pairs = [(split_i, split_v), (split_v, split_v), (math.nextafter(split_v, math.inf), split_v),
+             (math.nextafter(split_v, -math.inf), split_v), (split_v, split_i)]
+    pairs += [(float(x), split_v) for x in np.linspace(0.0, 0.30, 16)]
+    return pairs
+
+
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -89,6 +98,37 @@ def resolve_kernel_inputs(modules, record: dict) -> dict:
     return {name: value for name, value in values.items() if not name.startswith("_")}
 
 
+def one_ulp_change(function, inputs: list[float]) -> np.ndarray:
+    """The largest change of ``function(*inputs)`` when each input alone moves by one ulp up or down: the measured
+    round-off sensitivity that sets V2's tolerance of a pointwise quantity (migration plan, sec:mig-validation)."""
+    base = np.asarray(function(*inputs), dtype=float)
+    change = np.zeros_like(base)
+    for i, value in enumerate(inputs):
+        for direction in (math.inf, -math.inf):
+            moved = list(inputs)
+            moved[i] = math.nextafter(value, direction)
+            change = np.maximum(change, np.abs(np.asarray(function(*moved), dtype=float) - base))
+    return change
+
+
+def geometry_vector(dq, a_m: float, c_m: float) -> list[float]:
+    """The lattice geometry AIMMS's kernels receive, from a and c in metres (kinetic_parameters' arithmetic)."""
+    nm = 1e-9
+    a_nm, c_nm = a_m / nm, c_m / nm
+    omega = dq.atomic_volume_m3(a_nm, c_nm)
+    scales = dq.radius_scales_nm(a_nm, c_nm)
+    burgers = dq.burgers_vectors_nm(a_nm, c_nm)
+    shape = dq.pyramid_shape(dq.axial_ratio(a_nm, c_nm))
+    return [omega, scales["a"] * nm, scales["sfp"] * nm, scales["sfbp"] * nm, scales["cf"] * nm, scales["cp"] * nm,
+            burgers["cf"] * nm, burgers["b"] * nm, burgers["pi"] * nm, shape["s_tilde"], shape["l_tilde"],
+            dq.ledge_height_nm(a_nm, c_nm) * nm]
+
+
+#: The names of ``geometry_vector``'s entries, as the parameter file names them.
+GEOMETRY_NAMES = ("omega", "lambda_a1", "lambda_sfp", "lambda_sfbp", "lambda_cf", "lambda_cp", "burgers_cf", "b_b",
+                  "b_pi", "s_tilde", "l_tilde", "ledge_height")
+
+
 def pr01_derived_quantities(modules, record: dict) -> tuple[dict, dict]:
     """The arrays and values of the case ``pr01_derived_quantities``."""
     dq, tt = modules["derived_quantities"], modules["transport_tensors"]
@@ -115,6 +155,39 @@ def pr01_derived_quantities(modules, record: dict) -> tuple[dict, dict]:
     k_b = tt.BOLTZMANN_EV_PER_K
     vacancy_concentration = np.exp(-recorded["e_f_v"] / (k_b * TEMPERATURES_K))
 
+    # V2's tolerances: the change of each AIMMS result when one of its inputs moves by one ulp
+    tensor_change = np.empty_like(tensors)
+    mean_change = np.empty_like(mean)
+    anisotropy_change = np.empty_like(anisotropy)
+    for s, name in enumerate(species):
+        d0, eff, split = recorded["d0"], recorded[f"migration_energy_{name}"], recorded[f"migration_split_{name}"]
+        for t, temperature in enumerate(TEMPERATURES_K):
+            for r, rotation in enumerate(rotations):
+                tensor_change[s, r, t] = one_ulp_change(
+                    lambda d, e, x, T: tt.diffusion_tensor(d, e, x, T, rotation), [d0, eff, split, float(temperature)])
+            mean_change[s, t] = one_ulp_change(tt.mean_diffusivity, [d0, eff, float(temperature)])
+            anisotropy_change[s, t] = one_ulp_change(tt.anisotropy, [split, float(temperature)])
+    vacancy_change = np.array([one_ulp_change(lambda e, T: math.exp(-e / (k_b * T)), [recorded["e_f_v"], float(T)])
+                               for T in TEMPERATURES_K])
+    geometry = np.array(geometry_vector(dq, recorded["lattice_a"], recorded["lattice_c"]))
+    geometry_recorded = np.array([recorded[name] for name in GEOMETRY_NAMES])
+    if not np.array_equal(geometry, geometry_recorded):
+        raise RuntimeError("the export's lattice geometry is not the run's kernel inputs bit for bit")
+    geometry_change = one_ulp_change(lambda a, c: geometry_vector(dq, a, c),
+                                     [recorded["lattice_a"], recorded["lattice_c"]])
+
+    pairs = np.array(split_pairs(recorded["migration_split_i"], recorded["migration_split_v"]))
+    window_ratio = np.empty((len(pairs), len(TEMPERATURES_K)))
+    window_open = np.empty((len(pairs), len(TEMPERATURES_K)), dtype=bool)
+    window_change = np.empty_like(window_ratio)
+    for q, (si, sv) in enumerate(pairs):
+        for t, temperature in enumerate(TEMPERATURES_K):
+            window = tt.coexistence_window(float(si), float(sv), float(temperature), refuse_below_bound=False)
+            window_ratio[q, t], window_open[q, t] = window["threshold_ratio"], window["open"]
+            window_change[q, t] = one_ulp_change(
+                lambda a, b, T: tt.coexistence_window(a, b, T, refuse_below_bound=False)["threshold_ratio"],
+                [float(si), float(sv), float(temperature)])
+
     at_573 = {}
     for name in species:
         e22, e33 = tt.migration_energies(recorded[f"migration_energy_{name}"], recorded[f"migration_split_{name}"])
@@ -134,10 +207,15 @@ def pr01_derived_quantities(modules, record: dict) -> tuple[dict, dict]:
         "vacancy_anisotropy": {str(T): tt.anisotropy(recorded["migration_split_v"], T)
                                for T in ANISOTROPY_TEMPERATURES_K},
         "euler_angles_bunge_rad": [list(angles) for angles in EULER_ANGLES],
+        "geometry_names": list(GEOMETRY_NAMES),
     }
     arrays = {"temperatures_K": TEMPERATURES_K, "rotations": rotations, "tensors_m2_s": tensors,
               "mean_diffusivity_m2_s": mean, "anisotropy": anisotropy,
-              "vacancy_concentration": vacancy_concentration}
+              "vacancy_concentration": vacancy_concentration, "geometry": geometry,
+              "one_ulp_change_tensors": tensor_change, "one_ulp_change_mean_diffusivity": mean_change,
+              "one_ulp_change_anisotropy": anisotropy_change, "one_ulp_change_vacancy_concentration": vacancy_change,
+              "one_ulp_change_geometry": geometry_change, "split_pairs_eV": pairs, "window_threshold_ratio": window_ratio,
+              "window_open": window_open, "one_ulp_change_window_threshold_ratio": window_change}
     return arrays, values
 
 

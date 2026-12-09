@@ -2,8 +2,8 @@
  "aimms_commit": "908940e",
  "case": "pr01_derived_quantities",
  "files": {
-  "arrays.npz": "952016950d89a4988b4d2b765ef2a30c2b9a6a41c0c2f2994f4eb8f5ecd90b74",
-  "values.json": "cd712f92a07f4456e5fc820932c47c6ee62a66639d5d02ef5517c729cc28e7af"
+  "arrays.npz": "f4d650e1552ef9f95a910daec8dde17f0108557e15af2d9c900ec946298c670a",
+  "values.json": "ab8c6ed79a393e0b6ebf2bd1594743be6a0a4c63b4844a306c51540bdd760d91"
  },
  "numpy": "2.3.5",
  "python": "3.14.4",

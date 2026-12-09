@@ -5,8 +5,26 @@ project of the zircaloy SRCD manuscript, `srcd_migration_plan/srcd_migration_pla
 
 | Path | What it does |
 |---|---|
+| `run_srcd.py` | Runs one case and writes its record (`record.json`: MoDELib commit and dirty flag, input hashes, machine, command, wall time). |
+| `validation/validate_pr.py` | Runs a pull request's validation: `--pr N [--level quick\|full] [--build DIR] [--references DIR] [--out DIR]`; writes `validation_report.md` and `.json`; exits 1 on a failed check. |
+| `validation/cases/prNN.yaml` | A pull request's cases: the manuscript's values with their labels and printed digits (transcribed once from Overleaf `ea6fe45`), the benchmarks, and what is not evaluated with its reason. |
+| `validation/compare.py` | The comparison rules (V1, V2) and the report. |
 | `tools/convert_parameters.py` | Writes `Library/SRCD/*.txt` from an AIMMS run's parameter record (standard library only). |
 | `validation/export_aimms_references.py` | Writes the AIMMS reference bundles from an export of AIMMS at the pinned commit and the run records. Used by the author, who has AIMMS; run it with an interpreter on which AIMMS is not installed (`python3 -I`). |
+
+## Building and validating
+
+```
+cmake -S . -B build -DBUILD_SRCD=ON      # off by default; needs Eigen, as MoDELib does, and Python 3 with NumPy and PyYAML
+cmake --build build -j
+ctest --test-dir build -L srcd            # or: python3 python/srcd/validation/validate_pr.py --pr 1 --build build
+```
+
+The validations are registered with CTest under the label `srcd` (with `numerical` or `integration` for the quick
+ones), so `ctest --preset quick` runs them. V1 compares with the manuscript (a printed value is reproduced when the
+computed value rounds to it at its printed figures); V2 compares with AIMMS's bundles in `tests/srcd/reference/`
+(discrete outcomes exactly; pointwise quantities within the change of AIMMS's own result when one of its inputs moves
+by one ulp, measured on AIMMS and carried in the bundle).
 
 ## The parameter file
 
