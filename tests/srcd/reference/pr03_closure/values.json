@@ -1,0 +1,153 @@
+{
+ "anisotropies": {
+  "2i": 0.3925255329981453,
+  "3i": 0.3925255329981453,
+  "i": 0.3925255329981453,
+  "v": 0.6898434618630294
+ },
+ "capacitances_bem": {
+  "benchmark": "B07",
+  "c_over_a": 1.5925123762376239,
+  "machine": {
+   "platform": "Windows-11-10.0.26200-SP0",
+   "python": "3.14.3"
+  },
+  "method": "piecewise-constant charge on flat triangles (n x n per face), centroid collocation, analytic self-terms, seven-point Dunavant quadrature, C extrapolated linearly in 1/n over the refinements",
+  "read_2004_cube": 0.6607,
+  "reference_values": {
+   "cube": 0.661,
+   "sfbp": 0.367,
+   "sfp": 0.315,
+   "tetrahedron": 0.357
+  },
+  "shapes": {
+   "cube": {
+    "capacitance": [
+     0.6574567736900262,
+     0.6587538308638895,
+     0.6593445132816065
+    ],
+    "extrapolated": 0.6612570440885644,
+    "panels": [
+     768,
+     1728,
+     3072
+    ],
+    "refinements": [
+     8,
+     12,
+     16
+    ],
+    "seconds": 12.78566180006601,
+    "slope_in_inverse_refinement": -0.03033605328063028
+   },
+   "sfbp": {
+    "capacitance": [
+     0.36359342169695635,
+     0.3647724854283504,
+     0.365316464131366
+    ],
+    "extrapolated": 0.367059029349782,
+    "panels": [
+     384,
+     864,
+     1536
+    ],
+    "refinements": [
+     8,
+     12,
+     16
+    ],
+    "seconds": 6.011880700010806,
+    "slope_in_inverse_refinement": -0.027672800465254006
+   },
+   "sfp": {
+    "capacitance": [
+     0.31242700690432235,
+     0.3132009626859932,
+     0.3139368102271009
+    ],
+    "extrapolated": 0.3154529649233066,
+    "panels": [
+     576,
+     1024,
+     2304
+    ],
+    "refinements": [
+     12,
+     16,
+     24
+    ],
+    "seconds": 9.473266100045294,
+    "slope_in_inverse_refinement": -0.03623527974668423
+   },
+   "tetrahedron": {
+    "capacitance": [
+     0.3538430944712764,
+     0.3546885311377764,
+     0.35549090024767593
+    ],
+    "extrapolated": 0.35714588395017544,
+    "panels": [
+     576,
+     1024,
+     2304
+    ],
+    "refinements": [
+     12,
+     16,
+     24
+    ],
+    "seconds": 9.575487999944016,
+    "slope_in_inverse_refinement": -0.03954733863358762
+   }
+  },
+  "source": "validation/tests/radiation_damage/spatially_resolved_cluster_dynamics/capacitance_bem.py, adapted from docs/development_plans/spatial_CD_for_zircaloy/source/figures/capacitance_bem.py"
+ },
+ "closure_module_sha256": "5806cefbd39dc1d98fbe11cbd865a2db9cb9d9a80eabf65e7c59ca375882d49b",
+ "closure_module_source": {
+  "source_fingerprint": "83cb9b0a0a72758399ed9bb7bdf024f59fd5496d9a63aef2262a177923fd53d3"
+ },
+ "inputs": {
+  "c_sfbp": 0.367,
+  "c_sfp": 0.315,
+  "chi": 1.206063268039002,
+  "edge_component_a1": 3.2320000000000003e-10,
+  "edge_component_a1v": 3.2320000000000003e-10,
+  "edge_component_a2": 3.2320000000000003e-10,
+  "edge_component_a2v": 3.2320000000000003e-10,
+  "edge_component_a3": 3.2320000000000003e-10,
+  "edge_component_a3v": 3.2320000000000003e-10,
+  "edge_component_cf": 2.5735000000000005e-10,
+  "edge_component_cp": 5.147000000000001e-10,
+  "edge_component_sfbp": 0.0,
+  "edge_component_sfp": 0.0,
+  "l_tilde": 0.7842969724161323,
+  "lambda_a1": 1.51421708430022e-10,
+  "lambda_a1v": 1.51421708430022e-10,
+  "lambda_a2": 1.51421708430022e-10,
+  "lambda_a2v": 1.51421708430022e-10,
+  "lambda_a3": 1.51421708430022e-10,
+  "lambda_a3v": 1.51421708430022e-10,
+  "lambda_cf": 1.696921419466801e-10,
+  "lambda_cp": 1.199904642845677e-10,
+  "lambda_sfbp": 3.2320000000000003e-10,
+  "lambda_sfp": 4.570738233589844e-10,
+  "lattice_a": 3.2320000000000003e-10,
+  "lattice_c": 5.147000000000001e-10,
+  "migration_split_2i": 0.2770522961975598,
+  "migration_split_3i": 0.2770522961975598,
+  "migration_split_i": 0.2770522961975598,
+  "migration_split_v": 0.11,
+  "nature_asymmetry": 1.0523271850733065,
+  "omega": 2.3280779016291356e-29,
+  "reference_temperature": 573.0,
+  "rho_n_0": 266978382438608.72,
+  "s_tilde": 0.604253043799625,
+  "z0_i": 1.4700661535671706,
+  "z0_v": 1.1988477954117662,
+  "z_n": 1.4700661535671706
+ },
+ "requests": 33663,
+ "requests_sha256": "3ff19e1cc5f18fbea19c24e6436985e2f464acf9f6f4ca9501fc2575c9c4c530"
+}

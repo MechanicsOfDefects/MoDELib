@@ -27,9 +27,16 @@ Cases so far:
     amount, integer coefficient) of AIMMS's generated ``rate_equation_structure.json``, with the file's SHA-256. The
     amounts' definitions are kept as AIMMS prints them; no rate is evaluated.
 
+``pr03_closure``
+    The log-normal closure, the family geometry and the capture efficiencies (PR 3): AIMMS's compiled module
+    ``zircaloy_closure_kernels`` (built from the export by AIMMS's own bridge, given by ``--closure-module``)
+    evaluated on the requests of ``closure_requests.py``, with each result's one-ulp change; and AIMMS's record of
+    the boundary-element capacitances (B07), ``reference/capacitances_bem.json`` of its tests.
+
 Usage::
 
     python3 -I export_aimms_references.py --aimms-export DIR --run RUN_DIR --case pr01_derived_quantities --out DIR
+    python3 -I export_aimms_references.py ... --case pr03_closure --closure-module PATH_TO_PYD --out DIR
 """
 from __future__ import annotations
 
@@ -42,6 +49,9 @@ import sys
 from pathlib import Path
 
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # python -I does not put the script's folder on the path
+import closure_requests  # noqa: E402
 
 AIMMS_COMMIT = "908940e"
 MODEL = "material_models.radiation_damage.spatially_resolved_cluster_dynamics.model"
@@ -247,7 +257,151 @@ def pr02_reaction_graph(modules, record: dict) -> tuple[dict, dict]:
     return {"host_weights": np.asarray(structure["weights"]["host"], dtype=np.int64)}, values
 
 
-CASES = {"pr01_derived_quantities": pr01_derived_quantities, "pr02_reaction_graph": pr02_reaction_graph}
+CAPACITANCE_RECORD = ("validation/tests/radiation_damage/spatially_resolved_cluster_dynamics/reference/"
+                      "capacitances_bem.json")
+
+#: The kernel inputs the requests of PR 3 read.
+CLOSURE_INPUTS = ("omega", "lattice_a", "lattice_c", "s_tilde", "l_tilde", "z0_v", "z0_i", "z_n", "chi", "c_sfp",
+                  "c_sfbp", "reference_temperature", "rho_n_0", "nature_asymmetry")
+
+
+def closure_inputs(record: dict) -> dict:
+    recorded = record["kernel_inputs_si"]
+    names = list(CLOSURE_INPUTS)
+    names += [f"lambda_{k}" for k in closure_requests.FAMILIES]
+    names += [f"edge_component_{k}" for k in closure_requests.FAMILIES]
+    names += [f"migration_split_{m}" for m in closure_requests.SPECIES]
+    return {name: recorded[name] for name in names}
+
+
+def load_closure_module(path: Path):
+    """AIMMS's compiled closure module, loaded from the file its bridge built from the export."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("zircaloy_closure_kernels", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def aimms_closure(m, request: tuple) -> list[float]:
+    """One request evaluated by AIMMS's binding of the same function."""
+    op, *x = request
+    if op == "params":
+        n, c, q, eps = x
+        return [m.mean_size(n, c, q), m.width(n, c, q, eps), m.log_mean(n, c, q, eps), m.log_variance(n, c, q, eps)]
+    if op == "fmom":
+        return [m.fractional_moment(*x)]
+    if op == "fmomd":
+        value, d = m.fractional_moment_derivatives(*x)
+        return [value, *d]
+    if op == "wratio":
+        return [m.weighted_moment_ratio(*x)]
+    if op == "wpow":
+        return [m.width_power(*x)]
+    if op == "perim":
+        return [m.perimeter_factor(*x)]
+    if op == "dens":
+        return [m.density(*x)]
+    if op == "densd":
+        value, d = m.density_derivatives(*x)
+        return [value, *d]
+    if op in ("gate", "gated"):
+        n, c, q, threshold, j, above, eps = x
+        if op == "gated":
+            value, d = m.gate_derivatives(n, c, q, threshold, int(j), bool(above), eps)
+            return [value, *d]
+        function = m.gate_above if above else m.gate_below
+        return [function(n, c, q, threshold, int(j), eps)]
+    if op == "step":
+        return [m.smooth_step(*x)]
+    if op == "act":
+        return [m.activation(*x)]
+    if op == "actd":
+        value, d = m.activation_derivatives(*x)
+        return [value, *d]
+    if op == "len":
+        return [m.length_of_size(*x)]
+    if op == "size":
+        return [m.size_of_length(*x)]
+    if op == "loopr":
+        return [m.loop_radius_scale(*x)]
+    if op == "loopc":
+        return [m.loop_content(*x)]
+    if op == "pyrc":
+        return [m.pyramid_content(*x)]
+    if op == "bipc":
+        return [m.bipyramid_content(*x)]
+    if op == "gb":
+        return [m.boundary_gate_size(*x)]
+    if op == "shape":
+        d = m.pyramid_shape(*x)
+        return [d["tan_phi"], d["apex_height_per_edge"], d["s_tilde"], d["l_tilde"]]
+    if op in ("fault", "faultpd", "edges"):
+        function = {"fault": m.fault_areas, "faultpd": m.fault_areas_per_defect, "edges": m.edge_lengths}[op]
+        return list(function(*x))
+    if op == "total":
+        return [m.total_line_length(*x)]
+    if op == "aniso":
+        return [m.anisotropy(*x)]
+    if op == "orient":
+        return [m.orientation_factor(*x)]
+    if op == "charf":
+        return [m.character_factor(*x)]
+    if op == "bias":
+        return [m.elastic_bias(*x)]
+    if op == "cap":
+        return [m.capture_efficiency(*x)]
+    if op == "netsink":
+        return [m.network_sink(*x)]
+    if op == "capedge":
+        return [m.capacitance_per_edge(*x)]
+    if op == "sigma":
+        return [m.single_cluster_capture_strength(*x)]
+    if op == "sink":
+        return [m.sink_density(*x)]
+    if op == "sinkd":
+        value, d = m.sink_density_derivatives(*x)
+        return [value, *d]
+    if op == "charsign":
+        return [m.character_sign(*x)]
+    raise KeyError(op)
+
+
+def pr03_closure(modules, record: dict) -> tuple[dict, dict]:
+    m = modules["__closure__"]
+    inputs = closure_inputs(record)
+    requests = closure_requests.requests(inputs)
+    lines = [closure_requests.line(r) for r in requests]
+    results, changes = [], []
+    for request in requests:
+        value = [float(v) for v in aimms_closure(m, request)]
+        if len(value) != closure_requests.outputs(request[0]):
+            raise RuntimeError(f"{request[0]} gave {len(value)} numbers")
+        positions = closure_requests.perturbable(request)
+        base = np.asarray(value)
+        change = np.zeros_like(base)
+        for i in positions:
+            for direction in (math.inf, -math.inf):
+                moved = list(request)
+                moved[1 + i] = math.nextafter(float(request[1 + i]), direction)
+                other = np.asarray([float(v) for v in aimms_closure(m, tuple(moved))])
+                with np.errstate(invalid="ignore"):
+                    step = np.abs(other - base)
+                change = np.maximum(change, np.where(np.isnan(step), np.inf, step))
+        results += value
+        changes += list(change)
+    capacitances = json.loads((modules["__export__"] / CAPACITANCE_RECORD).read_text(encoding="utf-8"))
+    values = {"inputs": inputs, "requests": len(requests), "requests_sha256": closure_requests.digest(lines),
+              "anisotropies": closure_requests.anisotropies(inputs), "capacitances_bem": capacitances,
+              "closure_module_sha256": modules["__closure_sha256__"],
+              "closure_module_source": modules["__closure_source__"]}
+    arrays = {"results": np.asarray(results, dtype=float),
+              "one_ulp_change": np.asarray(changes, dtype=float)}
+    return arrays, values
+
+
+CASES = {"pr01_derived_quantities": pr01_derived_quantities, "pr02_reaction_graph": pr02_reaction_graph,
+         "pr03_closure": pr03_closure}
 
 
 def write_bundle(out: Path, case: str, arrays: dict, values: dict, sources: dict) -> None:
@@ -269,11 +423,23 @@ def main() -> None:
     parser.add_argument("--run", type=Path, required=True, help="a run directory of the pinned commit")
     parser.add_argument("--case", choices=sorted(CASES), required=True)
     parser.add_argument("--out", type=Path, required=True, help="the bundle's folder")
+    parser.add_argument("--closure-module", type=Path,
+                        help="pr03_closure: AIMMS's zircaloy_closure_kernels built from the export by its bridge")
     arguments = parser.parse_args()
 
     if AIMMS_COMMIT not in arguments.run.name:
         raise SystemExit(f"the run {arguments.run.name} was not made at the pinned commit {AIMMS_COMMIT}")
     modules = import_export(arguments.aimms_export)
+    if arguments.case == "pr03_closure":
+        if arguments.closure_module is None:
+            raise SystemExit("pr03_closure needs --closure-module")
+        source = json.loads((arguments.closure_module.parent / "aimms_build_source.json").read_text(encoding="utf-8"))
+        closure_folder = (arguments.aimms_export / MODEL.replace(".", "/") / "kinetics" / "closure").resolve()
+        if Path(source["source_dir"]).resolve() != closure_folder:
+            raise SystemExit(f"the closure module was not built from the export's {closure_folder}")
+        modules["__closure__"] = load_closure_module(arguments.closure_module)
+        modules["__closure_sha256__"] = sha256(arguments.closure_module)
+        modules["__closure_source__"] = {"source_fingerprint": source["source_fingerprint"]}
     record_path = arguments.run / "parameters_used.json"
     record = json.loads(record_path.read_text(encoding="utf-8"))
 

@@ -374,7 +374,309 @@ def validate_pr02(case: dict, build: Path, references: Path, out: Path) -> cmp.R
     return report
 
 
-VALIDATIONS = {1: validate_pr01, 2: validate_pr02}
+def parse_answers(path: Path, requests: list[tuple]) -> list[list[float]]:
+    import closure_requests as cr
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if len(lines) != len(requests):
+        raise RuntimeError(f"{len(lines)} answers to {len(requests)} requests")
+    out = []
+    for line, request in zip(lines, requests):
+        numbers = [float(x) for x in line.split()]
+        if len(numbers) != cr.outputs(request[0]):
+            raise RuntimeError(f"{request[0]} answered {len(numbers)} numbers")
+        out.append(numbers)
+    return out
+
+
+def b05_states(spec: dict) -> list[tuple[float, float, float, float, float]]:
+    """(n, c, q, m_bar, Delta) of B05's grid."""
+    out = []
+    for n in spec["densities"]:
+        for mean in spec["mean_sizes"]:
+            for width in spec["widths"]:
+                c = n * mean
+                out.append((n, c, width * c * c / n, float(mean), float(width)))
+    return out
+
+
+def derivative_requests(spec: dict) -> list[tuple]:
+    """The dual requests whose derivatives are held to central differences, and the activation's edge states."""
+    out = []
+    for mean in spec["mean_sizes"]:
+        for width in spec["widths"]:
+            n = 1e-6
+            c = n * mean
+            q = width * c * c / n
+            out += [("fmomd", n, c, q, 0.5), ("fmomd", n, c, q, 1.5), ("densd", n, c, q, 0.7 * mean, 0.05)]
+            for eps in (0.0, 0.05):
+                for f in (0.5, 2.0):
+                    for j in (0.0, 1.0, 2.0):
+                        out.append(("gated", n, c, q, f * mean, j, 1.0, eps))
+            out.append(("sinkd", "sfp", n, c, q, 4.57e-10, 2.33e-29, 0.315, 0.367))
+            out.append(("sinkd", "a1", n, c, q, 1.51e-10, 2.33e-29, 0.315, 0.367))
+    for n, c, q in ((5e-19, 1e-17, 3e-16), (1e-6, 1.05e-6, 1.3e-6), (7e-19, 1.03 * 7e-19, 1.2 * 7e-19)):
+        out.append(("actd", n, c, q, 1e-18, 0.1))
+    return out
+
+
+def value_request(request: tuple) -> tuple:
+    """The request of the value whose derivatives a dual request gives."""
+    return ({"fmomd": "fmom", "densd": "dens", "gated": "gate", "actd": "act", "sinkd": "sink"}[request[0]],
+            *request[1:])
+
+
+def validate_pr03(case: dict, build: Path, references: Path, out: Path) -> cmp.Report:
+    import capacitance_bem as bem
+    import closure_quadrature as quad
+    import closure_requests as cr
+
+    report = cmp.Report(pr=3)
+    manifest, A, values = load_bundle(references / case["bundle"])
+    inputs = values["inputs"]
+    compared = cr.requests(inputs)
+    lines = [cr.line(r) for r in compared]
+    report.add(cmp.Check("requests equal to the bundle's", "exact (SHA-256 of the request lines)",
+                         cr.digest(lines) == values["requests_sha256"] and len(compared) == values["requests"],
+                         f"{len(compared)} requests", f"{values['requests']}", "", ""))
+
+    # --- every other request: the nature bias, B05, the derivatives, V1
+    nature = cr.nature_requests(inputs)
+    b05 = b05_states(case["b05"])
+    b05_requests = []
+    for n, c, q, mean, width in b05:
+        b05_requests += [("fmom", n, c, q, float(a)) for a in case["b05"]["exponents"]]
+        b05_requests += [("gate", n, c, q, r * mean, float(j), 1.0, 0.0)
+                         for r in case["b05"]["threshold_ratios"] for j in (0, 1, 2)]
+    duals = derivative_requests(case["derivatives"])
+    h = case["derivatives"]["relative_step"]
+    differences = []
+    for request in duals:
+        for i in range(3):
+            for k in (-2, -1, 1, 2):
+                moved = list(value_request(request))
+                position = i + (2 if request[0] == "sinkd" else 1)
+                moved[position] = moved[position] * (1.0 + k * h)
+                differences.append(tuple(moved))
+    v1 = case["v1"]
+    extra = [("shape", v1["shape_axial_ratio"]),
+             ("sigma", "sfp", 1.0, 1.0, 1.0, inputs["c_sfp"], inputs["c_sfbp"]),
+             ("sigma", "sfbp", 1.0, 1.0, 1.0, inputs["c_sfp"], inputs["c_sfbp"]),
+             ("params", 1e-6, 1e-4, 1e-2, 0.05), ("params", 1e-6, 1e-4, 0.999e-2, 0.0),
+             ("step", 0.5), ("act", 1e-6, 1e-6, 1e-6, 1e-18, 0.1), ("act", 1e-6, 1.1e-6, 1.3e-6, 1e-18, 0.1),
+             ("act", 1e-18, 1.1e-18, 1.3e-18, 1e-18, 0.1)]
+    every = compared + nature + b05_requests + duals + differences + extra
+    out.mkdir(parents=True, exist_ok=True)
+    request_file, answer_file = out / "requests.txt", out / "answers.txt"
+    request_file.write_text("\n".join(cr.line(r) for r in every) + "\n", encoding="utf-8", newline="\n")
+    run_case([build / case["executable"], request_file, answer_file], out / "run",
+             {"requests": request_file, "bundle_manifest": references / case["bundle"] / "manifest.json"})
+    answers = parse_answers(answer_file, every)
+    position = 0
+
+    def take(count: int) -> list[list[float]]:
+        nonlocal position
+        position += count
+        return answers[position - count:position]
+
+    # --- V2: every compared request against AIMMS's module, by op
+    ours = take(len(compared))
+    flat = np.array([x for a in ours for x in a])
+    aimms, change = A["results"], A["one_ulp_change"]
+    ops = np.array([r[0] for r in compared for _ in range(cr.outputs(r[0]))])
+    exact_equal = int(np.sum(flat == aimms))
+    for op in dict.fromkeys(r[0] for r in compared):
+        mask = ops == op
+        if op == "charsign":
+            cmp.v2_exact(report, f"{op} vs AIMMS", flat[mask], aimms[mask], "eq:growth")
+        else:
+            cmp.v2_pointwise(report, f"{op} vs AIMMS", flat[mask], aimms[mask], change[mask], OP_LABELS.get(op, ""))
+    report.add(cmp.Check("values equal to AIMMS's bit for bit", "record", True,
+                         f"{exact_equal} of {flat.size}", "", ""))
+
+    # --- the nature bias (eq:nature-bias): beta = 1 is the capture efficiency; beta_IV multiplies or divides it
+    natural = take(len(nature))
+    beta = inputs["nature_asymmetry"]
+    caps = {(r[1], r[2]): a[0] for r, a in zip(compared, ours) if r[0] == "cap" and r[7] == 1.0}
+    wrong = []
+    for r, a in zip(nature, natural):
+        z = caps[(r[1], r[2])]
+        k, m, b = r[1], r[2], r[8]
+        prismatic = k in ("a1", "a2", "a3", "a1v", "a2v", "a3v")
+        if b == 1.0 or not prismatic:
+            expected = z
+        elif k in ("a1", "a2", "a3"):
+            expected = z * b if m != "v" else z
+        else:
+            expected = z / b if m == "v" else z
+        if a[0] != expected:
+            wrong.append(f"{k},{m},beta={b}")
+    report.add(cmp.Check("nature bias on the capture efficiencies", "exact (Z beta, Z / beta, or Z)", not wrong,
+                         f"{len(wrong)} of {len(nature)} differ", "0", "eq:nature-bias", ", ".join(wrong[:8])))
+    by = {(r[1], r[2], r[8]): a[0] for r, a in zip(nature, natural)}
+    cross = (by["a1", "i", beta] / by["a1v", "i", beta]) * (by["a1v", "v", beta] / by["a1", "v", beta])
+    report.add(cmp.Check("cross ratio X_iI X_vV / (X_iV X_vI) = chi with beta_IV", "rel 1e-14",
+                         abs(cross / inputs["chi"] - 1.0) <= 1e-14, repr(cross), repr(inputs["chi"]),
+                         "eq:chi, eq:nature-bias"))
+    preference = (by["a1", "i", beta] / by["a1v", "i", beta]) * (by["a1", "v", beta] / by["a1v", "v", beta])
+    report.add(cmp.Check("beta_IV^2 = X_iI X_vI / (X_iV X_vV)", "rel 1e-14",
+                         abs(preference / beta ** 2 - 1.0) <= 1e-14, repr(preference), repr(beta ** 2),
+                         "eq:nature-bias"))
+
+    # --- B05: the closed forms against quadrature
+    closed = take(len(b05_requests))
+    worst_moment, worst_gate, index = 0.0, 0.0, 0
+    for n, c, q, mean, width in b05:
+        for a in case["b05"]["exponents"]:
+            exact = quad.fractional_moment(mean, width, float(a))
+            worst_moment = max(worst_moment, abs(closed[index][0] / exact - 1.0))
+            index += 1
+        for r in case["b05"]["threshold_ratios"]:
+            for j in (0, 1, 2):
+                worst_gate = max(worst_gate, abs(closed[index][0] - quad.gate_above(mean, width, r * mean, j)))
+                index += 1
+    report.add(cmp.Check("fractional moments against quadrature", f"rel {case['b05']['moment_tolerance']:g}",
+                         worst_moment <= case["b05"]["moment_tolerance"], f"worst {worst_moment:.3g} over "
+                         f"{len(b05) * len(case['b05']['exponents'])}", "", "eq:frac-moments, B05"))
+    report.add(cmp.Check("gates against quadrature", f"abs {case['b05']['gate_tolerance']:g}",
+                         worst_gate <= case["b05"]["gate_tolerance"], f"worst {worst_gate:.3g} over "
+                         f"{len(b05) * len(case['b05']['threshold_ratios']) * 3}", "", "eq:gate, B05"))
+
+    # --- the dual derivatives against fourth-order central differences
+    dual_answers = take(len(duals))
+    stencil = take(len(differences))
+    worst, worst_at, index = 0.0, "", 0
+    for request, answer in zip(duals, dual_answers):
+        value = answer[0]
+        offset = 2 if request[0] == "sinkd" else 1
+        for i in range(3):
+            fm2, fm1, fp1, fp2 = (stencil[index + k][0] for k in range(4))
+            index += 4
+            x = request[offset + i]
+            step = h * x
+            numeric = (fm2 - 8.0 * fm1 + 8.0 * fp1 - fp2) / (12.0 * step)
+            if value == 0.0:
+                continue
+            error = abs(x * (answer[1 + i] - numeric) / value)      # the error of d ln f / d ln x
+            if error > worst:
+                worst, worst_at = error, f"{request[0]} {request[1:5]} d/d{'ncq'[i]}"
+    report.add(cmp.Check("dual derivatives against central differences", f"logarithmic error <= "
+                         f"{case['derivatives']['tolerance']:g}", worst <= case["derivatives"]["tolerance"],
+                         f"worst {worst:.3g} ({worst_at})", "", "eq:frac-moments, eq:gate, eq:sinkdensity, "
+                         "eq:smooth-activation"))
+
+    # --- V1: the pyramid's shape, the sinks of one pyramid and bipyramid, the smooth closure's edges
+    shape, sink_sfp, sink_sfbp, smooth, clamped, half, low, high, number_edge = (a for a in take(len(extra)))
+    v1_ = case["v1"]
+    import math as _m
+    cmp.v1_printed(report, "phi (degrees)", _m.degrees(_m.atan(shape[0])), v1_["phi_degrees"]["printed"],
+                   v1_["phi_degrees"]["label"], f"c/a = {v1_['shape_axial_ratio']}")
+    cmp.v1_printed(report, "s_tilde", shape[2], v1_["s_tilde"]["printed"], v1_["s_tilde"]["label"])
+    cmp.v1_printed(report, "l_tilde", shape[3], v1_["l_tilde"]["printed"], v1_["l_tilde"]["label"])
+    cmp.v1_printed(report, "4 pi C_sfp (sink of one pyramid per lambda sqrt(m))", sink_sfp[0],
+                   v1_["sink_sfp"]["printed"], v1_["sink_sfp"]["label"])
+    cmp.v1_printed(report, "4 pi C_sfbp (sink of one bipyramid per a sqrt(m))", sink_sfbp[0],
+                   v1_["sink_sfbp"]["printed"], v1_["sink_sfbp"]["label"])
+    report.add(cmp.Check("smooth width at Delta = 1 equals eps", "rel 1e-15", abs(smooth[3] / 0.05 - 1.0) <= 1e-15,
+                         repr(smooth[3]), "0.05", "eq:smooth-width"))
+    report.add(cmp.Check("clamp at Delta < 1 with eps = 0", "exact", clamped[1] == 1.0 and clamped[3] == 0.0,
+                         f"Delta {clamped[1]!r}, s^2 {clamped[3]!r}", "1, 0", "eq:lognormal"))
+    report.add(cmp.Check("activation: h(1/2) = 1/2, 0 at m_bar = 1, 1 at n >= n_on and m_bar >= 1 + delta",
+                         "exact", half[0] == 0.5 and low[0] == 0.0 and high[0] == 1.0 and number_edge[0] == 1.0,
+                         f"{half[0]!r}, {low[0]!r}, {high[0]!r}, {number_edge[0]!r}", "0.5, 0, 1, 1",
+                         "eq:smooth-activation"))
+
+    # --- identities on the compared lattice (eq:frac-moments, eq:gate)
+    worst_c, worst_q, worst_sum, ordered = 0.0, 0.0, 0.0, True
+    gates = {}
+    for r, a in zip(compared, ours):
+        if r[0] == "fmom" and r[1] > 0.0 and r[2] > 0.0:
+            n, c, q = r[1:4]
+            if r[4] == 1.0:
+                worst_c = max(worst_c, abs(a[0] / (c / n) - 1.0))
+            if r[4] == 2.0 and q * n > c * c * (1.0 + 1e-6):
+                worst_q = max(worst_q, abs(a[0] / (q / n) - 1.0))
+        if r[0] == "gate":
+            gates[r[1:5] + r[6:8] + (r[5],)] = a[0]
+    for key, above in gates.items():
+        if key[4] == 1.0:
+            below = gates[key[:4] + (0.0, key[5], key[6])]
+            worst_sum = max(worst_sum, abs(above + below - 1.0))
+            if key[6] == 2.0:
+                lower = gates[key[:4] + (1.0, key[5], 1.0)]
+                lowest = gates[key[:4] + (1.0, key[5], 0.0)]
+                ordered &= above >= lower - 1e-15 and lower >= lowest - 1e-15
+    report.add(cmp.Check("<n^1> = c / n", "rel 4e-16", worst_c <= 4e-16, f"worst {worst_c:.3g}", "",
+                         "eq:frac-moments"))
+    report.add(cmp.Check("<n^2> = q / n (Delta > 1)", "rel 1e-12", worst_q <= 1e-12, f"worst {worst_q:.3g}", "",
+                         "eq:frac-moments"))
+    report.add(cmp.Check("Theta above + Theta below = 1", "abs 4e-16", worst_sum <= 4e-16, f"worst {worst_sum:.3g}",
+                         "", "eq:gate"))
+    report.add(cmp.Check("Theta^(2) >= Theta^(1) >= Theta^(0)", "exact", ordered, "holds" if ordered else "fails",
+                         "holds", "eq:gate"))
+
+    # --- B07: the capacitances by the manuscript's boundary-element script
+    c_over_a = inputs["lattice_c"] / inputs["lattice_a"]
+    faces = {"cube": bem.cube_faces(), "tetrahedron": bem.tetra_faces(), "sfp": bem.pyramid_faces(c_over_a),
+             "sfbp": bem.pyramid_faces(c_over_a, double=True)}
+    record = values["capacitances_bem"]
+    computed = {}
+    for shape_name, ns in case["b07"]["refinements"].items():
+        cs = [bem.capacitance(bem.mesh(faces[shape_name], n)) for n in ns]
+        slope, extrapolated = np.polyfit(1.0 / np.array(ns[-3:], float), np.array(cs[-3:]), 1)
+        computed[shape_name] = (cs, float(extrapolated))
+        recorded = record["shapes"][shape_name]
+        worst_record = max(abs(a / b - 1.0) for a, b in zip(recorded["capacitance"] + [recorded["extrapolated"]],
+                                                              cs + [float(extrapolated)]))
+        report.add(cmp.Check(f"B07 {shape_name} against AIMMS's record", f"rel {case['b07']['record_tolerance']:g}",
+                             tuple(recorded["refinements"]) == tuple(ns)
+                             and worst_record <= case["b07"]["record_tolerance"],
+                             f"worst {worst_record:.3g}; extrapolated {float(extrapolated)!r}",
+                             repr(recorded["extrapolated"]), "eq:Csfbp, B07"))
+        report.add(cmp.Check(f"B07 {shape_name} increases with refinement", "exact",
+                             all(b > a for a, b in zip(cs, cs[1:])) and extrapolated > cs[-1],
+                             ", ".join(f"{x:.6f}" for x in cs), "increasing", "B07"))
+    cmp.v1_printed(report, "C_sfp", computed["sfp"][1], v1_["c_sfp"]["printed"], v1_["c_sfp"]["label"],
+                   f"computed at the parameter file's c/a = {c_over_a!r}")
+    cmp.v1_printed(report, "C_sfbp", computed["sfbp"][1], v1_["c_sfbp"]["printed"], v1_["c_sfbp"]["label"],
+                   f"computed at the parameter file's c/a = {c_over_a!r}")
+    cmp.v1_relative(report, "cube (B07, three digits)", computed["cube"][1], float(case["b07"]["cube"]), 3, "B07")
+    cube_read = computed["cube"][1] / v1_["cube_read_2004"] - 1.0
+    report.add(cmp.Check("cube against Read (2004)", f"rel {v1_['read_tolerance']:g} (the manuscript's 0.1 %)",
+                         abs(cube_read) <= v1_["read_tolerance"], f"{cube_read:.3g}", repr(v1_["cube_read_2004"]),
+                         "eq:Csfbp", "Read's cube as the manuscript's script quotes it"))
+    cmp.v1_relative(report, "tetrahedron (B07, three digits)", computed["tetrahedron"][1],
+                    float(case["b07"]["tetrahedron"]), 3, "B07")
+    cmp.not_evaluated(report, "tetrahedron against Read (2004)", "eq:Csfbp",
+                      "the manuscript cites Read (2004) for the tetrahedron but prints no value, nor does its script")
+    file_values = {}
+    for raw in (ROOT / case["parameter_file"]).read_text(encoding="utf-8").splitlines():
+        if "=" in raw and raw.strip().endswith(";"):
+            key, value = raw.split("=", 1)
+            file_values[key.strip()] = value.strip().rstrip(";")
+    for key in ("c_sfp", "c_sfbp"):
+        cmp.v1_printed(report, f"parameter file {key}", float(file_values[key]), v1_[key]["printed"],
+                       v1_[key]["label"], "the parameter file carries the printed digits")
+
+    # --- findings
+    for finding in case["findings"]:
+        cmp.not_evaluated(report, "finding", "", " ".join(finding.split()))
+    report.manifest = manifest
+    return report
+
+
+#: The labels of the requests' functions, for the report.
+OP_LABELS = {"params": "eq:lognormal, eq:smooth-width", "fmom": "eq:frac-moments", "fmomd": "eq:frac-moments",
+             "wratio": "eq:S-LN-gen", "wpow": "eq:S-LN", "perim": "eq:Delta18", "dens": "eq:lognormal-shape",
+             "densd": "eq:lognormal-shape", "gate": "eq:gate", "gated": "eq:gate", "step": "eq:smooth-activation",
+             "act": "eq:smooth-activation", "actd": "eq:smooth-activation", "len": "eq:radius", "size": "eq:radius",
+             "loopr": "eq:radius", "loopc": "eq:radius", "pyrc": "eq:Rsfp", "bipc": "eq:Rsfbp", "gb": "eq:gate-removal",
+             "shape": "eq:sfp-shape", "fault": "eq:fbasal", "faultpd": "eq:fbasal", "edges": "eq:Esfp, eq:Lbasal",
+             "total": "eq:Esfp, eq:Lbasal", "aniso": "eq:pm", "orient": "eq:Zsk", "charf": "eq:chi",
+             "bias": "eq:Zsk", "cap": "eq:Zsk", "netsink": "eq:KL", "capedge": "eq:Csfbp",
+             "sigma": "eq:emission, eq:S-Jmin", "sink": "eq:sinkdensity", "sinkd": "eq:sinkdensity"}
+
+
+VALIDATIONS = {1: validate_pr01, 2: validate_pr02, 3: validate_pr03}
 
 
 def main() -> int:
