@@ -12,6 +12,9 @@ project of the zircaloy SRCD manuscript, `srcd_migration_plan/srcd_migration_pla
 | `network/declaration.py` | The reduced reaction graph declared from the manuscript's tables (`tab:rag-processes`, `tab:reduced-walk`): the state's 43 entries, the edges with their deposits as named amounts, the ledger rule of `eq:inventories`, the conservation check of `eq:walker` (B03). |
 | `network/walker_example.py` | The graph walk of the manuscript's example (`eq:walker-example-rates`). |
 | `tools/convert_parameters.py` | Writes `Library/SRCD/*.txt` from an AIMMS run's parameter record (standard library only). |
+| `validation/closure_requests.py` | PR 3's requests: the lattice of family states and every closure, geometry and capture evaluation compared with AIMMS (one list, read by the exporter and the validator; the bundle holds its SHA-256). |
+| `validation/closure_quadrature.py` | Quadrature of the log-normal in NumPy (B05), written anew: the closed forms are never used in it. |
+| `validation/capacitance_bem.py` | The manuscript's boundary-element computation of the capacitances (B07), copied verbatim. |
 | `validation/export_aimms_references.py` | Writes the AIMMS reference bundles from an export of AIMMS at the pinned commit and the run records. Used by the author, who has AIMMS; run it with an interpreter on which AIMMS is not installed (`python3 -I`). |
 
 ## Building and validating
@@ -49,6 +52,12 @@ python3 -I python/srcd/validation/export_aimms_references.py \
     --aimms-export AIMMS_EXPORT --run RUN_DIR --case pr01_derived_quantities \
     --out tests/srcd/reference/pr01_derived_quantities
 ```
+
+For `pr03_closure` add `--closure-module PATH`: AIMMS's compiled `zircaloy_closure_kernels`, built from the same export
+by AIMMS's own bridge (the script refuses a module whose `aimms_build_source.json` names another source folder), and add
+`validation/tests/radiation_damage/spatially_resolved_cluster_dynamics/reference/capacitances_bem.json` to the export.
+A one-ulp change is measured by moving each input of a request that is not zero (one ulp from zero turns an empty family
+into a nonempty one, another branch); a result on such a state is held to its own ulp.
 
 `AIMMS_EXPORT` is `git archive 908940e material_models/__init__.py material_models/radiation_damage aimms solvers
 geometry interfaces backend`, extracted outside every repository. The script refuses to run when a module comes from

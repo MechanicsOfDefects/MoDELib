@@ -1,0 +1,63 @@
+# PR 3: the log-normal closure, the family geometry and the capture efficiencies (migration plan, PR 3).
+# The manuscript's values are transcribed from the zircaloy SRCD manuscript at Overleaf commit ea6fe45 (Zr_SRCD_v7.tex).
+pr: 3
+title: The log-normal closure, the family geometry and the capture efficiencies
+manuscript_commit: ea6fe45
+parameter_file: Library/SRCD/Zircaloy2_Harte_573K.txt
+bundle: pr03_closure
+executable: tests/srcd/SRCDClosureKernels
+
+v1:
+  # eq:sfp-shape and the sentence before it, printed at c/a = 1.593
+  shape_axial_ratio: 1.593
+  phi_degrees: {printed: "61.5", label: eq:sfp-shape}
+  s_tilde: {printed: "0.604", label: eq:sfp-shape}
+  l_tilde: {printed: "0.784", label: eq:sfp-shape}
+  # eq:Csfbp and the sentence around it (C_sfp, the sinks 4 pi C of one pyramid and one bipyramid)
+  c_sfp: {printed: "0.315", label: eq:Csfbp}
+  c_sfbp: {printed: "0.367", label: eq:Csfbp}
+  sink_sfp: {printed: "3.96", label: eq:Csfbp}
+  sink_sfbp: {printed: "4.61", label: eq:Csfbp}
+  # "verified to within 0.1 % against the regular tetrahedron and the cube [read2004]": the cube's value is the one the
+  # manuscript's script gives for Read (2004); the tetrahedron's is not printed in the manuscript or the script.
+  cube_read_2004: 0.66068
+  read_tolerance: 1.0e-3
+
+# B05 (AIMMS's benchmark, held to its criteria): the closed forms against quadrature of the log-normal.
+b05:
+  mean_sizes: [4, 10, 30, 100, 1000, 10000, 100000]
+  widths: [1.00000001, 1.01, 1.1, 1.5, 2, 4, 10]
+  densities: [1.0e-12, 1.0e-8, 1.0e-4]
+  threshold_ratios: [0.01, 0.1, 0.5, 1, 2, 10, 100]
+  exponents: [-1, -0.5, 0.5, 1, 1.5, 2, 2.5, 3]
+  moment_tolerance: 1.0e-10     # relative
+  gate_tolerance: 1.0e-10       # absolute
+
+# B07 (AIMMS's benchmark): the capacitances by boundary elements, the manuscript's script, AIMMS's refinements.
+b07:
+  refinements: {cube: [8, 12, 16], tetrahedron: [12, 16, 24], sfp: [12, 16, 24], sfbp: [8, 12, 16]}
+  record_tolerance: 1.0e-8      # relative, AIMMS's test against its record (platforms differ at round-off)
+  tetrahedron: "0.357"          # B07's three digits (AIMMS's test)
+  cube: "0.661"
+
+# The dual derivatives against fourth-order central differences (AIMMS's check: relative step 1e-6, logarithmic error
+# below 1e-6, widths of 1.01 and above).
+derivatives:
+  relative_step: 1.0e-6
+  tolerance: 1.0e-6
+  mean_sizes: [10, 1000, 100000]
+  widths: [1.01, 1.5, 4]
+
+# Findings for the manuscript (reported, not resolved here).
+findings:
+  - "eq:smooth-width: sec:A-closure-edges says the model keeps the clamp, eps = 0, while sec:S-projection says the
+    joint calibration uses a common width floor of 0.05, which the parameter file the runs used
+    (Library/SRCD/Zircaloy2_Harte_573K.txt, from AIMMS's record) sets (closure = smooth, closure_width_floor = 0.05)."
+  - "eq:Zsk: the manuscript applies A_c to 'the three basal states' while the chain has four basal families (sfp, sfbp,
+    cf, cp); A_c is applied to all four, as in AIMMS."
+  - "eq:nature-bias names i and v on the six prismatic variants; AIMMS applies beta_IV to the capture of i, 2i and 3i
+    on the interstitial prismatic loops (rate_kernels.hpp, family_context), and so does MoDELib (not stated in the
+    manuscript)."
+  - "eq:Zsk, eq:KL: Z0 and Z_N of 2i and 3i are taken as those of i (not stated in the manuscript)."
+  - "eq:lognormal: the degenerate cases (empty family, Delta < 1 with eps = 0, the monodisperse gate, the underflow of
+    c^2 below 1e-308) are choices of the code the manuscript does not state."
