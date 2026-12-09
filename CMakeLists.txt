@@ -9,6 +9,7 @@
 #   USE_PYBIND11        ON/OFF  build pyMoDELib and the Python solver hooks (needs Python 3 and pybind11)
 #   BUILD_TOOLS         ON/OFF  build DDomp, microstructureGenerator, DDqt and pyMoDELib
 #   BUILD_DDQT          ON/OFF  build the DDqt viewer (needs Qt 6 and VTK)
+#   BUILD_SRCD          ON/OFF  build the SRCD module (spatially resolved cluster dynamics of zircaloy), OFF by default
 #   MODELIB_MARCH       value of -march, "native" by default; use e.g. x86-64-v2 for portable binaries
 #   MODELIB_CD_MSIZE    number of mobile cluster-dynamics species (4 by default)
 #   MODELIB_CD_ISIZE    number of immobile cluster-dynamics fields (8 by default, 0 for none)
@@ -37,6 +38,7 @@ if(MODELIB_ENABLE_ASSERTIONS)
     endif()
 endif()
 option(BUILD_DDQT "builds the DDqt viewer (requires Qt 6 and VTK)" ON)
+option(BUILD_SRCD "builds the SRCD module (spatially resolved cluster dynamics of zircaloy)" OFF)
 set(MODELIB_MARCH "native" CACHE STRING "value passed to -march")
 set(MODELIB_CD_MSIZE "4" CACHE STRING "number of mobile cluster-dynamics species, e.g. Cv Ci C2i C3i")
 set(MODELIB_CD_ISIZE "8" CACHE STRING "number of immobile cluster-dynamics fields, e.g. Nc Na1 Na2 Na3 cc ca1 ca2 ca3; 0 disables immobile species")
@@ -172,6 +174,9 @@ include_directories(${MoDELib_INCLUDE_DIR}/InclusionMicrostructure/)
 include_directories(${MoDELib_INCLUDE_DIR}/DislocationDynamics/)
 
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/src/ src)
+if(BUILD_SRCD)
+	add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/src/SRCD srcd)
+endif()
 target_link_libraries(MoDELib PUBLIC ${FFTW3_LIBRARIES} ${pybind11_LIBRARIES} ${CHOLMOD_LIBRARIES} ${UMFPACK_LIBRARIES})
 
 if(BUILD_TOOLS)
@@ -182,4 +187,7 @@ endif()
 if(BUILD_TESTS)
 	enable_testing()
 	add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/tests tests)
+	if(BUILD_SRCD)
+		add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/tests/srcd tests/srcd)
+	endif()
 endif()

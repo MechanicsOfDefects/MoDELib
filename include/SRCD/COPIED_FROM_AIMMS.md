@@ -14,4 +14,16 @@ The reference is AIMMS at commit `908940e`, read only through `git archive`; not
 
 | What | AIMMS source (at `908940e`) | Where in MoDELib | Why copied | Check |
 |---|---|---|---|---|
-| The parameter values of Zircaloy-2 (Harte's specimen) at 573 K: the 162 kernel inputs, the specimen's conditions, the closure settings | the run record `20261202_160132_908940e_zry2_573K_cube_600nm_to_30dpa_tensor_nsub2` (`parameters_used.json`, `provenance.json`, `specimen_fit.json`), which holds the stage-m values of `parameters/stage_m_fit_values.json` | `Library/SRCD/Zircaloy2_Harte_573K.txt`, written by `python/srcd/tools/convert_parameters.py`; the parameter record beside it | Data: the fitted values are the manuscript's, not code | The file's header holds the records' SHA-256; every value reads back as the record's double; the derived quantities equal `derived_by_the_kernels` (PR 1) |
+| The parameter values of Zircaloy-2 (Harte's specimen) at 573 K: the 162 kernel inputs, the specimen's conditions, the closure settings | the run record `20261202_160132_908940e_zry2_573K_cube_600nm_to_30dpa_tensor_nsub2` (`parameters_used.json`, `provenance.json`, `specimen_fit.json`), which holds the stage-m values of `parameters/stage_m_fit_values.json` | `Library/SRCD/Zircaloy2_Harte_573K.txt`, written by `python/srcd/tools/convert_parameters.py`; the parameter record beside it | Data: the fitted values are the manuscript's, not code | The file's header holds the records' SHA-256; `TextFileParser` reads every one of the 162 kernel inputs as the record's double (PR 1); the lattice geometry MoDELib derives equals the file's within AIMMS's one-ulp change (PR 1); `derived_by_the_kernels` (`m_min`, `m_col_star`, `m_dis`) waits for the basal energies (PR 4) |
+
+## Written anew, not copied
+
+Code written for MoDELib from the manuscript's equations, in MoDELib's conventions, and checked against AIMMS's
+reference bundles (V2) and the manuscript (V1). AIMMS's code was read as the reference, never copied.
+
+| What | Manuscript | Where in MoDELib | AIMMS reference (at `908940e`) | Check |
+|---|---|---|---|---|
+| The parameter file's reader | `sec:mig-parameters` (plan) | `SRCDParameters<dim>` on `TextFileParser` (`include/SRCD/SRCDParameters.h`, `src/SRCD/SRCDParameters.cpp`) | `model/kinetic_parameters.py` | PR 1: every input the record's double |
+| The lattice geometry: Omega, lambda_k, (b.n)_k, b_k, the partials, s~, l~, h | `tab:cd-families`, `eq:radius`, `eq:Rsfp`, `eq:Rsfbp`, `eq:sfp-shape`, `sec:S-basal-data` | `SRCDLatticeGeometry` (in SI, from a and c) | `model/derived_quantities.py` (in nm) | PR 1: V2 within AIMMS's one-ulp change; V1; B02 |
+| The transport: E_22, E_33, p, Dbar, the tensor in the crystal and laboratory frames, c^{v,eq}, the coexistence window | `eq:Dtensor`, `eq:Emsplit`, `eq:pm`, `eq:pinned-pm`, `eq:Deff`, `eq:Dten`, `eq:window`, `tab:S-mobile` | `SRCDTransport` (`include/SRCD/SRCDTransport.h`) | `model/transport_tensors.py` | PR 1: V2 within AIMMS's one-ulp change at 50 temperatures and three orientations; V1; B13; B14's window |
+| The physical constants | CODATA 2018 | `SRCDConstants` | `BOLTZMANN_EV_PER_K` | the same exact values; MoDELib's rounded kB values are not used |
