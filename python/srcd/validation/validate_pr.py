@@ -1684,11 +1684,21 @@ def validate_pr06(case: dict, build: Path, references: Path, out: Path) -> cmp.R
                                                ("family_resets", "inadmissible_families", "rejected_calls")),
                          "sec:surrogate"))
 
-    # --- V2: |q_M - q_A| <= s_A + s_M, against the recorded trajectory (q_A, macOS arm64) and against AIMMS's rerun on
-    # the machine that wrote the bundle (manifest: Windows AMD64); s_A from the bundle, s_M measured here
-    def v2_solve(name: str, tag: str, m, m_tight, a, a_rerun, a_tight, label: str, note: str) -> cmp.Check:
+    # --- V2 (the plan's decision:platform-tolerance, Overleaf e53e6dc, the author's decision of 9 December 2026):
+    # against AIMMS's rerun on the platform of the comparison (manifest: Windows AMD64), |q_M - q_A| <= s_A + s_M, s_A
+    # from the bundle and s_M measured here; against the recorded trajectory (macOS arm64), made on another platform,
+    # |q_M - q_A| <= d_P + s_A + s_M, d_P = |q_A(record) - q_A'(rerun)| per quantity the measured difference between the
+    # platforms (Overleaf e53e6dc, 915565e)
+    def v2_solve(name: str, tag: str, m, m_tight, a, a_rerun, a_tight, label: str, note: str,
+                 platform_difference=None) -> cmp.Check:
         m, m_tight, a, a_rerun, a_tight = (np.asarray(x, dtype=float) for x in (m, m_tight, a, a_rerun, a_tight))
-        bound = np.abs(a_rerun - a_tight) + np.abs(m - m_tight)
+        if platform_difference is None:
+            bound = np.abs(a_rerun - a_tight) + np.abs(m - m_tight)
+            rule, symbol = "V2: |q_M - q_A| <= s_A + s_M", "(s_A + s_M)"
+        else:
+            bound = (np.abs(np.asarray(platform_difference, dtype=float))
+                     + np.abs(a_rerun - a_tight) + np.abs(m - m_tight))
+            rule, symbol = "V2: |q_M - q_A| <= d_P + s_A + s_M (decision:platform-tolerance)", "(d_P + s_A + s_M)"
         difference = np.abs(m - a)
         passed = bool(np.all(difference <= bound))
         ratio = np.where(bound > 0.0, difference / np.where(bound > 0.0, bound, 1.0),
@@ -1696,8 +1706,8 @@ def validate_pr06(case: dict, build: Path, references: Path, out: Path) -> cmp.R
         worst = np.unravel_index(int(np.argmax(ratio)), ratio.shape)
         relative = float(np.max(difference / np.maximum(np.abs(a), 1e-300)))
         return report.add(declared(cmp.Check(
-            name, "V2: |q_M - q_A| <= s_A + s_M", passed,
-            f"max |M-A| / (s_A + s_M) = {float(ratio.max()):.3g} at {tuple(int(i) for i in worst)}, "
+            name, rule, passed,
+            f"max |M-A| / {symbol} = {float(ratio.max()):.3g} at {tuple(int(i) for i in worst)}, "
             f"{int(np.sum(difference > bound))} of {difference.size} values above; max |M-A| / |A| = {relative:.3g}",
             "<= 1", label, note), tag))
 
@@ -1708,7 +1718,10 @@ def validate_pr06(case: dict, build: Path, references: Path, out: Path) -> cmp.R
     for title, tag, mine, theirs, label in quantities:
         v2_solve(f"V2: {title}, against the recorded trajectory", f"v2_recorded_{tag}", M[mine], Mt[mine],
                  A[f"recorded_{theirs}"], A[f"rerun_{theirs}"], A[f"tight_{theirs}"], label,
-                 "q_A the run's trajectory.npz (macOS arm64)")
+                 "q_A the run's trajectory.npz (macOS arm64); d_P = |q_A - q_A'| with q_A' AIMMS's rerun on the "
+                 "bundle's machine (Windows AMD64)",
+                 platform_difference=np.asarray(A[f"recorded_{theirs}"], dtype=float)
+                 - np.asarray(A[f"rerun_{theirs}"], dtype=float))
         v2_solve(f"V2: {title}, against AIMMS's rerun", f"v2_rerun_{tag}", M[mine], Mt[mine],
                  A[f"rerun_{theirs}"], A[f"rerun_{theirs}"], A[f"tight_{theirs}"], label,
                  "q_A AIMMS's rerun at the run's tolerances on the bundle's machine"

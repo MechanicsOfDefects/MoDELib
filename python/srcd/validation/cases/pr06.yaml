@@ -7,9 +7,12 @@
 # analytic recombination-sink solution) and B16 (halving the tolerances moves the loop populations by at most 1e-4), as
 # AIMMS's tests state them.
 # V2: the trajectory of run 20261202_001907_65d257a_zry2_573K_mean_field_to_30dpa (made on macOS arm64) at its 18
-# doses: |q_M - q_A| <= s_A + s_M for every state entry and every observable, s_A and s_M each code's change when its
-# tolerances are tightened tenfold (AIMMS's measured by the exporter on the author's Windows machine and carried in the
-# bundle, MoDELib's measured here).
+# doses, for every state entry and every observable. Against AIMMS's rerun on the platform of the comparison (the
+# author's Windows machine, carried in the bundle): |q_M - q_A| <= s_A + s_M, each code's change when its tolerances are
+# tightened tenfold. Against the record, made on another platform: |q_M - q_A| <= d_P + s_A + s_M, d_P = |q_A(record) -
+# q_A'(rerun)| per quantity the measured difference between the platforms (the plan's decision:platform-tolerance, the
+# author's decision of 9 December 2026, Overleaf e53e6dc; the same-platform terms added in 915565e, because MoDELib's
+# visible loops differ from AIMMS's rerun by round-off, 4e-16 relative, which d_P alone would refuse).
 pr: 6
 title: The mean field (CVODE, the dose schedule, the visible observables)
 manuscript_commit: ea6fe45
@@ -80,35 +83,14 @@ b16:
   density_floor: 1.0e+18
   tolerance: 1.0e-4
 
-expected_failures:
-  # V2 against the recorded trajectory, as the plan states it. The run was made on macOS arm64; MoDELib on Windows AMD64
-  # equals AIMMS's rerun on Windows AMD64 bit for bit at both tolerances (the checks "against AIMMS's rerun" pass with
-  # |M - A| = 0). The record differs from the Windows runs by what the two platforms' arithmetic leaves after CVODE's
-  # error control: at most 1.2e-4 relative in an entry, 1.1e-5 in a visible density or diameter (0.4 dpa). Up to 2 dpa
-  # the tenfold tightening moves the Windows runs by as much, but past 5 dpa, where the populations reach their plateau,
-  # it moves them by 1e-9 to 1e-10 while the record still differs by 1e-6 to 1e-8 (1.83e3 times s_A + s_M for the
-  # prismatic density at 15.8 dpa): s_A + s_M measured on one platform does not bound the difference between two.
-  v2_recorded_states: >-
-    the record is macOS arm64's; past 5 dpa the tenfold tightening moves the Windows runs by 1e-9 while the platforms
-    differ by 1e-6 to 1e-8 (finding 1)
-  v2_recorded_habits: >-
-    the record is macOS arm64's; past 5 dpa the tenfold tightening moves the Windows runs by 1e-9 while the platforms
-    differ by 1e-6 to 1e-8 (finding 1)
-  v2_recorded_density: >-
-    the record is macOS arm64's; past 5 dpa the tenfold tightening moves the Windows runs by 1e-9 while the platforms
-    differ by 1e-6 to 1e-8 (finding 1)
-  v2_recorded_diameter: >-
-    the record is macOS arm64's; past 5 dpa the tenfold tightening moves the Windows runs by 1e-9 while the platforms
-    differ by 1e-6 to 1e-8 (finding 1)
-
 findings:
   - >-
-    Finding 1, for the author (V2 of the plan): s_A + s_M, each code's change when its tolerances are tightened tenfold,
-    does not bound the difference between two platforms once the trajectory reaches its plateau (past 5 dpa it is 1e-9
-    to 1e-10 relative, the macOS record against the Windows runs 1e-6 to 1e-8; the largest relative difference of a
-    visible density or diameter over the run is 1.1e-5, at 0.4 dpa). MoDELib and AIMMS on one machine agree bit for bit,
-    and V1 holds on both. A cross-platform criterion would be the platforms' measured difference (CLAUDE.md's rule of
-    measured off-platform tolerances), or a run of AIMMS on the platform of the comparison.
+    Finding 1, settled by the author (decision:platform-tolerance, 9 December 2026): s_A + s_M measured on one platform
+    does not bound the difference between two once the trajectory reaches its plateau (past 5 dpa the tenfold tightening
+    moves the Windows runs by 1e-9 to 1e-10 relative while the macOS record differs by 1e-6 to 1e-8; at most 1.2e-4
+    relative in an entry and 1.1e-5 in a visible density or diameter, at 0.4 dpa). A comparison with a record from
+    another platform is therefore held to d_P + s_A + s_M, the platforms' measured difference plus the same-platform
+    bound; MoDELib's states equal AIMMS's Windows rerun bit for bit, so |q_M - q_A| = d_P there.
   - >-
     The run of tab:zry2-crystal-size was made at AIMMS 65d257a, before the pinned 908940e; the exporter accepts it
     (RUN_EXCEPTIONS) because the model's folder differs by one line the surrogate does not read and the 162 kernel
