@@ -1,0 +1,15 @@
+{
+ "aimms_commit": "908940e",
+ "case": "pr02_reaction_graph",
+ "files": {
+  "arrays.npz": "74d5a81347a91f5bed547f0e497c209c188b4132e45d5bbafc98cbf7c50833ae",
+  "values.json": "1a72d99004dd509b8f62f49c0e80ff887eae62ade654c9b9627f0dcbf3c21653"
+ },
+ "numpy": "2.3.5",
+ "python": "3.14.4",
+ "sources": {
+  "parameters_used.json": "ee443a46e889525f4e5e032c66b4225722bc84130a7a1bc23356daec6eada524",
+  "run": "20261202_160132_908940e_zry2_573K_cube_600nm_to_30dpa_tensor_nsub2"
+ },
+ "written_by": "python/srcd/validation/export_aimms_references.py"
+}

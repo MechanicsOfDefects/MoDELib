@@ -205,7 +205,176 @@ def validate_pr01(case: dict, build: Path, references: Path, out: Path) -> cmp.R
     return report
 
 
-VALIDATIONS = {1: validate_pr01}
+def parse_state_layout(path: Path) -> dict:
+    layout = {"entries": [], "blocks": {}}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        words = line.split()
+        if words[0] == "entry":
+            layout["entries"].append((int(words[1]), words[2], int(words[3]), int(words[4]), int(words[5])))
+        elif words[0] == "block":
+            layout["blocks"][words[1]] = (int(words[2]), int(words[3]))
+        else:
+            layout[words[0]] = int(words[1])
+    return layout
+
+
+def aimms_amount_name(symbol: str, templates: dict) -> str:
+    """The declaration's symbol written in AIMMS's name by the case file's table (``q_capture[a1,v]`` ->
+    ``q_capture_a1_v``); a symbol the table does not name is an error."""
+    name, _, rest = symbol.partition("[")
+    if name not in templates:
+        raise KeyError(f"the case file names no AIMMS amount for {name!r}")
+    arguments = rest.rstrip("]").split(",") if rest else []
+    return templates[name].format(*arguments)
+
+
+def declared_column(edge, templates: dict) -> dict:
+    """{(entry, AIMMS amount): coefficient} of an edge's full column, the ledger included."""
+    column = {}
+    for entry, amount in edge.column().items():
+        for symbol, coefficient in amount.terms:
+            key = (entry, aimms_amount_name(symbol, templates))
+            column[key] = column.get(key, 0) + coefficient
+    return {k: v for k, v in column.items() if v}
+
+
+def aimms_column(edge: dict) -> dict:
+    column = {}
+    for entry, amount, coefficient in edge["deposits"]:
+        column[(entry, amount)] = column.get((entry, amount), 0) + coefficient
+    return {k: v for k, v in column.items() if v}
+
+
+def validate_pr02(case: dict, build: Path, references: Path, out: Path) -> cmp.Report:
+    import re
+    from collections import Counter
+
+    from network import declaration as dec
+    from network import walker_example as walker
+
+    report = cmp.Report(pr=2)
+    manifest, A, values = load_bundle(references / case["bundle"])
+    out.mkdir(parents=True, exist_ok=True)
+    layout_file = out / "state_layout.txt"
+    run_case([build / case["executable"], layout_file], out / "run",
+             {"bundle_manifest": references / case["bundle"] / "manifest.json"})
+    layout = parse_state_layout(layout_file)
+    edges = dec.declare()
+    entries = dec.state_entries()
+
+    # --- V1: tab:S-state's counts, and the C++ state equal to the declaration
+    v1 = case["v1"]
+    blocks = dec.state_blocks()
+    report.add(cmp.Check("state entries and unknowns", "V1: exact", len(entries) == v1["state_size"] and
+                         dec.UNKNOWN_COUNT == v1["unknowns"] == blocks["network"][1],
+                         f"{len(entries)} entries, {dec.UNKNOWN_COUNT} unknowns (first {blocks['network'][1]})",
+                         f"{v1['state_size']}, {v1['unknowns']}", "tab:S-state, eq:Neq"))
+    sizes = {name: last - first for name, (first, last) in blocks.items()}
+    report.add(cmp.Check("block sizes", "V1: exact", sizes == v1["blocks"], repr(sizes), repr(v1["blocks"]),
+                         "tab:S-state"))
+    host, ledger = dec.host_weights(), dec.ledger_weights()
+    cpp = [(k, name, h, lv, li) for k, name, h, lv, li in layout["entries"]]
+    python = [(k, name, host[name], ledger["v"][name], ledger["i"][name]) for k, name in enumerate(entries)]
+    report.add(cmp.Check("SRCDState.h equal to the declaration (names, order, weights)", "exact",
+                         cpp == python and layout["size"] == len(entries) and layout["unknowns"] == dec.UNKNOWN_COUNT,
+                         f"{sum(a != b for a, b in zip(cpp, python))} of {len(python)} entries differ",
+                         "0 differ", "tab:S-state, eq:walker, eq:inventories"))
+    report.add(cmp.Check("SRCDState.h blocks", "exact", layout["blocks"] == blocks, repr(layout["blocks"]),
+                         repr(blocks), "tab:S-state"))
+
+    # --- V1: the conservation law (B03) and the ledger rule on every edge
+    internal = [e for e in edges if e.role == "internal"]
+    report.add(cmp.Check("u^T nu_e = 0 on every internal edge", "exact", not dec.check_internal_conservation(edges),
+                         f"{len(dec.check_internal_conservation(edges))} of {len(internal)} internal edges violate",
+                         "0", "eq:walker, B03"))
+    open_books = [e.label for e in edges if any(dec.ledger_balance(e).values())]
+    report.add(cmp.Check("every edge closes both inventories", "exact", not open_books,
+                         f"{len(open_books)} of {len(edges)} edges leave a ledger row open", "0",
+                         "eq:inventories, sec:ledger", ", ".join(open_books)))
+    report.add(cmp.Check("walker example: the rows of eq:walker", "V1: exact", walker.rows() == walker.PRINTED_ROWS,
+                         repr(walker.rows()), repr(walker.PRINTED_ROWS), "eq:walker-example-rates"))
+    report.add(cmp.Check("walker example: u^T nu_e of e1 to e3", "V1: exact",
+                         all(b == 0 for b in walker.internal_balances().values()), repr(walker.internal_balances()),
+                         "all 0", "eq:walker-example-rates"))
+    report.add(cmp.Check("walker example: d/dt u^T c", "V1: exact",
+                         walker.content_rate() == walker.PRINTED_CONTENT_RATE, repr(walker.content_rate()),
+                         repr(walker.PRINTED_CONTENT_RATE), "eq:walker-example-rates"))
+
+    # --- V2: the state and the weights against AIMMS's structure file
+    state = values["state"]
+    report.add(cmp.Check("state entries and blocks equal to AIMMS's", "V2: exact",
+                         state["entries"] == entries and state["unknown_count"] == dec.UNKNOWN_COUNT
+                         and {k: tuple(v) for k, v in state["blocks"].items()} == blocks,
+                         f"{sum(a != b for a, b in zip(state['entries'], entries))} entries differ",
+                         "0", "tab:S-state"))
+    cmp.v2_exact(report, "host weights u equal to AIMMS's", [host[e] for e in entries], values["weights"]["host"],
+                 "eq:walker")
+    for x in ("v", "i"):
+        cmp.v2_exact(report, f"ledger row {x} equal to AIMMS's", [ledger[x][e] for e in entries],
+                     values["weights"]["ledger"][x], "eq:inventories")
+
+    # --- V2: the stoichiometric matrix, edge by edge
+    templates = case["amount_names"]
+    ours = {e.label: e for e in edges}
+    theirs = {e["label"]: e for e in values["edges"]}
+    common = sorted(set(ours) & set(theirs))
+    differing = []
+    for label in common:
+        e, a = ours[label], theirs[label]
+        same = (Counter(e.tail) == Counter(a["tail"]) and Counter(e.head) == Counter(a["head"])
+                and e.role == a["role"] and e.process == a["process"]
+                and declared_column(e, templates) == aimms_column(a))
+        if not same:
+            differing.append(label)
+    report.add(cmp.Check("common edges: tail, head, role and every deposit equal to AIMMS's", "V2: exact",
+                         not differing, f"{len(differing)} of {len(common)} differ", "0", "tab:reduced-walk",
+                         ", ".join(differing)))
+    entry_count = sum(len(aimms_column(theirs[label])) for label in common)
+    report.add(cmp.Check("stoichiometric entries compared", "count", entry_count > 0,
+                         f"{entry_count} nonzero entries on {len(common)} edges", "", "eq:nu"))
+
+    # --- findings: the edges that differ must be exactly the recorded ones
+    findings = case["findings"]
+    aimms_only = sorted(set(theirs) - set(ours))
+    explained = []
+    for item in findings["aimms_only"]:
+        matched = [label for label in aimms_only if re.search(item["pattern"], label)]
+        explained += matched
+        report.add(cmp.Check(f"finding: AIMMS-only edges {item['pattern']}", "finding (count recorded)",
+                             len(matched) == item["count"], f"{len(matched)} edges", str(item["count"]),
+                             "tab:rag-processes", item["finding"]))
+    unexplained = sorted(set(aimms_only) - set(explained))
+    report.add(cmp.Check("AIMMS's edges the declaration lacks, beyond the findings", "exact", not unexplained,
+                         f"{len(unexplained)}", "0", "tab:reduced-walk", ", ".join(unexplained)))
+    declared_only = sorted(set(ours) - set(theirs))
+    report.add(cmp.Check("declared edges AIMMS lacks", "exact", not declared_only, f"{len(declared_only)}", "0",
+                         "tab:reduced-walk", ", ".join(declared_only)))
+    outside = sorted(e.label for e in edges if e.outside_tables)
+    recorded = sorted(item["label"] for item in findings["outside_tables"])
+    report.add(cmp.Check("declared edges the tables do not give", "finding (labels recorded)", outside == recorded,
+                         ", ".join(outside), ", ".join(recorded), "tab:reduced-walk",
+                         " ".join(item["finding"] for item in findings["outside_tables"])))
+    for item in findings["readings"]:
+        if "literal_violations" in item:
+            literal = dec.check_internal_conservation(dec.declare(p7_literal=True))
+            report.add(cmp.Check(f"finding: the literal reading of {item['edge_pattern']}", "finding (count recorded)",
+                                 len(literal) == item["literal_violations"],
+                                 f"{len(literal)} internal edges violate u^T nu_e = 0",
+                                 str(item["literal_violations"]), "tab:reduced-walk, B03", item["finding"]))
+        else:
+            cmp.not_evaluated(report, f"finding: {item.get('edge_pattern', 'ledger')}", "tab:reduced-walk",
+                              item["finding"])
+
+    counts = dec.counts_by_process(edges)
+    aimms_counts = Counter(e["process"] for e in values["edges"])
+    report.add(cmp.Check("edges by process class", "record", True,
+                         "; ".join(f"{p} {counts.get(p, 0)}/{aimms_counts.get(p, 0)}" for p in aimms_counts),
+                         "declared/AIMMS", "tab:rag-processes"))
+    report.manifest = manifest
+    return report
+
+
+VALIDATIONS = {1: validate_pr01, 2: validate_pr02}
 
 
 def main() -> int:

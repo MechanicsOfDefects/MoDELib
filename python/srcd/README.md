@@ -9,6 +9,8 @@ project of the zircaloy SRCD manuscript, `srcd_migration_plan/srcd_migration_pla
 | `validation/validate_pr.py` | Runs a pull request's validation: `--pr N [--level quick\|full] [--build DIR] [--references DIR] [--out DIR]`; writes `validation_report.md` and `.json`; exits 1 on a failed check. |
 | `validation/cases/prNN.yaml` | A pull request's cases: the manuscript's values with their labels and printed digits (transcribed once from Overleaf `ea6fe45`), the benchmarks, and what is not evaluated with its reason. |
 | `validation/compare.py` | The comparison rules (V1, V2) and the report. |
+| `network/declaration.py` | The reduced reaction graph declared from the manuscript's tables (`tab:rag-processes`, `tab:reduced-walk`): the state's 43 entries, the edges with their deposits as named amounts, the ledger rule of `eq:inventories`, the conservation check of `eq:walker` (B03). |
+| `network/walker_example.py` | The graph walk of the manuscript's example (`eq:walker-example-rates`). |
 | `tools/convert_parameters.py` | Writes `Library/SRCD/*.txt` from an AIMMS run's parameter record (standard library only). |
 | `validation/export_aimms_references.py` | Writes the AIMMS reference bundles from an export of AIMMS at the pinned commit and the run records. Used by the author, who has AIMMS; run it with an interpreter on which AIMMS is not installed (`python3 -I`). |
 

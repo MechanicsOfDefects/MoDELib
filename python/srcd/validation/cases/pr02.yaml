@@ -1,0 +1,88 @@
+# PR 2: the reaction graph and the state (migration plan, PR 2).
+# The graph is declared in python/srcd/network/declaration.py from the manuscript at Overleaf commit ea6fe45
+# (Zr_SRCD_v7.tex): tab:rag-processes, tab:reduced-walk, tab:S-state, and the equations named per edge.
+pr: 2
+title: The reaction graph and the state
+manuscript_commit: ea6fe45
+bundle: pr02_reaction_graph
+executable: tests/srcd/SRCDStateLayout
+
+# V1: the counts tab:S-state prints.
+v1:
+  state_size: 43
+  unknowns: 35
+  blocks: {mobile_species: 4, number_of_clusters: 10, stored_defects: 10, second_moment: 10, network: 1,
+           accumulators: 6, boundary_ledgers: 2}
+
+# V2: the declaration's amount names written in AIMMS's. Each template takes the bracketed arguments of the
+# declaration's symbol in order ("q_capture[a1,v]" -> "q_capture_a1_v"). This table is the whole of the mapping.
+amount_names:
+  one: "one"
+  m_nuc: "m_nuc_{0}"
+  m_nuc_squared: "m_nuc_{0}_squared"
+  q_capture: "q_capture_{0}_{1}"
+  q_emission: "q_emission_{0}"
+  q_over_n: "q_over_n_{0}"
+  content_LN: "content_LN_{0}"
+  q_LN: "q_LN_{0}"
+  perimeter_LN: "perimeter_LN_{0}"
+  network_excess: "network_excess"
+  network_density_squared: "network_density_squared"
+  theta_n: "gated_n_{0}_{1}"
+  theta_c: "gated_c_{0}_{1}"
+  theta_q: "gated_q_{0}_{1}"
+  mbar: "mbar_{0}"
+  mbar_squared: "mbar_squared_{0}"
+  m_min: "m_min_{0}"
+  m_min_squared: "m_min_{0}_squared"
+
+# The differences between the declaration and AIMMS that are known and reported as findings. The comparison fails
+# if the edges that differ are not exactly these: a new difference is a new finding, never absorbed here.
+findings:
+  aimms_only:
+    - pattern: "^P16_"
+      count: 16
+      finding: >-
+        P16, the cascade dissolution of loops and its knockdown, is in neither tab:rag-processes (fifteen classes) nor
+        tab:reduced-walk; the manuscript names it once, as inactive in the calibration (sec:S-data-sources). Its edges
+        cannot be rebuilt from the manuscript.
+    - pattern: "^P5_cascade_(a1|a2|a3)_unpinned$"
+      count: 3
+      finding: >-
+        The trap-site nucleation edges (AIMMS's decision 11, the manuscript's version 5, eq:trap-nucleation) are not in
+        version 7; opt-in in AIMMS and firing at zero with the control off.
+    - pattern: "^P5_cascade_(a1|a2|a3|a1v|a2v|a3v|sfp|sfbp)_joined$"
+      count: 8
+      finding: >-
+        The joined-cascade edges (AIMMS's decision 12, the manuscript's version 6, eq:nuc-shadow-kept) are not in
+        version 7; opt-in in AIMMS and firing at zero with the control off.
+  outside_tables:
+    - label: P10_network_recovery
+      finding: "The network's thermal recovery is eq:rhoN's, not an edge of tab:reduced-walk."
+    - label: P10_network_radiation_recovery
+      finding: "The network's radiation recovery is eq:rhoN-rad's, not an edge of tab:reduced-walk."
+    - label: P11_network_vacancy_emission
+      finding: "The network's thermal vacancy emission is the second term of eq:SvL, not an edge of the tables."
+    - label: P13_boundary_vacancy_emission
+      finding: >-
+        A grain boundary's thermal vacancy emission in the mean field is read from eq:bc's c^v_th; the tables give the
+        absorption only, and tab:rag-general says the boundary sink is mean field only.
+  readings:
+    - edge_pattern: "^P7_"
+      finding: >-
+        tab:reduced-walk prints P7's deposit on the captured species as "-|m^m| on m". Read as m's concentration,
+        the capture of a 2i or a 3i breaks u^T nu_e = 0 (B03) on 20 edges; the declaration removes one cluster (the
+        reading AIMMS also takes).
+      literal_violations: 20
+    - edge_pattern: "^(P15_|Jmin_)"
+      finding: >-
+        tab:reduced-walk says P15's and J^min's content returns to "the mobile species" (k -> M); the declaration
+        returns it to the monomer of the family's polarity, as AIMMS does.
+    - edge_pattern: "^P12_coalescence"
+      finding: >-
+        tab:reduced-walk gives P12's deposit as Theta^(j) moved from tail to head, which describes the collapses; the
+        coalescence cf + cf -> cp is declared from eq:coal-cp per firing at rate omega_c nu_LL phi_LL n_cf.
+    - finding: >-
+        The ledger columns are not printed per edge in the manuscript; the declaration derives them from
+        eq:inventories by one rule (production at the cascade, sink or boundary_loops at the network and a grain
+        boundary, recombination -Delta I on an internal edge), and every one equals AIMMS's.
