@@ -1,0 +1,65 @@
+# PR 7: the meshes (migration plan, PR 7: sec:S-mesh, eq:mesh-size; the crystals of tab:zry2-crystal-size and the
+# grown polycrystal of sec:results-polycrystal). The manuscript is Zr_SRCD_v7.tex at Overleaf commit ea6fe45.
+#
+# MoDELib side: python/srcd/meshes/crystal_meshes.py and polycrystal_meshes.py (written anew: Gmsh's Python wheel run as
+# a script, never linked) make the meshes; tests/srcd/SRCDMeshes reads a mesh through MoDELib's SimplicialMesh into its
+# FiniteElement<LagrangeElement<3,2>> and reports its counts, its face sets and the free nodes (include/SRCD/SRCDMeshes.h).
+#
+# V1: the ten-node counts the manuscript prints, read by MoDELib from the reported meshes; the delivered face size of
+#     every graded mesh MoDELib's script makes within 3 % of h_f (sec:S-mesh).
+# V2: discrete outcomes exactly (the plan's rule for cross-platform comparisons):
+#     - the files MoDELib's scripts write against AIMMS's generators run again on the same platform (the bundle's): the
+#       file's SHA-256, its vertices, tetrahedra and ten-node count; against the reported files where the platforms
+#       agree on them (the tensor cubes, a grid with no Gmsh; the polycrystal, measured equal on macOS arm64 and
+#       Windows x64). Gmsh's graded cubes differ between platforms (the 100 nm cube: 5731 tetrahedra on macOS arm64,
+#       5691 on Windows x64, the same 1495 vertices), so they are held to the rerun on the bundle's platform and
+#       skipped, with that reason, on another;
+#     - the reported meshes read into MoDELib: every vertex's coordinates bit for bit, the tetrahedra, the face sets
+#       (the box's six planes, the grain boundaries and the outer grain faces) against the file's own triangles, the
+#       ten-node count and the free nodes against the runs' records (summary.json of each reported run).
+# The reported meshes are read from the folder named by the environment variable below (Windows refuses the projects
+# folder's longest paths, so copies are allowed; each is checked by its SHA-256). The 100 nm cube is committed beside
+# the bundle (250 kB), so the quick level always reads one reported mesh.
+pr: 7
+title: The meshes (graded and tensor cubes, the grown polycrystal; MoDELib's quadratic space on them)
+manuscript_commit: ea6fe45
+bundle: pr07_meshes
+executable: tests/srcd/SRCDMeshes
+committed_meshes: tests/srcd/meshes
+meshes_environment: SRCD_REPORTED_MESHES
+face_size_tolerance: 0.03
+
+v1:
+  # sec:S-mesh and tab:zry2-crystal-size: the ten-node count of each reported mesh; the polycrystal's tetrahedra too
+  nodes_quadratic:
+    cube_100nm: 9752
+    cube_300nm: 115023
+    cube_600nm: 533418
+    cube_1500nm_tensor: 185193
+    cube_600nm_tensor: 59319
+    polycrystal: 1240918
+  polycrystal_tetrahedra: 887882
+
+levels:
+  # which meshes each level makes and reads (the 600 nm graded cube takes Gmsh about a minute and MoDELib about 50 s;
+  # the polycrystal Gmsh about a minute and MoDELib about two minutes and 3 GB)
+  quick: [cube_100nm, cube_300nm, cube_1500nm_tensor, cube_600nm_tensor]
+  full: [cube_100nm, cube_300nm, cube_600nm, cube_1500nm_tensor, cube_600nm_tensor, polycrystal]
+
+expected_failures: {}
+
+findings:
+  - >-
+    MoDELib's LagrangeElement found a quadratic node by its position, with CompareVectorsByComponent<double,3,float>,
+    whose float tolerance is not a strict weak ordering: on the 600 nm cube it made 533,424 nodes, six duplicated,
+    against 533,418. A node is now found by its topology (the global ids of the vertices it is made from and their
+    weights, include/FEM/LagrangeElement.h, FiniteElement.h), its position computed as before; an element type without
+    the topology keeps the position lookup.
+  - >-
+    Under MSVC LagrangeElement's static baryNodalCoordinates were read before StarsAndBars's static table was set (the
+    order of static initialization across translation units), so every node sat at the element's first vertex; they
+    are now computed from StarsAndBars<dim+1,degree>::sAb() itself.
+  - >-
+    An executable that includes SimplicialMesh needs more than MSVC's 1 MB stack on the 600 nm cube (PlanarMeshFace's
+    recursion): SRCDMeshes links with /STACK:268435456. On the author's Windows machine executables built by Clang
+    that include SimplicialMesh were removed by the antivirus, so the PR's numbers were made with MSVC.

@@ -96,6 +96,29 @@ namespace model
         
         const MeshType& mesh;
         
+    private:
+        // The nodes of a LagrangeElement by their topology (LagrangeElement::nodeTopologyKey): every node is identified
+        // exactly, never by its position alone (SRCD PR 7). Used while the elements are made.
+        template<typename E,typename=void> struct HasNodeTopology : std::false_type {};
+        template<typename E> struct HasNodeTopology<E,std::void_t<typename E::NodeTopologyType>> : std::true_type {};
+        template<typename E,bool=HasNodeTopology<E>::value> struct NodeTopologyOf { typedef int type; };
+        template<typename E> struct NodeTopologyOf<E,true> { typedef std::map<typename E::NodeTopologyType,typename E::NodeType*> type; };
+        typename NodeTopologyOf<_ElementType>::type _nodeTopology;
+        
+        ElementType makeElement(const Simplex<dim,dim>& simplex)
+        {
+            if constexpr(HasNodeTopology<ElementType>::value)
+            {
+                return ElementType(simplex,*this,*this,mesh2femIDmap(),&_nodeTopology);
+            }
+            else
+            {
+                return ElementType(simplex,*this,*this,mesh2femIDmap());
+            }
+        }
+        
+    public:
+        
         /**********************************************************************/
         FiniteElement(const SimplicialMesh<dim>& m) :
         /* init list */ _xMin(Eigen::Matrix<double,dim,1>::Zero()),
@@ -116,7 +139,7 @@ namespace model
             // Insert elements
             for (const auto& simpl : mesh.simplices())
             {
-                auto temp=ElementContainerType::emplace(simpl.first,ElementType(*simpl.second,*this,*this,mesh2femIDmap()));
+                auto temp=ElementContainerType::emplace(simpl.first,makeElement(*simpl.second));
 //                assert(temp.second && "UNABLE TO INSERT ELEMENT IN ELEMENT CONTAINER.");
                 if(!temp.second)
                 {

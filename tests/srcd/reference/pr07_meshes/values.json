@@ -1,0 +1,377 @@
+{
+ "meshes": {
+  "cube_100nm": {
+   "file_sha256": "a01e2241cd14beb3e20c0a89631478753de85420a735170416f72222a5b4e8d3",
+   "gmsh_version": "4.15.2",
+   "kind": "graded",
+   "made_on": {
+    "machine": "arm64",
+    "system": "Darwin"
+   },
+   "reported": {
+    "attempts": [
+     {
+      "face_delivered_nm": 9.044392809257017,
+      "ratio_asked": 1.32,
+      "tetrahedra": 7735,
+      "vertices": 1971,
+      "wall_s": 0.15
+     },
+     {
+      "face_delivered_nm": 9.960032999173196,
+      "ratio_asked": 1.1938598508219262,
+      "tetrahedra": 5731,
+      "vertices": 1495,
+      "wall_s": 0.12
+     }
+    ],
+    "free_nodes": 5622,
+    "nodes_quadratic": 9752,
+    "tetrahedra": 5731,
+    "vertices": 1495
+   },
+   "rerun": {
+    "attempts": [
+     {
+      "face_delivered_nm": 9.044392809257017,
+      "ratio_asked": 1.32,
+      "tetrahedra": 7735,
+      "vertices": 1971,
+      "wall_s": 0.32
+     },
+     {
+      "face_delivered_nm": 9.945200217423553,
+      "ratio_asked": 1.1938598508219262,
+      "tetrahedra": 5691,
+      "vertices": 1495,
+      "wall_s": 0.24
+     }
+    ],
+    "face_delivered_nm": 9.945200217423553,
+    "file_sha256": "760271cf46753d639e6c1af6d9446689ea496a884902e46060067b3e494c7beb",
+    "gmsh_version": "4.15.2",
+    "nodes_quadratic": 9712,
+    "tetrahedra": 5691,
+    "vertices": 1495
+   },
+   "run": "20261202_002010_65d257a_zry2_573K_cube_100nm_to_30dpa_compact_nsub2",
+   "spec": {
+    "algorithm": "delaunay",
+    "boundary_layer_nm": 33.0,
+    "face_size_nm": 10.0,
+    "far_size_nm": 28.0,
+    "grading": "plateau_saturation",
+    "height_nm": null,
+    "lambda_multiple": 0.25,
+    "layer_elements": 1,
+    "mesh_seed": 0,
+    "polyhedron_name": "",
+    "shape": "cube",
+    "size_nm": 100
+   },
+   "stem": "crystal_cube_100nm_f10_n1_far28_d33_k0.25_seed0"
+  },
+  "cube_1500nm_tensor": {
+   "file_sha256": "79c7a3e5274a01083ff949ddc01b37747570b1882b29b2ca281cb5414ae7aa8c",
+   "gmsh_version": "none (tensor grid)",
+   "kind": "tensor",
+   "made_on": {
+    "machine": "arm64",
+    "system": "Darwin"
+   },
+   "reported": {
+    "attempts": null,
+    "free_nodes": 166375,
+    "nodes_quadratic": 185193,
+    "tetrahedra": 131712,
+    "vertices": 24389
+   },
+   "rerun": {
+    "attempts": [
+     {
+      "tensor_axis_nodes": 29,
+      "tetrahedra": 131712,
+      "vertices": 24389,
+      "wall_s": 1.46
+     }
+    ],
+    "face_delivered_nm": 10.0,
+    "file_sha256": "79c7a3e5274a01083ff949ddc01b37747570b1882b29b2ca281cb5414ae7aa8c",
+    "gmsh_version": "none (tensor grid)",
+    "nodes_quadratic": 185193,
+    "tetrahedra": 131712,
+    "vertices": 24389
+   },
+   "run": "20261202_201714_908940e_zry2_573K_cube_1500nm_to_30dpa_tensor_nsub2_f10_r1.35_far100",
+   "spec": {
+    "algorithm": "delaunay",
+    "boundary_layer_nm": 33.0,
+    "face_size_nm": 10.0,
+    "far_size_nm": 100.0,
+    "grading": "tensor_geometric",
+    "growth_factor": 1.35,
+    "height_nm": null,
+    "lambda_multiple": 1.0,
+    "layer_elements": 2,
+    "mesh_seed": 0,
+    "polyhedron_name": "",
+    "shape": "cube",
+    "size_nm": 1500
+   },
+   "stem": "crystal_cube_1500nm_tensor_f10_n2_r1.35_far100_seed0"
+  },
+  "cube_300nm": {
+   "file_sha256": "d188b8612fdb4bc07491147b7c9d3355aecccc1d114d44fe049adc81efa494a8",
+   "gmsh_version": "4.15.2",
+   "kind": "graded",
+   "made_on": {
+    "machine": "arm64",
+    "system": "Darwin"
+   },
+   "reported": {
+    "attempts": [
+     {
+      "face_delivered_nm": 9.167600464094653,
+      "ratio_asked": 1.32,
+      "tetrahedra": 90861,
+      "vertices": 20533,
+      "wall_s": 2.75
+     },
+     {
+      "face_delivered_nm": 9.84020032045485,
+      "ratio_asked": 1.2101232612604942,
+      "tetrahedra": 72486,
+      "vertices": 16619,
+      "wall_s": 2.14
+     }
+    ],
+    "free_nodes": 77821,
+    "nodes_quadratic": 115023,
+    "tetrahedra": 72486,
+    "vertices": 16619
+   },
+   "rerun": {
+    "attempts": [
+     {
+      "face_delivered_nm": 9.183238689844911,
+      "ratio_asked": 1.32,
+      "tetrahedra": 90606,
+      "vertices": 20477,
+      "wall_s": 4.08
+     },
+     {
+      "face_delivered_nm": 9.858379700909977,
+      "ratio_asked": 1.2121875070595283,
+      "tetrahedra": 71935,
+      "vertices": 16532,
+      "wall_s": 2.96
+     }
+    ],
+    "face_delivered_nm": 9.858379700909977,
+    "file_sha256": "dca8adaa577d37c64bd7596d11336d76dfbb638a66eac45b71958ba40d9f81cf",
+    "gmsh_version": "4.15.2",
+    "nodes_quadratic": 114274,
+    "tetrahedra": 71935,
+    "vertices": 16532
+   },
+   "run": "20261202_002015_65d257a_zry2_573K_cube_300nm_to_30dpa_compact_nsub2",
+   "spec": {
+    "algorithm": "delaunay",
+    "boundary_layer_nm": 33.0,
+    "face_size_nm": 10.0,
+    "far_size_nm": 28.0,
+    "grading": "plateau_saturation",
+    "height_nm": null,
+    "lambda_multiple": 0.25,
+    "layer_elements": 1,
+    "mesh_seed": 0,
+    "polyhedron_name": "",
+    "shape": "cube",
+    "size_nm": 300
+   },
+   "stem": "crystal_cube_300nm_f10_n1_far28_d33_k0.25_seed0"
+  },
+  "cube_600nm": {
+   "file_sha256": "5364d10b2a684023b94ba7192837108babca3183f9752d473009ac3e0e9386d6",
+   "gmsh_version": "4.15.2",
+   "kind": "graded",
+   "made_on": {
+    "machine": "arm64",
+    "system": "Darwin"
+   },
+   "reported": {
+    "attempts": [
+     {
+      "face_delivered_nm": 9.221158730495299,
+      "ratio_asked": 1.32,
+      "tetrahedra": 425765,
+      "vertices": 91664,
+      "wall_s": 18.36
+     },
+     {
+      "face_delivered_nm": 9.801538167680993,
+      "ratio_asked": 1.2171929524253795,
+      "tetrahedra": 345674,
+      "vertices": 75273,
+      "wall_s": 15.2
+     }
+    ],
+    "free_nodes": 384620,
+    "nodes_quadratic": 533418,
+    "tetrahedra": 345674,
+    "vertices": 75273
+   },
+   "rerun": {
+    "attempts": [
+     {
+      "face_delivered_nm": 9.214186929506544,
+      "ratio_asked": 1.32,
+      "tetrahedra": 426369,
+      "vertices": 91788,
+      "wall_s": 22.58
+     },
+     {
+      "face_delivered_nm": 9.828023954369765,
+      "ratio_asked": 1.216272674694864,
+      "tetrahedra": 344261,
+      "vertices": 74905,
+      "wall_s": 17.55
+     }
+    ],
+    "face_delivered_nm": 9.828023954369765,
+    "file_sha256": "a84f47002887a18c7661650b4c15eeae9b77aa510a7d2aeb4f66b0bfadbd205a",
+    "gmsh_version": "4.15.2",
+    "nodes_quadratic": 530983,
+    "tetrahedra": 344261,
+    "vertices": 74905
+   },
+   "run": "20261202_002047_65d257a_zry2_573K_cube_600nm_to_30dpa_compact_nsub2",
+   "spec": {
+    "algorithm": "delaunay",
+    "boundary_layer_nm": 33.0,
+    "face_size_nm": 10.0,
+    "far_size_nm": 28.0,
+    "grading": "plateau_saturation",
+    "height_nm": null,
+    "lambda_multiple": 0.25,
+    "layer_elements": 1,
+    "mesh_seed": 0,
+    "polyhedron_name": "",
+    "shape": "cube",
+    "size_nm": 600
+   },
+   "stem": "crystal_cube_600nm_f10_n1_far28_d33_k0.25_seed0"
+  },
+  "cube_600nm_tensor": {
+   "file_sha256": "ff92a98ccef315b986756e833a942bcc842b25b7e014c0f524d0708e139f2fc5",
+   "gmsh_version": "none (tensor grid)",
+   "kind": "tensor",
+   "made_on": {
+    "machine": "arm64",
+    "system": "Darwin"
+   },
+   "reported": {
+    "attempts": null,
+    "free_nodes": 50653,
+    "nodes_quadratic": 59319,
+    "tetrahedra": 41154,
+    "vertices": 8000
+   },
+   "rerun": {
+    "attempts": [
+     {
+      "tensor_axis_nodes": 20,
+      "tetrahedra": 41154,
+      "vertices": 8000,
+      "wall_s": 0.43
+     }
+    ],
+    "face_delivered_nm": 10.0,
+    "file_sha256": "ff92a98ccef315b986756e833a942bcc842b25b7e014c0f524d0708e139f2fc5",
+    "gmsh_version": "none (tensor grid)",
+    "nodes_quadratic": 59319,
+    "tetrahedra": 41154,
+    "vertices": 8000
+   },
+   "run": "20261202_180217_908940e_zry2_573K_cube_600nm_to_30dpa_tensor_nsub2_f10_r1.35_far200",
+   "spec": {
+    "algorithm": "delaunay",
+    "boundary_layer_nm": 33.0,
+    "face_size_nm": 10.0,
+    "far_size_nm": 200.0,
+    "grading": "tensor_geometric",
+    "growth_factor": 1.35,
+    "height_nm": null,
+    "lambda_multiple": 1.0,
+    "layer_elements": 2,
+    "mesh_seed": 0,
+    "polyhedron_name": "",
+    "shape": "cube",
+    "size_nm": 600
+   },
+   "stem": "crystal_cube_600nm_tensor_f10_n2_r1.35_far200_seed0"
+  },
+  "polycrystal": {
+   "file_sha256": "8f020615c111c85e2949b84235d02074f1ae12ae9f3f45d661e85e9aceb756a8",
+   "gmsh_version": "4.15.2",
+   "kind": "polycrystal",
+   "made_on": {
+    "machine": "AMD64",
+    "system": "Windows"
+   },
+   "reported": {
+    "attempts": [
+     {
+      "face_delivered_nm": 9.832401008403714,
+      "nodes_quadratic": 1240918,
+      "ratio_asked": 1.22,
+      "tetrahedra": 887882
+     }
+    ],
+    "free_nodes": 1056645,
+    "grain_boundary_faces": 24412,
+    "nodes_quadratic": 1240918,
+    "tetrahedra": 887882,
+    "vertices": 159397
+   },
+   "rerun": {
+    "attempts": [
+     {
+      "face_delivered_nm": 9.832401008403714,
+      "nodes_quadratic": 1240918,
+      "ratio_asked": 1.22,
+      "tetrahedra": 887882
+     }
+    ],
+    "file_sha256": "8f020615c111c85e2949b84235d02074f1ae12ae9f3f45d661e85e9aceb756a8",
+    "gmsh_version": "4.15.2",
+    "grain_boundary_faces": 24412,
+    "nodes_quadratic": 1240918,
+    "regularization": {
+     "edges": 186,
+     "edges_collapsed": 5,
+     "faces": 108,
+     "faces_removed": 1,
+     "fanned_faces": 24,
+     "grain_volume_change_relative_max": 0.007133070138154118,
+     "largest_vertex_move": 1.8359732600448115,
+     "periodic_pairs": 137,
+     "planar_faces": 84,
+     "shortest_edge": 0.053334254927801604,
+     "tolerance": 5.0,
+     "total_volume_change_relative": 2.220446049250313e-16,
+     "vertex_clusters_merged": 5,
+     "vertices_merged": 10
+    },
+    "tetrahedra": 887882,
+    "vertices": 159397
+   },
+   "run": "20261202_171251_af2cef4_stage_m_harte_0p5um_16g_to30dpa",
+   "stem": "polycrystal_grown_16g_L500nm_t1_ratio8_f5nm_f10nm_l4_far50_d33_k2_seed0_periodic_plateau_saturation"
+  }
+ },
+ "platform": {
+  "machine": "AMD64",
+  "system": "Windows"
+ }
+}

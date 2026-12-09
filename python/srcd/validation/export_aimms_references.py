@@ -74,6 +74,7 @@ import hashlib
 import importlib
 import json
 import math
+import platform
 import sys
 from pathlib import Path
 
@@ -747,9 +748,91 @@ def pr06_mean_field(modules, record: dict) -> tuple[dict, dict]:
     return arrays, out
 
 
+#: PR 7: the meshes of the reported runs (sec:results-single-crystal, fig:pc-mesh): name -> (the run, relative to the
+#: projects folder; the mesh's stem; its kind).
+PR07_MESHES = {
+    "cube_100nm": ("zirconium/spatially_resolved_cluster_dynamics/runs/20261202_002010_65d257a_zry2_573K_cube_100nm_to_30dpa_compact_nsub2",
+                   "crystal_cube_100nm_f10_n1_far28_d33_k0.25_seed0", "graded"),
+    "cube_300nm": ("zirconium/spatially_resolved_cluster_dynamics/runs/20261202_002015_65d257a_zry2_573K_cube_300nm_to_30dpa_compact_nsub2",
+                   "crystal_cube_300nm_f10_n1_far28_d33_k0.25_seed0", "graded"),
+    "cube_600nm": ("zirconium/spatially_resolved_cluster_dynamics/runs/20261202_002047_65d257a_zry2_573K_cube_600nm_to_30dpa_compact_nsub2",
+                   "crystal_cube_600nm_f10_n1_far28_d33_k0.25_seed0", "graded"),
+    "cube_1500nm_tensor": ("zirconium/spatially_resolved_cluster_dynamics/runs/20261202_201714_908940e_zry2_573K_cube_1500nm_to_30dpa_tensor_nsub2_f10_r1.35_far100",
+                           "crystal_cube_1500nm_tensor_f10_n2_r1.35_far100_seed0", "tensor"),
+    "cube_600nm_tensor": ("zirconium/spatially_resolved_cluster_dynamics/runs/20261202_180217_908940e_zry2_573K_cube_600nm_to_30dpa_tensor_nsub2_f10_r1.35_far200",
+                          "crystal_cube_600nm_tensor_f10_n2_r1.35_far200_seed0", "tensor"),
+    "polycrystal": ("zirconium/zircaloy_polycrystal_periodic/runs/20261202_171251_af2cef4_stage_m_harte_0p5um_16g_to30dpa",
+                    "polycrystal_grown_16g_L500nm_t1_ratio8_f5nm_f10nm_l4_far50_d33_k2_seed0_periodic_plateau_saturation",
+                    "polycrystal"),
+}
+
+
+def pr07_meshes(modules, projects: Path, meshes: Path, work: Path) -> tuple[dict, dict]:
+    """The reported meshes (their files' hashes, the runs' counts, the platform that made them) and AIMMS's generators
+    at the pinned commit run again here: the graded and tensor cubes from their records' specs, the polycrystal from its
+    record's spec and tessellation (the power diagram of the record's seeds and weights)."""
+    from geometry.mesh.generation import crystal_meshes as cm, polycrystal_meshes as pm
+    from geometry.generators.polycrystal_tessellation import power_diagram
+    root = modules["__export__"]
+    for module in (cm, pm):
+        if root not in Path(module.__file__).resolve().parents:
+            raise RuntimeError(f"{module.__name__} was not imported from the export")
+    arrays, out = {}, {"meshes": {}}
+    for name, (run, stem, kind) in PR07_MESHES.items():
+        run = projects / run
+        summary = json.loads((run / "summary.json").read_text(encoding="utf-8"))["mesh"]
+        provenance = json.loads((run / "provenance.json").read_text(encoding="utf-8"))
+        run_record = json.loads((run / "mesh_record.json").read_text(encoding="utf-8"))
+        record = json.loads((meshes / f"{stem}.json").read_text(encoding="utf-8"))
+        file_sha = sha256(meshes / f"{stem}.msh")
+        if record["sha256"] != file_sha or run_record.get("sha256") != file_sha:
+            raise RuntimeError(f"{stem}: the file's SHA-256 is not its record's or its run's")
+        entry = {"run": run.name, "stem": stem, "kind": kind, "file_sha256": file_sha,
+                 "made_on": {k: provenance["machine"][k] for k in ("system", "machine")},
+                 "gmsh_version": record.get("gmsh_version"),
+                 "reported": {k: summary[k] for k in ("vertices", "tetrahedra", "nodes_quadratic", "free_nodes")}}
+        folder = work / name
+        folder.mkdir(parents=True, exist_ok=True)
+        if kind in ("graded", "tensor"):
+            spec = cm.CrystalSpec(**record["spec"])
+            entry["spec"] = record["spec"]
+            entry["reported"]["attempts"] = record["size_law"].get("attempts") if kind == "graded" else None
+            result = cm.generate_crystal_mesh(spec)
+            paths = cm.write_crystal_mesh(result, folder)
+            msh = next(p for p in paths if p.suffix == ".msh")
+            entry["rerun"] = {"vertices": int(result.measures["vertices"]), "tetrahedra": int(result.measures["tetrahedra"]),
+                              "nodes_quadratic": int(result.measures["nodes_quadratic"]),
+                              "face_delivered_nm": float(result.measures["face_size_delivered_nm"]),
+                              "attempts": result.attempts, "file_sha256": sha256(msh), "gmsh_version": result.gmsh_version}
+            if kind == "tensor":
+                arrays[f"{name}_axis"] = cm.tensor_axis(spec)
+        else:
+            spec = pm.spec_from_record(record)
+            t = record["tessellation"]
+            tessellation = power_diagram(np.asarray(t["seeds"], float), np.asarray(t["weights"], float),
+                                         np.asarray(t["cell"], float), "periodic")
+            result = pm.generate_polycrystal_mesh(spec, tessellation=tessellation)
+            paths = pm.write_polycrystal_mesh(result, folder)
+            msh = next(p for p in paths if p.suffix == ".msh")
+            measures = pm.polycrystal_measures(result)
+            entry["reported"]["attempts"] = record["size_law"]["attempts"]
+            entry["reported"]["grain_boundary_faces"] = record["measures"]["grain_boundary_faces"]
+            entry["rerun"] = {"vertices": int(measures["vertices"]), "tetrahedra": int(measures["tetrahedra"]),
+                              "nodes_quadratic": int(measures["nodes_quadratic"]),
+                              "grain_boundary_faces": int(measures["grain_boundary_faces"]),
+                              "attempts": result.size_law["attempts"], "file_sha256": sha256(msh),
+                              "gmsh_version": result.gmsh_version,
+                              "regularization": result.regularization}
+        out["meshes"][name] = entry
+        print(f"{name}: reported {entry['reported']['nodes_quadratic']} nodes, rerun here {entry['rerun']['nodes_quadratic']}",
+              flush=True)
+    out["platform"] = {"system": platform.system(), "machine": platform.machine()}
+    return arrays, out
+
+
 CASES = {"pr01_derived_quantities": pr01_derived_quantities, "pr02_reaction_graph": pr02_reaction_graph,
          "pr03_closure": pr03_closure, "pr04_basal": pr04_basal, "pr05_kinetics": pr05_kinetics,
-         "pr06_mean_field": pr06_mean_field}
+         "pr06_mean_field": pr06_mean_field, "pr07_meshes": pr07_meshes}
 
 
 def write_bundle(out: Path, case: str, arrays: dict, values: dict, sources: dict) -> None:
@@ -768,7 +851,12 @@ def write_bundle(out: Path, case: str, arrays: dict, values: dict, sources: dict
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--aimms-export", type=Path, required=True, help="the export of AIMMS at the pinned commit")
-    parser.add_argument("--run", type=Path, required=True, help="a run directory of the pinned commit")
+    parser.add_argument("--run", type=Path, help="a run directory of the pinned commit (every case but pr07_meshes)")
+    parser.add_argument("--projects", type=Path, help="pr07_meshes: the projects folder holding the reported runs")
+    parser.add_argument("--meshes", type=Path,
+                        help="pr07_meshes: a folder holding copies of the reported meshes and their records (Windows "
+                             "refuses the projects folder's longest paths)")
+    parser.add_argument("--work", type=Path, help="pr07_meshes: a folder for the meshes AIMMS's generators make here")
     parser.add_argument("--case", choices=sorted(CASES), required=True)
     parser.add_argument("--out", type=Path, required=True, help="the bundle's folder")
     parser.add_argument("--closure-module", type=Path,
@@ -782,6 +870,26 @@ def main() -> None:
                              "(the file compiled_surrogate loads from AIMMS_CACHE)")
     arguments = parser.parse_args()
 
+    if arguments.case == "pr07_meshes":
+        if None in (arguments.projects, arguments.meshes, arguments.work):
+            raise SystemExit("pr07_meshes needs --projects, --meshes and --work")
+        modules = import_export(arguments.aimms_export)
+        first = pr07_meshes(modules, arguments.projects, arguments.meshes, arguments.work / "first")
+        second = pr07_meshes(modules, arguments.projects, arguments.meshes, arguments.work / "second")
+        for name in first[0]:
+            if not np.array_equal(first[0][name], second[0][name]):
+                raise RuntimeError(f"the case does not recompute bit for bit: {name}")
+        strip = lambda v: {n: {**e, "rerun": {k: x for k, x in e["rerun"].items() if k != "attempts"}}   # noqa: E731
+                           for n, e in v["meshes"].items()}
+        if json.dumps(strip(first[1]), sort_keys=True) != json.dumps(strip(second[1]), sort_keys=True):
+            raise RuntimeError("the meshes made again differ between two runs of the generators")
+        sources = {name: {"run": run.rsplit("/", 1)[-1], "summary.json": sha256(arguments.projects / run / "summary.json"),
+                          "mesh_record.json": sha256(arguments.projects / run / "mesh_record.json")}
+                   for name, (run, _, _) in PR07_MESHES.items()}
+        write_bundle(arguments.out, arguments.case, *first, sources)
+        return
+    if arguments.run is None:
+        raise SystemExit(f"{arguments.case} needs --run")
     if AIMMS_COMMIT not in arguments.run.name and arguments.run.name not in RUN_EXCEPTIONS:
         raise SystemExit(f"the run {arguments.run.name} was not made at the pinned commit {AIMMS_COMMIT}")
     modules = import_export(arguments.aimms_export)

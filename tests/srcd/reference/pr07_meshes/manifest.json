@@ -1,0 +1,43 @@
+{
+ "aimms_commit": "908940e",
+ "case": "pr07_meshes",
+ "files": {
+  "arrays.npz": "89a42a0625ce70a0f6d677190755a2ea383559d51408241e186940bfb15efcec",
+  "values.json": "43147df96935c2eda1b204b817c3003ae66f78c624abebd612df319f970daff7"
+ },
+ "numpy": "2.3.5",
+ "python": "3.14.3",
+ "sources": {
+  "cube_100nm": {
+   "mesh_record.json": "2b81c135c759d561e8116a2cd8105122099cf0306ede3f358e57025cf09376d6",
+   "run": "20261202_002010_65d257a_zry2_573K_cube_100nm_to_30dpa_compact_nsub2",
+   "summary.json": "fd2ff2922c682336150cc7aff5a10e775c30d88b1b33eedd67927aae55c85ad8"
+  },
+  "cube_1500nm_tensor": {
+   "mesh_record.json": "fe3125585c10cf132408844c6610e90e149a10856f5e0a360fbf18473b73141f",
+   "run": "20261202_201714_908940e_zry2_573K_cube_1500nm_to_30dpa_tensor_nsub2_f10_r1.35_far100",
+   "summary.json": "559c5f0b500906ad51b042f97818ef0d66c08870e638567629922a3abc439fce"
+  },
+  "cube_300nm": {
+   "mesh_record.json": "abb0a9f235e8c5ef87ffabc7e129b73ef3096547ea0e93e8ab1145021014e46c",
+   "run": "20261202_002015_65d257a_zry2_573K_cube_300nm_to_30dpa_compact_nsub2",
+   "summary.json": "263b8aaff4d80fd05f17162587c769c16d83c7bd777778158b8ab98a29cc1160"
+  },
+  "cube_600nm": {
+   "mesh_record.json": "d6e80151f82c99a85eb5cde46b557dccc383e0c7133cfb1558939511e713fdec",
+   "run": "20261202_002047_65d257a_zry2_573K_cube_600nm_to_30dpa_compact_nsub2",
+   "summary.json": "aa9a299ac95e8388140dab7d63a5839cd16abb30be80e500e874ef0c4b35630e"
+  },
+  "cube_600nm_tensor": {
+   "mesh_record.json": "c1f5f576192dda21836b3165d8de90faaca1f680cb1f22416bc6f374cd002f8e",
+   "run": "20261202_180217_908940e_zry2_573K_cube_600nm_to_30dpa_tensor_nsub2_f10_r1.35_far200",
+   "summary.json": "e77348f7516bc59e6ed702f1e5d6f066b523cb11ad414c5c936d78d0c21914ad"
+  },
+  "polycrystal": {
+   "mesh_record.json": "b5eaca68cfa5a28136a0d732ae58dbe6efb5844ac75cc8c132558d39cef3a3ff",
+   "run": "20261202_171251_af2cef4_stage_m_harte_0p5um_16g_to30dpa",
+   "summary.json": "b87ed2a3c6ab808decc3486d0c69c90ecd6d945b6bd0312c2eff780309c5633d"
+  }
+ },
+ "written_by": "python/srcd/validation/export_aimms_references.py"
+}

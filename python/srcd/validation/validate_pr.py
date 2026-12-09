@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import inspect
 import json
 import math
 import sys
@@ -1840,8 +1841,251 @@ def validate_pr06(case: dict, build: Path, references: Path, out: Path) -> cmp.R
     return report
 
 
+# ── PR 7: the meshes ──────────────────────────────────────────────────────────────────────────────────────────────
+def read_gmsh_ascii(path: Path) -> dict:
+    """A Gmsh 2.2 ASCII file: node ids and coordinates, tetrahedra and triangles by their first tag (node ids)."""
+    text = path.read_text(encoding="utf-8").split("\n")
+    i = text.index("$Nodes")
+    n = int(text[i + 1])
+    table = np.array([line.split() for line in text[i + 2:i + 2 + n]], dtype=object)
+    ids = table[:, 0].astype(np.int64)
+    coordinates = np.array([[float(x) for x in row] for row in table[:, 1:4].tolist()])
+    j = text.index("$Elements")
+    m = int(text[j + 1])
+    tetrahedra, regions, triangles = [], [], {}
+    for line in text[j + 2:j + 2 + m]:
+        w = line.split()
+        kind, ntags = int(w[1]), int(w[2])
+        nodes = [int(x) for x in w[3 + ntags:]]
+        if kind == 4:
+            tetrahedra.append(nodes)
+            regions.append(int(w[3]))
+        elif kind == 2:
+            triangles.setdefault(int(w[3]), []).append(tuple(sorted(nodes)))
+    return {"ids": ids, "coordinates": coordinates, "tetrahedra": np.array(tetrahedra, dtype=np.int64),
+            "regions": np.array(regions, dtype=np.int64), "triangles": triangles}
+
+
+def mesh_face_sets(mesh: dict) -> dict:
+    """The face sets SRCDMeshes reports, from the file alone: triangles shared by two regions (grain boundaries), and
+    the triangles of one tetrahedron on a plane of the bounding box (by the box's axis and side) or elsewhere (outer)."""
+    from collections import Counter
+    tets, regions = mesh["tetrahedra"], mesh["regions"]
+    owners = {}
+    for t, r in zip(tets.tolist(), regions.tolist()):
+        for face in ((t[0], t[1], t[2]), (t[0], t[1], t[3]), (t[0], t[2], t[3]), (t[1], t[2], t[3])):
+            owners.setdefault(tuple(sorted(face)), []).append(r)
+    position = dict(zip(mesh["ids"].tolist(), mesh["coordinates"]))
+    low, high = mesh["coordinates"].min(axis=0), mesh["coordinates"].max(axis=0)
+    tolerance = 1e-9 * float((high - low).max())
+    sets = {name: set() for name in ("grain_boundary", "outer", "x_min", "x_max", "y_min", "y_max", "z_min", "z_max")}
+    counts = Counter(len(r) for r in owners.values())
+    if set(counts) - {1, 2}:
+        raise RuntimeError("a triangle of the file belongs to more than two tetrahedra")
+    for face, r in owners.items():
+        if len(r) == 2:
+            if r[0] != r[1]:
+                sets["grain_boundary"].add(face)
+            continue
+        name = "outer"
+        for axis in range(3):
+            for side, value in (("_min", low[axis]), ("_max", high[axis])):
+                if name == "outer" and all(abs(position[v][axis] - value) <= tolerance for v in face):
+                    name = "xyz"[axis] + side
+        sets[name].add(face)
+    return sets
+
+
+def absorbing_count(triangles) -> int:
+    """The nodes of the quadratic space on the absorbing triangles: their vertices and their unique edges."""
+    vertices, edges = set(), set()
+    for a, b, c in triangles:
+        vertices.update((a, b, c))
+        edges.update(((min(a, b), max(a, b)), (min(a, c), max(a, c)), (min(b, c), max(b, c))))
+    return len(vertices) + len(edges)
+
+
+def parse_srcd_meshes(stdout: str) -> dict:
+    out = {"faces": {}}
+    for line in stdout.splitlines():
+        w = line.split()
+        if not w:
+            continue
+        if w[0] == "failed":
+            raise RuntimeError("SRCDMeshes: " + line)
+        if w[0] == "faces":
+            out["faces"][w[1]] = int(w[2])
+        elif len(w) == 2 and w[0] != "end":
+            out[w[0]] = int(w[1])
+    return out
+
+
+def validate_pr07(case: dict, build: Path, references: Path, out: Path, level: str = "quick") -> cmp.Report:
+    import os
+    import platform
+    import time
+    sys.path.insert(0, str(HERE.parent / "meshes"))
+    import crystal_meshes as cm
+    import polycrystal_meshes as pm
+
+    report = cmp.Report(pr=7)
+    manifest, A, values = load_bundle(references / case["bundle"])
+    expected = case.get("expected_failures", {}) or {}
+    executable = build / case["executable"]
+    names = case["levels"][level]
+    here = {"system": platform.system(), "machine": platform.machine()}
+    same_platform = here == values["platform"]
+    folders = [ROOT / case["committed_meshes"]]
+    if os.environ.get(case["meshes_environment"]):
+        folders.insert(0, Path(os.environ[case["meshes_environment"]]))
+    run_dir = out / "run"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    records, started = [], time.perf_counter()
+
+    def declared(check: cmp.Check, tag: str) -> cmp.Check:
+        if tag in expected:
+            cmp.expect_failure(check, expected[tag])
+        return check
+
+    def reported_file(entry: dict, suffix: str) -> Path | None:
+        for folder in folders:
+            for path in (folder / f"{entry['stem']}{suffix}", folder / entry["stem"] / f"{entry['stem']}{suffix}"):
+                if path.is_file():
+                    return path
+        return None
+
+    def read_with_modelib(name: str, msh: Path) -> dict:
+        folder = run_dir / name
+        record = run_case([executable, msh, "absorbing", folder / "mesh"], folder, {"mesh": msh})
+        records.append(record)
+        result = parse_srcd_meshes((folder / "stdout.txt").read_text(encoding="utf-8"))
+        vertices = np.fromfile(folder / "mesh.vertices", dtype=np.dtype([("id", "<u8"), ("x", "<f8", 3)]))
+        faces = {}
+        for line in (folder / "mesh.faces").read_text(encoding="utf-8").splitlines():
+            w = line.split()
+            faces.setdefault(w[0], set()).add(tuple(sorted(int(x) for x in w[1:4])))
+        return {"counts": result, "vertices": vertices, "faces": faces}
+
+    for name in names:
+        entry = values["meshes"][name]
+        kind, rerun, reported = entry["kind"], entry["rerun"], entry["reported"]
+        label = "sec:S-mesh"
+
+        # --- V1/V2 on the meshes MoDELib's scripts make here
+        made = out / "meshes" / name
+        made.mkdir(parents=True, exist_ok=True)
+        if kind == "graded":
+            s = entry["spec"]
+            recipe = cm.GradedCube(s["size_nm"], s["face_size_nm"], s["layer_elements"], s["far_size_nm"],
+                                   s["boundary_layer_nm"], s["lambda_multiple"], s["mesh_seed"])
+            result = cm.graded_cube_mesh(recipe)
+            msh = cm.write_mesh(result, recipe, made)
+            delivered = result["face_delivered_nm"]
+            ok = abs(delivered / s["face_size_nm"] - 1.0) <= case["face_size_tolerance"]
+            report.add(declared(cmp.Check(f"{name}: MoDELib's mesh delivers h_f within 3 %", "relative <= 0.03", ok,
+                                          f"{delivered:.4f} nm after {len(result['attempts'])} meshes",
+                                          f"{s['face_size_nm']} nm", "eq:mesh-size"), f"{name}_face_size"))
+        elif kind == "tensor":
+            s = entry["spec"]
+            recipe = cm.TensorCube(s["size_nm"], s["face_size_nm"], s["layer_elements"], s["growth_factor"],
+                                   s["far_size_nm"])
+            result = cm.tensor_cube_mesh(recipe)
+            msh = cm.write_mesh(result, recipe, made)
+            axis = A[f"{name}_axis"]
+            report.add(cmp.Check(f"{name}: the tensor axis equals AIMMS's", "exact",
+                                 axis.shape == result["axis"].shape and bool(np.array_equal(axis, result["axis"])),
+                                 f"{len(result['axis'])} nodes", f"{len(axis)} nodes", label))
+        else:
+            record_path = reported_file(entry, ".json")
+            if record_path is None:
+                cmp.not_evaluated(report, f"{name}: MoDELib's polycrystal mesh", label,
+                                  f"the reported record {entry['stem']}.json is not in {[str(f) for f in folders]}")
+                msh = None
+            else:
+                record = json.loads(record_path.read_text(encoding="utf-8"))
+                result = pm.polycrystal_mesh(record)
+                msh = pm.write_polycrystal_gmsh(made / f"{entry['stem']}.msh", result)
+        if msh is not None:
+            counts = {"vertices": int(len(result["vertices"])), "tetrahedra": int(len(result["tetrahedra"])),
+                      "nodes_quadratic": cm.ten_node_count(result["tetrahedra"])}
+            digest = sha256(msh)
+            if kind == "graded" and not same_platform:
+                cmp.not_evaluated(report, f"{name}: MoDELib's mesh against AIMMS's generator", label,
+                                  f"Gmsh's graded meshes differ between platforms; the bundle's rerun was made on "
+                                  f"{values['platform']}, this run on {here}")
+            else:
+                report.add(cmp.Check(f"{name}: MoDELib's mesh file against AIMMS's generator run again", "exact (SHA-256)",
+                                     digest == rerun["file_sha256"], digest[:16], rerun["file_sha256"][:16], label))
+                for key in ("vertices", "tetrahedra", "nodes_quadratic"):
+                    report.add(cmp.Check(f"{name}: {key} of MoDELib's mesh against AIMMS's", "exact",
+                                         counts[key] == rerun[key], str(counts[key]), str(rerun[key]), label))
+            if kind != "graded":
+                report.add(cmp.Check(f"{name}: MoDELib's mesh file against the reported file", "exact (SHA-256)",
+                                     digest == entry["file_sha256"], digest[:16], entry["file_sha256"][:16], label))
+
+        # --- the reported mesh read into MoDELib's quadratic space
+        msh = reported_file(entry, ".msh")
+        if msh is None or sha256(msh) != entry["file_sha256"]:
+            cmp.not_evaluated(report, f"{name}: the reported mesh read by MoDELib", label,
+                              f"{entry['stem']}.msh with SHA-256 {entry['file_sha256'][:16]} is not in "
+                              f"{[str(f) for f in folders]} (set {case['meshes_environment']})")
+            continue
+        m = read_with_modelib(name, msh)
+        counts = m["counts"]
+        report.add(cmp.Check(f"{name}: the ten-node count of the reported mesh (V1)", "exact",
+                             counts["nodes_quadratic"] == case["v1"]["nodes_quadratic"][name],
+                             str(counts["nodes_quadratic"]), str(case["v1"]["nodes_quadratic"][name]),
+                             "tab:zry2-crystal-size" if kind != "polycrystal" else "sec:results-polycrystal"))
+        if kind == "polycrystal":
+            report.add(cmp.Check(f"{name}: the tetrahedra of the reported mesh (V1)", "exact",
+                                 counts["tetrahedra"] == case["v1"]["polycrystal_tetrahedra"], str(counts["tetrahedra"]),
+                                 str(case["v1"]["polycrystal_tetrahedra"]), "sec:results-polycrystal"))
+        for key in ("vertices", "tetrahedra", "nodes_quadratic", "free_nodes"):
+            report.add(cmp.Check(f"{name}: {key} read by MoDELib against the reported run", "exact",
+                                 counts[key] == reported[key], str(counts[key]), str(reported[key]), label))
+        mesh = read_gmsh_ascii(msh)
+        position = dict(zip(mesh["ids"].tolist(), mesh["coordinates"]))
+        read = m["vertices"]
+        same = (len(read) == len(position)
+                and all(int(i) in position and np.array_equal(position[int(i)], x) for i, x in zip(read["id"], read["x"])))
+        report.add(cmp.Check(f"{name}: every vertex read by MoDELib equals the file's", "exact (bit for bit)", same,
+                             f"{len(read)} vertices", f"{len(position)} vertices", label))
+        sets = mesh_face_sets(mesh)
+        for set_name, triangles in sets.items():
+            got = m["faces"].get(set_name, set())
+            report.add(cmp.Check(f"{name}: the face set {set_name} read by MoDELib equals the file's", "exact (as sets)",
+                                 got == triangles, f"{len(got)} triangles", f"{len(triangles)} triangles", label))
+        if kind == "polycrystal":
+            tagged = {"grain_boundary": set(mesh["triangles"].get(pm.GRAIN_BOUNDARY_TAG, [])),
+                      "outer": set(mesh["triangles"].get(pm.OUTER_GRAIN_BOUNDARY_TAG, [])).union(
+                          *(mesh["triangles"].get(t, []) for t in pm.OUTER_FACE_TAGS.values()))}
+            for set_name, triangles in tagged.items():
+                report.add(cmp.Check(f"{name}: the face set {set_name} equals the file's physical tags", "exact (as sets)",
+                                     sets[set_name] == triangles, f"{len(sets[set_name])} triangles",
+                                     f"{len(triangles)} triangles", label))
+            report.add(cmp.Check(f"{name}: the grain-boundary faces against the mesh's record", "exact",
+                                 len(sets["grain_boundary"]) == reported["grain_boundary_faces"],
+                                 str(len(sets["grain_boundary"])), str(reported["grain_boundary_faces"]), label))
+        absorbing = absorbing_count(set().union(*sets.values()))
+        report.add(cmp.Check(f"{name}: the absorbing nodes (every face absorbing) against the file's triangles", "exact",
+                             counts["absorbing_nodes"] == absorbing, str(counts["absorbing_nodes"]), str(absorbing),
+                             "eq:bc"))
+
+    from run_srcd import machine, modelib_state
+    record = {"modelib": modelib_state(), "machine": machine(), "level": level, "meshes": names,
+              "runs": [r["command"] for r in records], "wall_time_s": time.perf_counter() - started}
+    (run_dir / "record.json").write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8", newline="\n")
+    for finding in case.get("findings", []) or []:
+        cmp.not_evaluated(report, "finding", "", " ".join(finding.split()))
+    for key in expected:
+        if not any(c.expected_failure for c in report.checks):
+            raise RuntimeError(f"the expected failure {key} names no check")
+    report.manifest = manifest
+    return report
+
+
 VALIDATIONS = {1: validate_pr01, 2: validate_pr02, 3: validate_pr03, 4: validate_pr04, 5: validate_pr05,
-               6: validate_pr06}
+               6: validate_pr06, 7: validate_pr07}
 
 
 def main() -> int:
@@ -1855,7 +2099,9 @@ def main() -> int:
     if arguments.pr not in VALIDATIONS:
         raise SystemExit(f"no validation is written for PR {arguments.pr}")
     case = yaml.safe_load((HERE / "cases" / f"pr{arguments.pr:02d}.yaml").read_text(encoding="utf-8"))
-    report = VALIDATIONS[arguments.pr](case, arguments.build, arguments.references, arguments.out)
+    validation = VALIDATIONS[arguments.pr]
+    extra = {"level": arguments.level} if "level" in inspect.signature(validation).parameters else {}
+    report = validation(case, arguments.build, arguments.references, arguments.out, **extra)
 
     run = json.loads((arguments.out / "run" / "record.json").read_text(encoding="utf-8"))
     header = [f"# SRCD PR {arguments.pr} validation: {case['title']}", "",
