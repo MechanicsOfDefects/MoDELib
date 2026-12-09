@@ -1,0 +1,192 @@
+{
+ "conditions": {
+  "grain_boundary_sink_strength_m2": 0.0,
+  "network_density_multiplier": 2.05767441193017,
+  "prismatic_cascade_partition": 0.0001568840756716413,
+  "prismatic_nucleus_size": 72.6953575842082,
+  "temperature_k": 573.0
+ },
+ "dirichlet_values": [
+  8.45903746042416e-15,
+  0.0,
+  0.0,
+  0.0
+ ],
+ "dose_rate_dpa_s": 1e-07,
+ "made_on": {
+  "machine": "arm64",
+  "system": "Darwin"
+ },
+ "march_module_sha256": "f04503bbea1580101c434ab6f52623a577e416d735b69c02b058b905a0b1844f",
+ "march_module_source": {
+  "source_fingerprint": "c72f4ca47225ec4ac0b3a02bc44ee698c2cb32bc502404e22ccf7038cea0a330"
+ },
+ "mesh": "crystal_cube_100nm_f10_n1_far28_d33_k0.25_seed0",
+ "mesh_sha256": "a01e2241cd14beb3e20c0a89631478753de85420a735170416f72222a5b4e8d3",
+ "model_controls": {
+  "basal_chain": "on",
+  "cascade_shadow": "content_removed",
+  "closure": "smooth",
+  "closure_activation_number": 1e-18,
+  "closure_activation_width": 0.1,
+  "closure_width_floor": 0.05,
+  "thermal_emission": "on",
+  "trap_nucleation": "off"
+ },
+ "options": {
+  "basal_chain": "on",
+  "boundary_loop_removal": "on",
+  "closure": "smooth",
+  "closure_activation_number": "1e-18",
+  "closure_activation_width": "0.1",
+  "closure_width_floor": "0.05",
+  "grain_boundary_sink": "off",
+  "thermal_emission": "on"
+ },
+ "platform": {
+  "machine": "AMD64",
+  "system": "Windows"
+ },
+ "production_per_s": [
+  5.9699999995025e-08,
+  5.867339999511055e-08,
+  2.99999999975e-10,
+  1.999979999833335e-10
+ ],
+ "recorded_dirichlet_values": [
+  8.45903746042416e-15,
+  0.0,
+  0.0,
+  0.0
+ ],
+ "recorded_production_per_s": [
+  5.9699999995025e-08,
+  5.867339999511055e-08,
+  2.99999999975e-10,
+  1.999979999833335e-10
+ ],
+ "recorded_seed": {
+  "coarse_factorizations": 2,
+  "converged": true,
+  "errors": [
+   0.20936309834467043,
+   0.0006465498277726545,
+   1.9495034634682357e-06
+  ],
+  "floored": 0,
+  "gmres_iterations": [
+   15,
+   15,
+   16,
+   23
+  ],
+  "gmres_total": 69,
+  "newton_iterations": 3,
+  "residual_norms": [
+   1.3471575989698359e-14,
+   3.783181544916264e-17,
+   2.2632144910391126e-22,
+   4.0209887729887604e-28
+  ],
+  "start": "cold"
+ },
+ "rerun_seed": {
+  "coarse_factorizations": 2,
+  "converged": true,
+  "errors": [
+   0.20936309834467065,
+   0.0006465498277727557,
+   1.9495034634134534e-06
+  ],
+  "floored": 0,
+  "gmres_iterations": [
+   15,
+   15,
+   16,
+   23
+  ],
+  "gmres_total": 69,
+  "newton_iterations": 3,
+  "residual_norms": [
+   1.3471575989698359e-14,
+   3.7831815449148824e-17,
+   2.263214604486034e-22,
+   4.0311578584239705e-28
+  ],
+  "start": "cold"
+ },
+ "run": "20261202_002010_65d257a_zry2_573K_cube_100nm_to_30dpa_compact_nsub2",
+ "run_exception": "the reported 100 nm run of tab:zry2-crystal-size, made at 65d257a, an ancestor of 908940e; between the two the model's folder and the fast step's solver differ by the same one line of march_driver.py, and the seed is computed again here at 908940e from the run's resolved inputs, checked against the record",
+ "settings": {
+  "rerun": {
+   "coarse_reuse": "per_solve",
+   "coarse_solver": null,
+   "damping": 0.7,
+   "floor": 1e-20,
+   "forcing_factor": 0.001,
+   "forcing_first": 1e-06,
+   "forcing_floor": 1e-12,
+   "gmres_max_restarts": 20,
+   "gmres_restart": 100,
+   "gmres_tolerance": 1e-12,
+   "gmres_tolerance_rule": "forcing",
+   "gmres_vector_arithmetic": "threaded",
+   "linear_solver": "two_level_gmres",
+   "max_iterations": 50,
+   "smoothing_steps": 2,
+   "tolerance": 1e-05
+  },
+  "tight": {
+   "coarse_reuse": "per_solve",
+   "coarse_solver": null,
+   "damping": 0.7,
+   "floor": 1e-20,
+   "forcing_factor": 0.0001,
+   "forcing_first": 1e-07,
+   "forcing_floor": 1e-13,
+   "gmres_max_restarts": 20,
+   "gmres_restart": 100,
+   "gmres_tolerance": 1e-13,
+   "gmres_tolerance_rule": "forcing",
+   "gmres_vector_arithmetic": "threaded",
+   "linear_solver": "two_level_gmres",
+   "max_iterations": 50,
+   "smoothing_steps": 2,
+   "tolerance": 1.0000000000000002e-06
+  }
+ },
+ "specimen": {
+  "network_density_multiplier": 2.05767441193017,
+  "prismatic_cascade_activation_energy_ev": null,
+  "prismatic_cascade_partition": 0.0001568840756716413,
+  "prismatic_nucleus_size": 72.6953575842082,
+  "trap_site_density_m3": 0.0
+ },
+ "temperature_k": 573.0,
+ "tight_seed": {
+  "coarse_factorizations": 2,
+  "converged": true,
+  "errors": [
+   0.2109477888056114,
+   0.00043121374992960106,
+   7.557820319436294e-08
+  ],
+  "floored": 0,
+  "gmres_iterations": [
+   17,
+   19,
+   18,
+   25
+  ],
+  "gmres_total": 79,
+  "newton_iterations": 3,
+  "residual_norms": [
+   1.3471496920558066e-14,
+   3.782114527487518e-17,
+   2.235094973413495e-22,
+   3.918847999082811e-28
+  ],
+  "start": "cold"
+ },
+ "trajectory_npz_sha256": "ba132b7e4ccb97de67ba4221ad67f6f462b21e5f88b805f64cf76f7fb681f8b9"
+}

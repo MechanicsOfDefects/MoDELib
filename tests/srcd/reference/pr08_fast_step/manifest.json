@@ -1,0 +1,17 @@
+{
+ "aimms_commit": "908940e",
+ "case": "pr08_fast_step",
+ "files": {
+  "arrays.npz": "55e153ed4829c95afc57e05653b41926d4020550dd5295c42010aacd41764231",
+  "values.json": "ee623e3ac0b19d103c268fe847ad4057493d31e5c73cacfefb3d201059465e26"
+ },
+ "numpy": "2.3.5",
+ "python": "3.14.3",
+ "sources": {
+  "parameters_used.json": "ee443a46e889525f4e5e032c66b4225722bc84130a7a1bc23356daec6eada524",
+  "provenance.json": "fbebb2c88ff4135795484bce5db9679ff4e5b95b2b07460ef377365dda762629",
+  "run": "20261202_002010_65d257a_zry2_573K_cube_100nm_to_30dpa_compact_nsub2",
+  "trajectory.npz": "ba132b7e4ccb97de67ba4221ad67f6f462b21e5f88b805f64cf76f7fb681f8b9"
+ },
+ "written_by": "python/srcd/validation/export_aimms_references.py"
+}

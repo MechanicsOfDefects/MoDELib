@@ -51,6 +51,18 @@ made on (Gmsh's graded meshes differ between platforms); the tensor cubes and th
 reported files byte for byte. On Windows, MSVC is used (the executable needs a 256 MB stack), and the projects folder's
 longest paths exceed `MAX_PATH`, so copy the meshes to a short folder.
 
+### PR 8: the fast step
+
+`tests/srcd/SRCDFastStep PARAMETER_FILE CASE_FILE OUTPUT_PREFIX` solves the fast step of `sec:split` (the mobile species
+by reaction and anisotropic diffusion at the immobile state held, `include/SRCD/SRCDFastStep.h`) for each case block of
+the case file and writes `PREFIX.txt` (counts, the Newton and GMRES histories, the measures) and one `PREFIX_NAME.field`
+per run (each node's topological key and values). The quick level (about 3.5 minutes) runs the reported 100 nm cube's
+seed solve at AIMMS's tolerances and ten times tighter, the balance identities (B23), the manufactured solution on Kuhn
+cubes of 4 to 32 divisions (B22) and the 600 nm tensor cube's iteration counts. The nodal fields are compared per species
+in the max norm over the nodes, |q_M - q_A| <= s_A + s_M, with the pointwise counts reported beside (a value stable to
+the last bit has s = 0). On Windows, MSVC is used with a 256 MB stack. `SRCDMeanField` (PR 6) must be built with Clang
+and `-ffp-contract=off`, as the CMake sets: an MSVC build of it misses PR 6's V2 by about 1.6 times.
+
 ## The parameter file
 
 ```

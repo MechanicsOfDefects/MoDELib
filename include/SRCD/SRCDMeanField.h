@@ -23,6 +23,7 @@
 #include <sunlinsol/sunlinsol_dense.h>
 #include <sunmatrix/sunmatrix_dense.h>
 
+#include <SRCDAdmissible.h>
 #include <SRCDDoseSchedule.h>
 #include <SRCDRightHandSide.h>
 
@@ -82,7 +83,7 @@ namespace model
         static constexpr int N=SRCDState::size;
         static constexpr int U=SRCDState::unknowns;
         static constexpr int F=SRCDFamilies::size;
-        static constexpr double representableFamilyFloor=1e-100;
+        static constexpr double representableFamilyFloor=SRCDAdmissible::representableFamilyFloor;
 
         static int numberIndex(const int& k) { return SRCDState::blocks[SRCDState::numberOfClusters].first+k; }
         static int contentIndex(const int& k) { return SRCDState::blocks[SRCDState::storedDefects].first+k; }
@@ -93,26 +94,9 @@ namespace model
                    +(SRCDFamilyGeometry::polarityOf(k)>0? SRCDSpecies::index("i") : SRCDSpecies::index("v"));
         }
 
-        //! The state as the kernels evaluate it (z); returns how many families the consistency rule emptied.
-        static int admissible(const double* y,double* z)
-        {
-            int emptied(0);
-            for(int i=0;i<N;++i) z[i]=y[i];
-            for(int k=0;k<F;++k)
-            {
-                const int n(numberIndex(k)), c(contentIndex(k)), q(secondMomentIndex(k));
-                if(z[n]<representableFamilyFloor || z[c]<representableFamilyFloor)
-                {
-                    z[n]=z[c]=z[q]=0.0;
-                }
-                else if(!(z[q]>0.0) || z[c]<z[n])
-                {
-                    z[n]=z[c]=z[q]=0.0;
-                    ++emptied;
-                }
-            }
-            return emptied;
-        }
+        //! The state as the kernels evaluate it (z); returns how many families the consistency rule emptied
+        //! (SRCDAdmissible, shared with the fast step).
+        static int admissible(const double* y,double* z) { return SRCDAdmissible::admissible(y,z); }
 
         //! The empty-family reset; returns the number of families reset.
         static int resetInadmissibleFamilies(double* y,double* returned=nullptr,double* largest=nullptr)
