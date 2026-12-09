@@ -1,0 +1,145 @@
+# PR 4: the basal chain and emission (migration plan, PR 4).
+# The manuscript's values are transcribed from the zircaloy SRCD manuscript at Overleaf commit ea6fe45 (Zr_SRCD_v7.tex).
+# The energies are evaluated with the parameter file's inputs, which are the manuscript's atomistic data
+# (tab:basal-atomistic: gamma_b 0.147, gamma_pi 0.163 J/m^2, mu 34 GPa, nu 0.33, nu_D 6.06e12 1/s, 2H_k 0.5 eV), at the
+# manuscript's reference kappa_p = 0.535 where it says so; the file's kappa_p (0.6197, the joint calibration of
+# tab:S-params-fid) is the one the runs used and AIMMS's derived_by_the_kernels holds.
+pr: 4
+title: The basal chain and emission
+manuscript_commit: ea6fe45
+parameter_file: Library/SRCD/Zircaloy2_Harte_573K.txt
+bundle: pr04_basal
+executable: tests/srcd/SRCDBasalKernels
+reference_kappa_p: 0.535
+
+v1:
+  # sec:S-basal-data: "The reference value kappa_p = 0.535 places m*_col at 400 and m*_bcol at 891"; tab:gates
+  m_col_star: {printed: "400", label: "eq:mstar, sec:S-basal-data, tab:gates"}
+  m_bcol_star: {printed: "891", label: "eq:mstar, sec:S-basal-data, fig:collapse-573K"}
+  # eq:mdis
+  m_dis_sfp: {printed: "34.7", label: eq:mdis}
+  m_dis_sfbp: {printed: "69.5", label: eq:mdis}
+  # sec:S-basal-data: "f_sfp = 275.6, f_sfbp = 192.6, f_cf = 83.0 and f_cp = 0 meV"
+  f_sfp_mev: {printed: "275.6", label: "eq:Ebasal, sec:S-basal-data"}
+  f_sfbp_mev: {printed: "192.6", label: "eq:Ebasal, sec:S-basal-data"}
+  f_cf_mev: {printed: "83.0", label: "eq:Ebasal, sec:S-basal-data"}
+  # sec:S-basal-data: "The collapse barrier falls below 2H_k by at most 0.17 eV, and the rate prefactor is 4.8e13 1/s"
+  barrier_reduction_ev: {printed: "0.17", label: "eq:nu-col, sec:S-basal-data"}
+  rate_prefactor: {printed: "4.8e13", label: "eq:nu-col, sec:S-basal-data"}
+  # tab:basal-atomistic, tab:gates, sec:S-basal-data: 200 <= m*_col <= 1000 gives 0.31 <= kappa_p <= 0.62
+  kappa_for_m_col_1000: {printed: "0.31", label: "tab:basal-atomistic, tab:gates"}
+  kappa_for_m_col_200: {printed: "0.62", label: "tab:basal-atomistic, tab:gates"}
+  # sec:S-basal-data: "m*_bcol falls from about 2700 to the floor of the ladder, dropping discontinuously near 0.579"
+  m_bcol_at_kappa_low: {printed: "2700", label: "sec:S-basal-data, tab:gates"}
+  # Read after the run: "about 2700" and "about 1570" are integers whose trailing zeros are not significant (2 and 3
+  # figures). The reading as written (4 figures) is kept beside as a strict expected failure.
+  m_bcol_at_kappa_low_about: {printed: "2.7e3", label: "sec:S-basal-data, tab:gates"}
+  kappa_bcol_drop: {printed: "0.579", label: sec:S-basal-data}
+  # sec:S-binding: "smaller than E^f_v by 0.28 and 0.19 eV" at large sizes (E^f_v - f_s)
+  large_size_deficit_sfp: {printed: "0.28", label: "eq:S-Eb, sec:S-binding"}
+  large_size_deficit_sfbp: {printed: "0.19", label: "eq:S-Eb, sec:S-binding"}
+  # sec:S-binding: "The pyramid binds a vacancy much more strongly than a cavity (0.98 against 0.31 eV at m = 10)"
+  binding_sfp_10: {printed: "0.98", label: "eq:S-Eb, sec:S-binding"}
+  binding_cavity_10: {printed: "0.31", label: "eq:Evc, sec:S-binding"}
+  # sec:S-novc: the cavity "lies above the pyramid below about 1570 vacancies"
+  cavity_crossover: {printed: "1570", label: "eq:Evc, sec:S-novc"}
+  cavity_crossover_about: {printed: "1.57e3", label: "eq:Evc, sec:S-novc"}
+  surface_energy: 1.69            # gamma_s of eq:Evc and tab:basal-atomistic [J/m^2]
+  # fig:collapse-573K: nu_t "exceeds 1e8 1/s for all admissible 2H_k" (0.4 to 0.6 eV) at 573 K; sec:S-basal: "At
+  # 450-750 K, nu_t exceeds 1e8 1/s" (read at the default 2H_k = 0.5 eV and at the gate, the rate's lower bound)
+  nu_floor: 1.0e8
+  kink_pair_energies: [0.4, 0.5, 0.6]
+
+# tab:S-novc (sec:S-novc): 573 K, E^f_v = 1.6 eV, Z = 1, Dbar^v = 1.46e-17 m^2/s, kappa_p = 0.535.
+novc:
+  temperature: 573.0
+  capture_efficiency: 1.0
+  vacancy_diffusivity: 1.46e-17
+  rows:
+    - {m: 10, binding_cavity: "0.31", alpha_cavity: "5.3", binding_sfp: "0.98", alpha_sfp: "9.6e-6"}
+    - {m: 30, binding_cavity: "0.71", alpha_cavity: "2.6e-3", binding_sfp: "1.09", alpha_sfp: "1.7e-6"}
+    - {m: 100, binding_cavity: "1.00", alpha_cavity: "9.8e-6", binding_sfp: "1.18", alpha_sfp: "5.3e-7"}
+  critical:                         # m_c (cavity, pyramid); "stable" where E^b never reaches -kT ln c^v
+    - {cv: 1.0e-8, cavity: "65", sfp: "6"}
+    - {cv: 1.0e-6, cavity: "28", sfp: stable}
+    - {cv: 1.0e-4, cavity: "14", sfp: stable}
+
+# Printed values the computed ones do not round to: strict expected failures, each with its reason (findings).
+expected_failures:
+  m_bcol_at_kappa_low: >-
+    "about 2700" read with four significant figures (the reading as written); 2729.35 rounds to 2700 at the two
+    figures of an integer's non-zero digits, held beside it (m_bcol_at_kappa_low_about), a reading chosen after the run.
+  cavity_crossover: >-
+    "about 1570" read with four significant figures (the reading as written); 1568.45 rounds to 1570 at three
+    figures, held beside it (cavity_crossover_about), a reading chosen after the run.
+  b10_16_nodes: >-
+    B10's 1e-8 is not met at the edge of the domain fixed before the run: 16 against 64 nodes differ by 1.98e-8 for
+    the bipyramid at Delta = 1.5 and m_bar = 50 (AIMMS's default of 16 nodes, DEFAULT_GAUSS_HERMITE_NODES); 64 nodes
+    agree with adaptive quadrature to 7e-15, so the miss is the 16-node rule's, not the kernel's.
+  binding_sfp_10: "the manuscript prints 0.98 eV; the energies give 0.9742, which rounds to 0.97, and the manuscript's own
+    script prints 0.974 (basal_energies_output.txt): a rounding of the typeset text"
+  novc_binding_sfp_10: "tab:S-novc prints 0.98 eV; computed 0.9742 (the script prints 0.97)"
+  novc_alpha_sfp_10: "tab:S-novc prints 9.6e-6 1/s; computed 9.690e-6, which rounds to 9.7e-6 (the script prints 9.69e-06)"
+  novc_binding_sfp_100: "tab:S-novc prints 1.18 eV; computed 1.1743, which rounds to 1.17 (the script prints 1.17)"
+  nu_above_floor_450K_0.6eV: "sec:S-basal says nu_t exceeds 1e8 1/s at 450-750 K; at 450 K with 2H_k = 0.6 eV the rate at
+    the gate is 9.2e6 1/s (the statement holds at 2H_k = 0.5 eV, and at 573 K for every admissible 2H_k, as
+    fig:collapse-573K says)"
+
+# AIMMS's benchmarks, held to their criteria (AIMMS's tests at 908940e).
+b08:
+  gates: {col: 400.4, bcol: 890.9}           # within 0.05 (the script's four digits)
+  gate_tolerance: 0.05
+  kappa: {1000: 0.310, 200: 0.624}           # within 5e-4
+  kappa_tolerance: 5.0e-4
+  fault_mev: {sfp: 275.6, sfbp: 192.6, cf: 83.0, cp: 0.0}   # within 0.05 meV
+  fault_tolerance: 0.05
+b09:
+  pyramid: {10: [0.974, 9.69e-6], 30: [1.088, 1.68e-6], 100: [1.174, 5.33e-7]}   # the script's digits, 3 decimals
+  cavity: {10: [0.313, 5.31], 30: [0.708, 2.59e-3], 100: [1.003, 9.84e-6]}
+  energy_tolerance: 5.0e-4
+  rate_digits: 3
+b10:
+  tolerance: 1.0e-8
+  nodes: [4, 8, 12, 16, 20, 24, 32, 64]
+  widths: [1.001, 1.05, 1.2, 1.3, 1.5]          # the stated domain: Delta <= 1.3 at every size, 1.5 at m_bar >= 50
+  recorded_widths: [2.0, 3.0]
+  mean_sizes: [10.0, 50.0, 100.0, 400.0, 2000.0]
+  rule_node_tolerance: 1.0e-13
+  rule_weight_tolerance: 1.0e-12
+
+# The dual derivatives against fourth-order central differences (relative step 1e-6; logarithmic error).
+derivatives:
+  relative_step: 1.0e-6
+  tolerance: 1.0e-6
+  sizes: [3.0, 10.0, 100.0, 1.0e3, 1.0e5]
+  mean_sizes: [10.0, 100.0, 1000.0]
+  widths: [1.01, 1.3, 2.0]
+
+# The redrawn figures: the author's two scripts, run on this machine.
+figures:
+  scripts: [python/srcd/figures/basal_energies.py, python/srcd/figures/basal_collapse_573K.py]
+  output: python/srcd/figures/basal_energies_output.txt
+  drawn: [fig_basal_energies.png, fig_basal_binding.png, fig_basal_collapse_573K.png]
+
+# Not evaluated in PR 4: they need the right-hand side (PR 5).
+deferred:
+  B11: "the annealing slope of a pyramid family (production off, the mobile block frozen) integrates the right-hand
+    side; it moves to PR 5"
+  B12: "vacancy conservation through nucleation, collapse, coalescence and dissolution integrates the right-hand side;
+    it moves to PR 5 (the deposits of the collapses and the coalescence are PR 2's, which closed both inventories)"
+
+findings:
+  - "eq:mstar and tab:gates: the joint calibration's kappa_p = 0.6197 (the parameter file, AIMMS's runs) lies above
+    0.579, where the bipyramid's critical size drops to the floor of the ladder: in the runs every bipyramid collapses
+    as it forms (m*_bcol = 2, m^min_cp = 2), and m*_col = 210.2, near the lower end of 200-1000. tab:gates prints the
+    reference kappa_p's 400 and about 900."
+  - "eq:mstar: the manuscript's script returns m*_coal = 0 where Delta E_coal < 0 at every size; the code places it on
+    the floor of the ladder, m^min of the vacancy families (2), as the sentence after eq:mstar says. Not applied
+    either way."
+  - "eq:basal-transfer: the kinetics take nu_t constant above the gate at its value at the gate (2H_k), the lower bound of
+    eq:nu-col; the manuscript reads eq:basal-transfer as eq:basal-chain 'up to its weak dependence on Delta g_t'."
+  - "eq:S-em-moments and eq:S-Jmin: the family's effective c^{v,eq}_k, <alpha_k>/(Delta^{-1/8} xi_k(m_bar) Z_{k,v}
+    Dbar^v), at which family-level emission balances family-level capture, is a choice of the code (AIMMS's), not
+    written in the manuscript."
+  - "sec:A-emission: a TODO comment of the manuscript source (after eq:eps-sfp) says the values of gamma_b, gamma_pi,
+    b_b, b_pi, K_b, K_pi are not yet set, while sec:S-basal-data sets them."

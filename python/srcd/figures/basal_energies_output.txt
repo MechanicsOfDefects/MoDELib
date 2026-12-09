@@ -1,0 +1,35 @@
+  reference kappa_p = 0.535 (m*_col = 400, MD [C19]); not a fitted value
+  kappa_p giving m*_col = 200: 0.624
+  kappa_p giving m*_col = 1000: 0.310
+alpha-Zr basal states: derived quantities
+  Omega = 23.281 A^3,  s~ = 0.604,  l~ = 0.784
+  lambda_sfp = 0.457 nm, lambda_sfbp = 0.323 nm, lambda_cf = 0.170 nm, lambda_cp = 0.120 nm
+  b_cf = 0.318 nm, b_pi = 0.182 nm, b_b = 0.105 nm, h = 0.293 nm
+  Kbar b_cf^2/4pi = 0.255 eV/A  (V14 DFT f*Kbar = 0.282 eV/A)
+  f_sfp   =   275.6 meV/vacancy
+  f_sfbp  =   192.6 meV/vacancy
+  f_cf    =    83.0 meV/vacancy
+  f_cp    =     0.0 meV/vacancy
+  A_v = 4.159 eV
+  crossover m_x(sfp)  =   1568.5
+  crossover m_x(sfbp) =   3143.9
+  gate m*_col  =    400.4  (R_cf = 3.40 nm)
+  gate m*_bcol =    890.9
+  gate m*_coal =      0.0
+  max barrier reduction 2(mu b^2 h^3 gamma_pi/8pi)^1/2 = 0.169 eV
+  rate prefactor nu_D 3h/(s~ b_pi) = 4.843e+13 1/s
+  stability at T = 573 K (Z = 1, D_v = 1.46e-17 m^2/s):
+   m=  10  cavity Eb 0.31 alpha 5.31e+00   sfp Eb 0.97 alpha 9.69e-06
+   m=  30  cavity Eb 0.71 alpha 2.59e-03   sfp Eb 1.09 alpha 1.68e-06
+   m= 100  cavity Eb 1.00 alpha 9.84e-06   sfp Eb 1.17 alpha 5.33e-07
+   c_v=1e-08  critical size: cavity 65, pyramid 6
+   c_v=1e-06  critical size: cavity 28, pyramid stable
+   c_v=1e-04  critical size: cavity 14, pyramid stable
+  binding energies (E_f = 1.60 eV):
+   m=     10  vc  0.313  sfp  0.974  sfbp  0.928  cf  0.829  cp  0.983
+   m=     50  vc  0.847  sfp  1.129  sfbp  1.130  cf  1.055  cp  1.038
+   m=    100  vc  1.003  sfp  1.174  sfbp  1.192  cf  1.143  cp  1.115
+   m=    400  vc  1.224  sfp  1.237  sfbp  1.280  cf  1.283  cp  1.270
+   m=   1000  vc  1.323  sfp  1.264  sfbp  1.319  cf  1.349  cp  1.355
+   m=  10000  vc  1.471  sfp  1.301  sfbp  1.373  cf  1.448  cp  1.494
+   large-m limits: E_f - f_sfp = 1.324, E_f - f_sfbp = 1.407 eV

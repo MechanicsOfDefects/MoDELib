@@ -676,7 +676,411 @@ OP_LABELS = {"params": "eq:lognormal, eq:smooth-width", "fmom": "eq:frac-moments
              "sigma": "eq:emission, eq:S-Jmin", "sink": "eq:sinkdensity", "sinkd": "eq:sinkdensity"}
 
 
-VALIDATIONS = {1: validate_pr01, 2: validate_pr02, 3: validate_pr03}
+def read_parameter_file(path: Path) -> dict:
+    """The ``name=value;`` entries of a parameter file, as numbers where they are numbers."""
+    values = {}
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        if "=" in raw and raw.strip().endswith(";") and not raw.lstrip().startswith("#"):
+            key, value = raw.split("=", 1)
+            value = value.strip().rstrip(";")
+            try:
+                values[key.strip()] = float(value)
+            except ValueError:
+                values[key.strip()] = value
+    return values
+
+
+def independent_emission_rate(f: dict, state: str, n: float, kappa: float, z: float, d: float, kt: float) -> float:
+    """alpha_k(n) of eq:emission with E^b of eq:S-Eb and eq:eps-sfp (the bipyramid by the same steps from eq:Lbasal),
+    written here again from the manuscript, for B10's quadrature (not the C++ under test)."""
+    a, k_bar, s_t, l_t = f["lattice_a"], f["line_energy_prefactor"], f["s_tilde"], f["l_tilde"]
+    lam = f[f"lambda_{state}"]
+    length = lam * math.sqrt(n)
+    if state == "sfp":
+        fault = a * a * (math.sqrt(3.0) / 2.0 * f["fault_energy_cf"] + 3.0 * s_t * f["gamma_pi"])
+        parts = ((f["b_b"], 1.0), (f["b_pi"], l_t))
+        capacitance = f["c_sfp"]
+    else:
+        fault = 3.0 * s_t * a * a * f["gamma_pi"]
+        parts = ((f["b_e"], 1.0), (f["b_pi"], 2.0 * l_t))
+        capacitance = f["c_sfbp"]
+    line = kappa * 3.0 * lam / (8.0 * math.pi * math.sqrt(n)) * sum(
+        w * k_bar * b * b * (1.0 + math.log(length / b)) for b, w in parts)
+    binding = f["e_f_v"] - (fault + line) / 1.602176634e-19
+    return 4.0 * math.pi * capacitance * length / f["omega"] * z * d * math.exp(-binding / kt)
+
+
+def validate_pr04(case: dict, build: Path, references: Path, out: Path) -> cmp.Report:
+    import subprocess
+    import basal_requests as br
+
+    report = cmp.Report(pr=4)
+    manifest, A, values = load_bundle(references / case["bundle"])
+    parameter_file = ROOT / case["parameter_file"]
+    f = read_parameter_file(parameter_file)
+    compared = br.requests(values["family_zd"], values["file_kappa_p"])
+    report.add(cmp.Check("requests equal to the bundle's", "exact (SHA-256 of the request lines)",
+                         br.digest([br.line(r) for r in compared]) == values["requests_sha256"]
+                         and len(compared) == values["requests"], f"{len(compared)} requests", f"{values['requests']}",
+                         "", ""))
+    report.add(cmp.Check("the file's kappa_p is the record's", "exact", f["kappa_p"] == values["file_kappa_p"],
+                         repr(f["kappa_p"]), repr(values["file_kappa_p"]), "tab:S-params-fid"))
+
+    kappa0 = case["reference_kappa_p"]
+    v1, novc = case["v1"], case["novc"]
+    T = novc["temperature"]
+    z1, d1 = novc["capture_efficiency"], novc["vacancy_diffusivity"]
+    zd573 = values["family_zd"][repr(573.0)]
+    # --- the requests beyond V2
+    extra = [("gates", kappa0, 1e6), ("kappafor", 1000.0, 0.2, 0.9), ("kappafor", 200.0, 0.2, 0.9),
+             ("gates", float(v1["kappa_for_m_col_1000"]["printed"]), 1e6), ("kappaflip", "bcol", 0.55, 0.60),
+             ("energy", "sfp", 10.0, kappa0), ("crossing", "sfp", v1["surface_energy"], 10.0, 1e5, kappa0),
+             ("crossing", "sfbp", v1["surface_energy"], 10.0, 1e5, kappa0)]
+    extra += [("nugate", t, e) for t in (450.0, 573.0, 750.0) for e in v1["kink_pair_energies"]]
+    for row in novc["rows"]:
+        m = float(row["m"])
+        extra += [("energy", "sfp", m, kappa0), ("emitk", "sfp", m, T, z1, d1, kappa0),
+                  ("cavity", m, v1["surface_energy"], T, z1, d1)]
+    for row in novc["critical"]:
+        extra += [("critical", "cav", row["cv"], T, kappa0, v1["surface_energy"]),
+                  ("critical", "sfp", row["cv"], T, kappa0, v1["surface_energy"])]
+    rules = [("rule", n) for n in case["b10"]["nodes"]]
+    b10 = []
+    for state in ("sfp", "sfbp"):
+        z, d = zd573[state]
+        for width in case["b10"]["widths"] + case["b10"]["recorded_widths"]:
+            for mean in case["b10"]["mean_sizes"]:
+                n = 1e-9
+                c = n * mean
+                b10 += [("family", state, n, c, width * c * c / n, z, d, 573.0, nodes) for nodes in case["b10"]["nodes"]]
+    der, h = case["derivatives"], case["derivatives"]["relative_step"]
+    duals, stencil = [], []
+    for state in ("sfp", "sfbp", "cf", "cp"):
+        for m in der["sizes"]:
+            duals.append(("energyd", state, float(m), -1.0))
+            stencil += [("energy", state, float(m) * (1.0 + k * h), -1.0) for k in (-2, -1, 1, 2)]
+    for state in ("sfp", "sfbp"):
+        z, d = zd573[state]
+        for mean in der["mean_sizes"]:
+            for width in der["widths"]:
+                n = 1e-9
+                c = n * mean
+                q = width * c * c / n
+                duals.append(("familyd", state, n, c, q, z, d, 573.0, 16))
+                for i in range(3):
+                    for k in (-2, -1, 1, 2):
+                        moved = [n, c, q]
+                        moved[i] *= 1.0 + k * h
+                        stencil.append(("family", state, *moved, z, d, 573.0, 16))
+    identities = [("split", 1e-3, 0.0), ("split", 1e-3, 0.05), ("split", 1e-3, 1.0)]
+    identities += [("omegac", r) for r in (0.0, 1e-10, f["lattice_c"] / 2.0, 1e-9, 1e-8)]
+    identities += [("coal", 1e-6, 1e-4, 1.5e-2, 3.0, 1.0 / 6.0), ("coal", 0.0, 0.0, 0.0, 3.0, 1.0 / 6.0)]
+    every = compared + extra + rules + b10 + duals + stencil + identities
+    out.mkdir(parents=True, exist_ok=True)
+    request_file, answer_file = out / "requests.txt", out / "answers.txt"
+    request_file.write_text("\n".join(br.line(r) for r in every) + "\n", encoding="utf-8", newline="\n")
+    run_case([build / case["executable"], parameter_file, request_file, answer_file], out / "run",
+             {"requests": request_file, "parameter_file": parameter_file,
+              "bundle_manifest": references / case["bundle"] / "manifest.json"})
+    lines = answer_file.read_text(encoding="utf-8").splitlines()
+    if len(lines) != len(every):
+        raise RuntimeError(f"{len(lines)} answers to {len(every)} requests")
+    answers = [[float(x) for x in line.split()] for line in lines]
+    position = 0
+
+    def take(count: int) -> list[list[float]]:
+        nonlocal position
+        position += count
+        return answers[position - count:position]
+
+    # --- V2: every compared request against AIMMS's module
+    ours = take(len(compared))
+    for request, answer in zip(compared, ours):
+        if len(answer) != br.outputs(request):
+            raise RuntimeError(f"{request[0]} answered {len(answer)} numbers")
+    flat = np.array([x for a in ours for x in a])
+    aimms, change = A["results"], A["one_ulp_change"]
+    ops = np.array([r[0] for r in compared for _ in range(br.outputs(r))])
+    exact = np.zeros(flat.size, dtype=bool)             # the critical sizes and everything discrete: exactly
+    index = 0
+    for r in compared:
+        count = br.outputs(r)
+        if r[0] == "diag":
+            exact[index:index + 24] = True              # gates, evaluations, flags, m_min, m_dis
+        if r[0] == "gates":
+            exact[index:index + count] = True
+        index += count
+    cmp.v2_exact(report, "critical sizes, their evaluation counts and flags, m_min, m_dis vs AIMMS", flat[exact],
+                 aimms[exact], "eq:mstar, eq:mdis")
+    for op in dict.fromkeys(r[0] for r in compared):
+        mask = (ops == op) & ~exact
+        if mask.any():
+            cmp.v2_pointwise(report, f"{op} vs AIMMS", flat[mask], aimms[mask], change[mask], PR04_LABELS.get(op, ""))
+    report.add(cmp.Check("values equal to AIMMS's bit for bit", "record", True,
+                         f"{int(np.sum(flat == aimms))} of {flat.size}", "", ""))
+    # PR 1's pending check: AIMMS's derived_by_the_kernels (the record) against MoDELib's at 573 K
+    derived = json.loads((references / "pr01_derived_quantities" / "values.json").read_text(encoding="utf-8"))
+    derived = derived["derived_by_the_kernels"]
+    diag = next(a for r, a in zip(compared, ours) if r == ("diag", 573.0))
+    families = br.FAMILIES
+    mine = {"m_col_star": diag[0], "m_bcol_star": diag[4], "m_coal_star": diag[8],
+            **{f"m_min {k}": diag[12 + i] for i, k in enumerate(families)},
+            "m_dis sfp": diag[22], "m_dis sfbp": diag[23]}
+    theirs = {"m_col_star": derived["m_col_star"], "m_bcol_star": derived["m_bcol_star"],
+              "m_coal_star": derived["m_coal_star"], **{f"m_min {k}": derived["m_min"][k] for k in families},
+              "m_dis sfp": derived["m_dis"]["sfp"], "m_dis sfbp": derived["m_dis"]["sfbp"]}
+    differ = [k for k in mine if mine[k] != theirs[k]]
+    report.add(cmp.Check("the run record's derived_by_the_kernels (PR 1, pending until PR 4)", "exact", not differ,
+                         f"{len(differ)} of {len(mine)} differ; m*_col {mine['m_col_star']!r}", "0 differ",
+                         "eq:mstar, eq:bin-def, eq:mdis", ", ".join(differ)))
+
+    # --- V1
+    (gates0, kappa_1000, kappa_200, gates_low, kappa_flip, energy10, crossing_sfp, crossing_sfbp) = take(8)
+    nus = take(3 * len(v1["kink_pair_energies"]))
+    rows = [take(3) for _ in novc["rows"]]
+    critical = [take(2) for _ in novc["critical"]]
+    expected = case.get("expected_failures", {})
+
+    def printed(key: str, value: float, name: str, note: str = "", tag: str | None = None) -> None:
+        check = cmp.v1_printed(report, name, value, v1[key]["printed"], v1[key]["label"], note)
+        tag = tag or key
+        if tag in expected:
+            cmp.expect_failure(check, expected[tag])
+
+    at = f"kappa_p = {kappa0}"
+    printed("m_col_star", gates0[0], "m*_col at the reference kappa_p", at)
+    printed("m_bcol_star", gates0[4], "m*_bcol at the reference kappa_p", at)
+    report.add(cmp.Check("Delta E_coal < 0 at every size (gamma_b = 0.147 J/m^2): m*_coal at the floor", "exact",
+                         gates0[11] == 1.0 and gates0[8] == f["m_min_vacancy"], f"{gates0[8]!r}, at_floor {gates0[11]!r}",
+                         "the floor", "eq:mstar"))
+    printed("m_dis_sfp", diag[22], "m_dis,sfp")
+    printed("m_dis_sfbp", diag[23], "m_dis,sfbp")
+    printed("f_sfp_mev", diag[24], "f_sfp (meV)")
+    printed("f_sfbp_mev", diag[25], "f_sfbp (meV)")
+    printed("f_cf_mev", diag[26], "f_cf (meV)")
+    report.add(cmp.Check("f_cp", "exact", diag[27] == 0.0, repr(diag[27]), "0", "eq:Ebasal"))
+    printed("barrier_reduction_ev", diag[31], "largest reduction of the collapse barrier (eV)")
+    printed("rate_prefactor", diag[30], "rate prefactor nu_D 3h/(s~ b_pi) (1/s)")
+    printed("kappa_for_m_col_1000", kappa_1000[0], "kappa_p giving m*_col = 1000")
+    printed("kappa_for_m_col_200", kappa_200[0], "kappa_p giving m*_col = 200")
+    printed("m_bcol_at_kappa_low", gates_low[4], f"m*_bcol at kappa_p = {v1['kappa_for_m_col_1000']['printed']}")
+    printed("m_bcol_at_kappa_low_about", gates_low[4],
+            f"m*_bcol at kappa_p = {v1['kappa_for_m_col_1000']['printed']}, 'about 2700' (2 figures)",
+            "a reading chosen after the run")
+    printed("kappa_bcol_drop", kappa_flip[0], "kappa_p at which m*_bcol drops to the floor")
+    printed("large_size_deficit_sfp", diag[24] * 1e-3, "E^f_v - E^b_sfp at large sizes, f_sfp (eV)")
+    printed("large_size_deficit_sfbp", diag[25] * 1e-3, "E^f_v - E^b_sfbp at large sizes, f_sfbp (eV)")
+    printed("binding_sfp_10", energy10[3], "E^b_sfp at m = 10 (eV)", at)
+    printed("binding_cavity_10", rows[0][2][1], "E^b_cav at m = 10 (eV)")
+    printed("cavity_crossover", crossing_sfp[0], "size below which the cavity lies above the pyramid", at)
+    printed("cavity_crossover_about", crossing_sfp[0],
+            "size below which the cavity lies above the pyramid, 'about 1570' (3 figures)",
+            f"{at}; a reading chosen after the run")
+    floor = float(v1["nu_floor"])
+    i = 0
+    for t in (450.0, 573.0, 750.0):
+        for e in v1["kink_pair_energies"]:
+            rate = nus[i][0]
+            i += 1
+            tag = f"nu_above_floor_{t:.0f}K_{e}eV"
+            statement = "fig:collapse-573K" if t == 573.0 else "sec:S-basal"
+            check = report.add(cmp.Check(f"nu_t at the gate above 1e8 1/s at {t:.0f} K, 2H_k = {e} eV", "exceeds",
+                                         rate > floor, f"{rate:.3g}", f"> {floor:.0e}", f"eq:nu-col, {statement}"))
+            if tag in expected:
+                cmp.expect_failure(check, expected[tag])
+    for row, (energy, alpha, cavity) in zip(novc["rows"], rows):
+        m = row["m"]
+        for name, value, key in ((f"tab:S-novc E^b_cav, m = {m}", cavity[1], "binding_cavity"),
+                                 (f"tab:S-novc alpha_cav, m = {m}", cavity[2], "alpha_cavity"),
+                                 (f"tab:S-novc E^b_sfp, m = {m}", energy[3], "binding_sfp"),
+                                 (f"tab:S-novc alpha_sfp, m = {m}", alpha[0], "alpha_sfp")):
+            check = cmp.v1_printed(report, name, value, row[key], "tab:S-novc", at)
+            tag = f"novc_{key}_{m}"
+            if tag in expected:
+                cmp.expect_failure(check, expected[tag])
+    for row, (cav, sfp) in zip(novc["critical"], critical):
+        for kind, value in (("cavity", cav[0]), ("sfp", sfp[0])):
+            computed = "stable" if value < 0.0 else f"{value:.0f}"
+            report.add(cmp.Check(f"tab:S-novc critical size, {kind}, c^v = {row['cv']:.0e}", "exact (nearest integer)",
+                                 computed == str(row[kind]), computed, str(row[kind]), "tab:S-novc",
+                                 f"{value!r}" if value >= 0.0 else "no sign change in [1.5, 1e6]"))
+
+    # --- B08 (AIMMS's benchmark at its criteria)
+    b08 = case["b08"]
+    for t, position_ in (("col", 0), ("bcol", 4)):
+        report.add(cmp.Check(f"B08 m*_{t} at kappa_p = {kappa0}", f"abs {b08['gate_tolerance']}",
+                             abs(gates0[position_] - b08["gates"][t]) <= b08["gate_tolerance"], repr(gates0[position_]),
+                             repr(b08["gates"][t]), "eq:mstar, B08"))
+    for target, answer in ((1000, kappa_1000), (200, kappa_200)):
+        report.add(cmp.Check(f"B08 kappa_p giving m*_col = {target}", f"abs {b08['kappa_tolerance']}",
+                             abs(answer[0] - b08["kappa"][target]) <= b08["kappa_tolerance"], repr(answer[0]),
+                             repr(b08["kappa"][target]), "eq:mstar, B08"))
+    for i, state in enumerate(br.STATES):
+        report.add(cmp.Check(f"B08 f_{state} (meV)", f"abs {b08['fault_tolerance']}",
+                             abs(diag[24 + i] - b08["fault_mev"][state]) <= b08["fault_tolerance"], repr(diag[24 + i]),
+                             repr(b08["fault_mev"][state]), "eq:Ebasal, B08"))
+    # --- B09: the script's digits
+    b09 = case["b09"]
+    for row, (energy, alpha, cavity) in zip(novc["rows"], rows):
+        m = row["m"]
+        for kind, (eb, rate) in (("pyramid", (energy[3], alpha[0])), ("cavity", (cavity[1], cavity[2]))):
+            e_ref, a_ref = b09[kind][m]
+            ok = abs(eb - e_ref) <= b09["energy_tolerance"] and float(f"{rate:.{b09['rate_digits'] - 1}e}") == a_ref
+            report.add(cmp.Check(f"B09 {kind} m = {m}: E^b (eV), alpha (1/s)", "3 decimals, 3 figures", ok,
+                                 f"{eb:.4f}, {rate:.4g}", f"{e_ref}, {a_ref}", "eq:emission, tab:S-novc, B09"))
+
+    # --- B10: the rule against numpy's, the convergence by 16 nodes, 64 nodes against quadrature
+    from numpy.polynomial.hermite import hermgauss
+    rule_answers = take(len(rules))
+    worst_x, worst_w = 0.0, 0.0
+    for (_, n), answer in zip(rules, rule_answers):
+        x, w = np.array(answer[:n]), np.array(answer[n:])
+        xr, wr = hermgauss(n)
+        worst_x = max(worst_x, float(np.abs(x - xr).max()))
+        worst_w = max(worst_w, float(np.abs(w / wr - 1.0).max()))
+    b10s = case["b10"]
+    report.add(cmp.Check("B10 Gauss-Hermite rules against numpy's hermgauss (nodes abs, weights rel)",
+                         f"{b10s['rule_node_tolerance']:g}, {b10s['rule_weight_tolerance']:g}",
+                         worst_x <= b10s["rule_node_tolerance"] and worst_w <= b10s["rule_weight_tolerance"],
+                         f"{worst_x:.3g}, {worst_w:.3g}", "", "eq:S-em-moments, B10"))
+    family_answers = take(len(b10))
+    from scipy.integrate import quad
+    kt = 8.617333262e-5 * 573.0
+    worst16, worst_quad, recorded, index, worst16_at = 0.0, 0.0, [], 0, ""
+    nodes = b10s["nodes"]
+    for state in ("sfp", "sfbp"):
+        z, d = zd573[state]
+        for width in b10s["widths"] + b10s["recorded_widths"]:
+            for mean in b10s["mean_sizes"]:
+                runs = {k: family_answers[index + i] for i, k in enumerate(nodes)}
+                index += len(nodes)
+                ref = runs[64]
+                error16 = max(abs(runs[16][0] / ref[0] - 1.0), abs(runs[16][1] / ref[1] - 1.0))
+                s2 = math.log(width)
+                mu = math.log(mean) - 0.5 * s2
+                s = math.sqrt(s2)
+                weight = lambda y: math.exp(-(y - mu) ** 2 / (2.0 * s2)) / math.sqrt(2.0 * math.pi * s2)   # noqa: E731
+                alpha = lambda n_: independent_emission_rate(f, state, n_, f["kappa_p"], z, d, kt)   # noqa: E731
+                mean_q = quad(lambda y: alpha(math.exp(y)) * weight(y), mu - 12 * s, mu + 12 * s, limit=400,
+                              epsabs=0, epsrel=1e-12)[0]
+                weighted_q = quad(lambda y: math.exp(y) * alpha(math.exp(y)) * weight(y), mu - 12 * s, mu + 12 * s,
+                                  limit=400, epsabs=0, epsrel=1e-12)[0]
+                error_q = max(abs(ref[0] / mean_q - 1.0), abs(ref[1] / weighted_q - 1.0))
+                in_domain = width in b10s["widths"] and (width <= 1.3 or mean >= 50.0)
+                if in_domain:
+                    if error16 > worst16:
+                        worst16, worst16_at = error16, f"{state} Delta={width} m_bar={mean:g}"
+                    worst_quad = max(worst_quad, error_q)
+                else:
+                    recorded.append(f"{state} Delta={width} m={mean:g}: {error16:.1e}")
+    b10_check = report.add(cmp.Check("B10 averages, 16 against 64 nodes (Delta <= 1.3 at 10-2000, 1.5 at 50-2000)",
+                         f"rel {b10s['tolerance']:g}", worst16 <= b10s["tolerance"], f"worst {worst16:.3g} ({worst16_at})", "",
+                         "eq:S-em-moments, B10"))
+    cmp.expect_failure(b10_check, expected["b10_16_nodes"])
+    report.add(cmp.Check("B10 64 nodes against adaptive quadrature of eq:emission written anew", f"rel "
+                         f"{b10s['tolerance']:g}", worst_quad <= b10s["tolerance"], f"worst {worst_quad:.3g}", "",
+                         "eq:emission, eq:S-em-moments, B10"))
+    cmp.not_evaluated(report, "B10 16-node error outside the stated domain (recorded)", "B10",
+                      "; ".join(recorded[:6]) + ("; ..." if len(recorded) > 6 else ""))
+
+    # --- the dual derivatives against fourth-order central differences
+    dual_answers = take(len(duals))
+    stencil_answers = take(len(stencil))
+    worst, worst_at, index = 0.0, "", 0
+    for request, answer in zip(duals, dual_answers):
+        if request[0] == "energyd":
+            fm2, fm1, fp1, fp2 = (stencil_answers[index + k][2] for k in range(4))
+            index += 4
+            x = request[2]
+            numeric = (fm2 - 8.0 * fm1 + 8.0 * fp1 - fp2) / (12.0 * h * x)
+            error = abs(x * (answer[1] - numeric) / answer[0])
+            if error > worst:
+                worst, worst_at = error, f"{request[1]} m={x:g}"
+            continue
+        for i in range(3):
+            x = request[2 + i]
+            for j, column in ((0, 0), (1, 1), (2, 4)):         # <alpha>, <n alpha>, c^{v,eq} among family's outputs
+                fm2, fm1, fp1, fp2 = (stencil_answers[index + k][column] for k in range(4))
+                numeric = (fm2 - 8.0 * fm1 + 8.0 * fp1 - fp2) / (12.0 * h * x)
+                value = answer[4 * j]
+                error = abs(x * (answer[4 * j + 1 + i] - numeric) / value)
+                if error > worst:
+                    worst, worst_at = error, f"familyd {request[1]} m_bar={request[3] / request[2]:g} output {j} d/d{'ncq'[i]}"
+            index += 4
+    report.add(cmp.Check("dual derivatives against central differences", f"logarithmic error <= {der['tolerance']:g}",
+                         worst <= der["tolerance"], f"worst {worst:.3g} ({worst_at})", "",
+                         "eq:eps-sfp, eq:eps-loop, eq:S-em-moments"))
+
+    # --- identities: the split at nucleation, omega_c, the coalescence's moments
+    split_answers = take(3)
+    omega_answers = take(5)
+    coal_answers = take(2)
+    ok_split = all(a[0] + a[1] == 1e-3 or abs(a[0] + a[1] - 1e-3) <= 2e-19 for a in split_answers)
+    ok_split &= split_answers[0][1] == 0.0 and split_answers[2][0] == 0.0
+    report.add(cmp.Check("nucleation split (1 - zeta) eps_c + zeta eps_c = eps_c", "round-off", ok_split,
+                         str(split_answers), "", "eq:nuc, eq:basal-chain"))
+    radii = (0.0, 1e-10, f["lattice_c"] / 2.0, 1e-9, 1e-8)
+    ok_omega = all(a[0] == min(1.0, f["lattice_c"] / (2.0 * r)) if r > 0.0 else a[0] == 1.0
+                   for r, a in zip(radii, omega_answers)) and all(a[1] == a[0] / 6.0 for a in omega_answers)
+    report.add(cmp.Check("omega_c = min(1, c/2R_LL)/6", "exact", ok_omega,
+                         ", ".join(f"{a[1]:.4g}" for a in omega_answers), "", "eq:omega-c"))
+    n, c, q, rate, om = 1e-6, 1e-4, 1.5e-2, 3.0, 1.0 / 6.0
+    r = om * rate
+    a = coal_answers[0]
+    ok_coal = (a[0] == -2.0 * r * n and a[1] == -2.0 * r * c and a[2] == -2.0 * r * q and a[3] == r * n
+               and a[4] == r * 2.0 * c and a[5] == r * (2.0 * q + 2.0 * c * c / n) and a[1] + a[4] == 0.0
+               and all(x == 0.0 for x in coal_answers[1]))
+    report.add(cmp.Check("eq:coal-cp's increments; vacancy content conserved", "exact", ok_coal, str(a), "",
+                         "eq:coal-cp, eq:GG"))
+
+    # --- the redrawn figures: the author's scripts, run here
+    figures = out / "figures"
+    figures.mkdir(parents=True, exist_ok=True)
+    try:
+        import matplotlib  # noqa: F401
+        import scipy  # noqa: F401
+        printed_lines = []
+        for script in case["figures"]["scripts"]:
+            arguments = [sys.executable, str(ROOT / script)] + (["--outdir", str(figures)]
+                                                                 if script.endswith("basal_energies.py") else [])
+            result = subprocess.run(arguments, cwd=figures, capture_output=True, text=True)
+            if result.returncode != 0:
+                raise RuntimeError(f"{script} failed: {result.stderr[-400:]}")
+            if script.endswith("basal_energies.py"):
+                printed_lines = result.stdout.splitlines()
+        manuscript = (ROOT / case["figures"]["output"]).read_text(encoding="utf-8").splitlines()
+        differ = [i for i, (a_, b_) in enumerate(zip(printed_lines, manuscript)) if a_.rstrip() != b_.rstrip()]
+        differ += list(range(min(len(printed_lines), len(manuscript)), max(len(printed_lines), len(manuscript))))
+        report.add(cmp.Check("basal_energies.py prints the manuscript's basal_energies_output.txt", "exact (each line)",
+                             not differ, f"{len(differ)} of {len(manuscript)} lines differ", "0",
+                             "sec:S-basal-data, tab:S-novc", "; ".join(printed_lines[i] for i in differ[:3])))
+        drawn = [name for name in case["figures"]["drawn"] if (figures / name).is_file()]
+        report.add(cmp.Check("figures redrawn", "each file written", len(drawn) == len(case["figures"]["drawn"]),
+                             ", ".join(drawn), ", ".join(case["figures"]["drawn"]),
+                             "fig:basal-energies, fig:basal-binding, fig:collapse-573K", f"in {figures}"))
+    except ImportError as error:
+        cmp.not_evaluated(report, "figures redrawn", "fig:basal-energies, fig:basal-binding, fig:collapse-573K",
+                          f"the interpreter lacks {error.name}, which the author's scripts need")
+
+    # --- deferred and findings
+    for name, reason in case["deferred"].items():
+        cmp.not_evaluated(report, f"{name} (deferred to PR 5)", name, " ".join(reason.split()))
+    for finding in case["findings"]:
+        cmp.not_evaluated(report, "finding", "", " ".join(finding.split()))
+    for key, label in expected.items():
+        if not any(c.expected_failure and c.expected_failure == " ".join(label.split()) for c in report.checks):
+            raise RuntimeError(f"the expected failure {key} names no check")
+    report.manifest = manifest
+    return report
+
+
+#: The labels of PR 4's requests, for the report.
+PR04_LABELS = {"diag": "eq:Ebasal, eq:nu-col", "gates": "eq:mstar", "energy": "eq:Ebasal, eq:Lbasal, eq:S-Eb",
+               "trans": "eq:dEbasal", "rate": "eq:dg, eq:nu-col", "emit": "eq:emission", "cavity": "eq:Evc",
+               "rule": "eq:S-em-moments", "family": "eq:S-em-moments", "zd": "eq:Zsk, eq:Deff"}
+
+
+VALIDATIONS = {1: validate_pr01, 2: validate_pr02, 3: validate_pr03, 4: validate_pr04}
 
 
 def main() -> int:
