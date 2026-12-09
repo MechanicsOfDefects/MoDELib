@@ -1,0 +1,527 @@
+{
+ "values": "trial",
+ "provisional": true,
+ "parameter_set": "provisional, trial midpoints (parameters/trial_values.json), not frozen",
+ "note": "trial, replaced by the author's value or by step 5 (every entry below carries the same status)",
+ "provenance": {
+  "from_trial_file": [
+   "epsilon_a_shares",
+   "epsilon_a_v",
+   "epsilon_a_v_shares",
+   "homogeneous_nucleation_shares"
+  ],
+  "trial": true,
+  "overrides": [
+   "D_0",
+   "Delta_E_i",
+   "Delta_E_v",
+   "E_b_2i",
+   "E_b_3i",
+   "E_f_v",
+   "E_m_i_eff",
+   "E_m_v_eff",
+   "Q_a",
+   "Q_c",
+   "Q_dis",
+   "Q_rho",
+   "Z0_i",
+   "Z0_v",
+   "beta_IV",
+   "c_LL_a",
+   "c_LL_c",
+   "c_LN_a",
+   "c_LN_c",
+   "c_rho_N",
+   "chi",
+   "epsilon",
+   "epsilon_a",
+   "epsilon_c",
+   "f_keep",
+   "f_renuc",
+   "gamma_b",
+   "gamma_pi",
+   "k_dis_a",
+   "k_dis_c",
+   "k_rec_rho_N",
+   "k_sh",
+   "kappa_LL",
+   "kappa_LN",
+   "kappa_p",
+   "m_nuc_a",
+   "m_nuc_c",
+   "m_van",
+   "nu_van",
+   "r_t",
+   "rho_N_0",
+   "two_H_k",
+   "y_rho_N",
+   "zeta"
+  ],
+  "derived": "Omega, lambda_k, (b.n)_k, b_k, the partials b_b b_pi b_e, s_tilde, l_tilde and h from a and c; K_bar from mu and nu (derived_quantities); the collapse gates and m^min_cf, m^min_cp in the C++ (Parameters::finalize, read back by compiled_kinetics.basal_diagnostics)",
+  "from_fit_file": []
+ },
+ "constraint_violations": [],
+ "table_entries": {
+  "a": {
+   "value": 0.3232,
+   "source": "table"
+  },
+  "c": {
+   "value": 0.5147,
+   "source": "table"
+  },
+  "mu": {
+   "value": 34.0,
+   "source": "table"
+  },
+  "nu": {
+   "value": 0.33,
+   "source": "table"
+  },
+  "C_sfp": {
+   "value": 0.315,
+   "source": "table"
+  },
+  "C_sfbp": {
+   "value": 0.367,
+   "source": "table"
+  },
+  "gamma_b": {
+   "value": 147.0,
+   "source": "override"
+  },
+  "D_0": {
+   "value": 5.216e-07,
+   "source": "override"
+  },
+  "E_m_v_eff": {
+   "value": 1.2,
+   "source": "override"
+  },
+  "Delta_E_v": {
+   "value": 0.11,
+   "source": "override"
+  },
+  "E_m_i_eff": {
+   "value": 0.3104788378426354,
+   "source": "override"
+  },
+  "Delta_E_i": {
+   "value": 0.2770522961975598,
+   "source": "override"
+  },
+  "E_m_2i": {
+   "value": 0.759,
+   "source": "table"
+  },
+  "E_m_3i": {
+   "value": 0.759,
+   "source": "table"
+  },
+  "Delta_E_2i": {
+   "value": null,
+   "source": "table"
+  },
+  "Delta_E_3i": {
+   "value": null,
+   "source": "table"
+  },
+  "E_f_v": {
+   "value": 1.6,
+   "source": "override"
+  },
+  "a_mm": {
+   "value": {
+    "v+v": 0.0,
+    "v+i": 1.0,
+    "v+2i": 1.0,
+    "v+3i": 1.0,
+    "i+i": 1.0,
+    "i+2i": 1.0,
+    "i+3i": 1.0,
+    "2i+2i": 1.0,
+    "2i+3i": 1.0,
+    "3i+3i": 0.0
+   },
+   "source": "table"
+  },
+  "E_b_2i": {
+   "value": 0.957033,
+   "source": "override"
+  },
+  "E_b_3i": {
+   "value": 2.0,
+   "source": "override"
+  },
+  "epsilon": {
+   "value": 0.59999999995,
+   "source": "override"
+  },
+  "f_m": {
+   "value": {
+    "v": 0.995,
+    "i": 0.97789,
+    "2i": 0.005,
+    "3i": 0.0033333
+   },
+   "source": "table"
+  },
+  "epsilon_a": {
+   "value": 0.0004216897211733943,
+   "source": "override"
+  },
+  "epsilon_c": {
+   "value": 0.00010911581364036713,
+   "source": "override"
+  },
+  "zeta": {
+   "value": 0.000985918016850141,
+   "source": "override"
+  },
+  "m_nuc_a": {
+   "value": 72.6953575842082,
+   "source": "override"
+  },
+  "m_nuc_c": {
+   "value": 199.9943500638722,
+   "source": "override"
+  },
+  "Z0_v": {
+   "value": 1.1988477954117662,
+   "source": "override"
+  },
+  "Z0_i": {
+   "value": 1.4700661535671706,
+   "source": "override"
+  },
+  "Z_N": {
+   "value": null,
+   "source": "table"
+  },
+  "chi": {
+   "value": 1.206063268039002,
+   "source": "override"
+  },
+  "kappa_LL": {
+   "value": 8.0,
+   "source": "override"
+  },
+  "kappa_LN": {
+   "value": 1.0,
+   "source": "override"
+  },
+  "c_LL_a": {
+   "value": 9.99691680240421,
+   "source": "override"
+  },
+  "c_LL_c": {
+   "value": 1.055631439713297,
+   "source": "override"
+  },
+  "c_LN_a": {
+   "value": 7.299860023689667,
+   "source": "override"
+  },
+  "c_LN_c": {
+   "value": 0.7611964008932568,
+   "source": "override"
+  },
+  "c_rho_N": {
+   "value": 0.9645319469000673,
+   "source": "override"
+  },
+  "k_rec_rho_N": {
+   "value": 1.3880578401005559e-05,
+   "source": "override"
+  },
+  "rho_N_0": {
+   "value": 266978382438608.72,
+   "source": "override"
+  },
+  "m_van": {
+   "value": 34.67488672454134,
+   "source": "override"
+  },
+  "nu_van": {
+   "value": 1.011780185380484e-06,
+   "source": "override"
+  },
+  "kappa_p": {
+   "value": 0.6197113711541441,
+   "source": "override"
+  },
+  "gamma_pi": {
+   "value": 163.0,
+   "source": "override"
+  },
+  "nu_D": {
+   "value": 6060000000000.0,
+   "source": "table"
+  },
+  "two_H_k": {
+   "value": 0.5,
+   "source": "override"
+  },
+  "Q_a": {
+   "value": 0.9950647019347222,
+   "source": "override"
+  },
+  "Q_c": {
+   "value": 0.9999704997230813,
+   "source": "override"
+  },
+  "Q_rho": {
+   "value": 0.7642091262179279,
+   "source": "override"
+  },
+  "y_rho_N": {
+   "value": 1.9000369353020707e-08,
+   "source": "override"
+  },
+  "k_sh": {
+   "value": 0.0,
+   "source": "override"
+  },
+  "k_dis_a": {
+   "value": 0.0,
+   "source": "override"
+  },
+  "k_dis_c": {
+   "value": 0.0,
+   "source": "override"
+  },
+  "Q_dis": {
+   "value": 0.0,
+   "source": "override"
+  },
+  "f_renuc": {
+   "value": 0.0,
+   "source": "override"
+  },
+  "f_keep": {
+   "value": 1.0,
+   "source": "override"
+  },
+  "r_t": {
+   "value": 1.7713442275939637e-09,
+   "source": "override"
+  },
+  "beta_IV": {
+   "value": 1.0523271850733065,
+   "source": "override"
+  },
+  "epsilon_a_shares": {
+   "value": {
+    "a1": 0.3333333333333333,
+    "a2": 0.3333333333333333,
+    "a3": 0.3333333333333333
+   },
+   "source": "trial"
+  },
+  "epsilon_a_v": {
+   "value": "epsilon_a",
+   "source": "trial"
+  },
+  "epsilon_a_v_shares": {
+   "value": {
+    "a1v": 0.3333333333333333,
+    "a2v": 0.3333333333333333,
+    "a3v": 0.3333333333333333
+   },
+   "source": "trial"
+  },
+  "homogeneous_nucleation_shares": {
+   "value": {
+    "a1": 0.3333333333333333,
+    "a2": 0.3333333333333333,
+    "a3": 0.3333333333333333
+   },
+   "source": "trial"
+  }
+ },
+ "kernel_inputs_si": {
+  "omega": 2.3280779016291356e-29,
+  "lattice_a": 3.2320000000000003e-10,
+  "lattice_c": 5.147000000000001e-10,
+  "c_sfp": 0.315,
+  "c_sfbp": 0.367,
+  "lambda_a1": 1.51421708430022e-10,
+  "lambda_a2": 1.51421708430022e-10,
+  "lambda_a3": 1.51421708430022e-10,
+  "lambda_a1v": 1.51421708430022e-10,
+  "lambda_a2v": 1.51421708430022e-10,
+  "lambda_a3v": 1.51421708430022e-10,
+  "lambda_sfp": 4.570738233589844e-10,
+  "lambda_sfbp": 3.2320000000000003e-10,
+  "lambda_cf": 1.696921419466801e-10,
+  "lambda_cp": 1.199904642845677e-10,
+  "edge_component_a1": 3.2320000000000003e-10,
+  "edge_component_a2": 3.2320000000000003e-10,
+  "edge_component_a3": 3.2320000000000003e-10,
+  "edge_component_a1v": 3.2320000000000003e-10,
+  "edge_component_a2v": 3.2320000000000003e-10,
+  "edge_component_a3v": 3.2320000000000003e-10,
+  "edge_component_sfp": 0.0,
+  "edge_component_sfbp": 0.0,
+  "edge_component_cf": 2.5735000000000005e-10,
+  "edge_component_cp": 5.147000000000001e-10,
+  "burgers_a1": 3.2320000000000003e-10,
+  "burgers_a2": 3.2320000000000003e-10,
+  "burgers_a3": 3.2320000000000003e-10,
+  "burgers_a1v": 3.2320000000000003e-10,
+  "burgers_a2v": 3.2320000000000003e-10,
+  "burgers_a3v": 3.2320000000000003e-10,
+  "burgers_sfp": 0.0,
+  "burgers_sfbp": 0.0,
+  "burgers_cf": 3.1788116621362354e-10,
+  "burgers_cp": 5.147000000000001e-10,
+  "fault_energy_a1": 0.0,
+  "fault_energy_a2": 0.0,
+  "fault_energy_a3": 0.0,
+  "fault_energy_a1v": 0.0,
+  "fault_energy_a2v": 0.0,
+  "fault_energy_a3v": 0.0,
+  "fault_energy_sfp": 0.0,
+  "fault_energy_sfbp": 0.0,
+  "fault_energy_cf": 0.147,
+  "fault_energy_cp": 0.0,
+  "line_energy_prefactor": 50746268656.71642,
+  "d0": 5.216e-07,
+  "migration_energy_v": 1.2,
+  "migration_energy_i": 0.3104788378426354,
+  "migration_energy_2i": 0.3104788378426354,
+  "migration_energy_3i": 0.3104788378426354,
+  "migration_split_v": 0.11,
+  "migration_split_i": 0.2770522961975598,
+  "migration_split_2i": 0.2770522961975598,
+  "migration_split_3i": 0.2770522961975598,
+  "e_f_v": 1.6,
+  "a_v_i": 1.0,
+  "a_v_2i": 1.0,
+  "a_v_3i": 1.0,
+  "a_i_i": 1.0,
+  "a_i_2i": 1.0,
+  "a_i_3i": 1.0,
+  "a_2i_2i": 1.0,
+  "a_2i_3i": 1.0,
+  "e_b_2i": 0.957033,
+  "e_b_3i": 2.0,
+  "epsilon": 0.59999999995,
+  "cascade_share_v": 0.995,
+  "cascade_share_i": 0.97789,
+  "cascade_share_2i": 0.005,
+  "cascade_share_3i": 0.0033333,
+  "cascade_partition_a1": 0.00014056324039113144,
+  "cascade_partition_a2": 0.00014056324039113144,
+  "cascade_partition_a3": 0.00014056324039113144,
+  "cascade_partition_a1v": 0.00014056324039113144,
+  "cascade_partition_a2v": 0.00014056324039113144,
+  "cascade_partition_a3v": 0.00014056324039113144,
+  "cascade_partition_sfp": 0.00010900823439377583,
+  "cascade_partition_sfbp": 1.0757924659130033e-07,
+  "cascade_partition_cf": 0.0,
+  "cascade_partition_cp": 0.0,
+  "reference_temperature": 573.0,
+  "partition_reference_a": 0.0004216897211733943,
+  "partition_reference_c": 0.00010911581364036713,
+  "partition_maximum_a": 0.05,
+  "partition_maximum_c": 0.02,
+  "activation_energy_a": 0.9950647019347222,
+  "activation_energy_c": 0.9999704997230813,
+  "m_nuc_a": 72.6953575842082,
+  "m_nuc_c": 199.9943500638722,
+  "homogeneous_share_a1": 0.3333333333333333,
+  "homogeneous_share_a2": 0.3333333333333333,
+  "homogeneous_share_a3": 0.3333333333333333,
+  "homogeneous_share_a1v": 0.0,
+  "homogeneous_share_a2v": 0.0,
+  "homogeneous_share_a3v": 0.0,
+  "homogeneous_share_sfp": 0.0,
+  "homogeneous_share_sfbp": 0.0,
+  "homogeneous_share_cf": 0.0,
+  "homogeneous_share_cp": 0.0,
+  "z0_v": 1.1988477954117662,
+  "z0_i": 1.4700661535671706,
+  "z_n": 1.4700661535671706,
+  "chi": 1.206063268039002,
+  "kappa_ll": 8.0,
+  "kappa_ln": 1.0,
+  "c_ll_a1": 9.99691680240421,
+  "c_ll_a2": 9.99691680240421,
+  "c_ll_a3": 9.99691680240421,
+  "c_ll_a1v": 9.99691680240421,
+  "c_ll_a2v": 9.99691680240421,
+  "c_ll_a3v": 9.99691680240421,
+  "c_ll_sfp": 1.055631439713297,
+  "c_ll_sfbp": 1.055631439713297,
+  "c_ll_cf": 1.055631439713297,
+  "c_ll_cp": 1.055631439713297,
+  "c_ln_a1": 7.299860023689667,
+  "c_ln_a2": 7.299860023689667,
+  "c_ln_a3": 7.299860023689667,
+  "c_ln_a1v": 7.299860023689667,
+  "c_ln_a2v": 7.299860023689667,
+  "c_ln_a3v": 7.299860023689667,
+  "c_ln_sfp": 0.7611964008932568,
+  "c_ln_sfbp": 0.7611964008932568,
+  "c_ln_cf": 0.7611964008932568,
+  "c_ln_cp": 0.7611964008932568,
+  "c_rho_n": 0.9645319469000673,
+  "k_rec_rho_n": 1.3880578401005559e-05,
+  "rho_n_0": 266978382438608.72,
+  "activation_energy_rho_n": 0.7642091262179279,
+  "y_rho_n": 1.9000369353020707e-08,
+  "m_van": 34.67488672454134,
+  "nu_van": 1.011780185380484e-06,
+  "m_min_interstitial": 4.0,
+  "m_min_vacancy": 2.0,
+  "kappa_p": 0.6197113711541441,
+  "gamma_pi": 0.163,
+  "b_b": 1.0506269755087517e-10,
+  "b_pi": 1.81973930138358e-10,
+  "b_e": 1.81973930138358e-10,
+  "s_tilde": 0.604253043799625,
+  "l_tilde": 0.7842969724161323,
+  "ledge_height": 2.9294187563405824e-10,
+  "debye_frequency": 6060000000000.0,
+  "kink_pair_energy": 0.5,
+  "shear_modulus": 34000000000.0,
+  "k_shadow": 0.0,
+  "k_dis_a1": 0.0,
+  "k_dis_a2": 0.0,
+  "k_dis_a3": 0.0,
+  "k_dis_a1v": 0.0,
+  "k_dis_a2v": 0.0,
+  "k_dis_a3v": 0.0,
+  "k_dis_sfp": 0.0,
+  "k_dis_sfbp": 0.0,
+  "k_dis_cf": 0.0,
+  "k_dis_cp": 0.0,
+  "activation_energy_k_dis": 0.0,
+  "renucleated_fraction": 0.0,
+  "retained_content_fraction": 1.0,
+  "r_trap": 1.7713442275939637e-09,
+  "nature_asymmetry": 1.0523271850733065
+ },
+ "derived_by_the_kernels": {
+  "m_min": {
+   "a1": 4.0,
+   "a2": 4.0,
+   "a3": 4.0,
+   "a1v": 2.0,
+   "a2v": 2.0,
+   "a3v": 2.0,
+   "sfp": 2.0,
+   "sfbp": 2.0,
+   "cf": 210.21614292785512,
+   "cp": 2.0
+  },
+  "m_col_star": 210.21614292785512,
+  "m_bcol_star": 2.0,
+  "m_coal_star": 2.0,
+  "m_dis": {
+   "sfp": 34.72774123389821,
+   "sfbp": 69.45548246779641
+  }
+ }
+}
