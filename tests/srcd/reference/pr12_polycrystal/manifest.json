@@ -1,0 +1,50 @@
+{
+ "aimms_commit": "908940e",
+ "case": "pr12_polycrystal",
+ "files": {
+  "arrays.npz": "6859740c6e92d59271cd65d113b507206aac48585531202cb5bd5c726a13d590",
+  "values.json": "970a14087b8ffd50b079f8b1347e1b3633bce2a921dc2c58eeceb1ba5fd0428e"
+ },
+ "numpy": "2.3.5",
+ "python": "3.14.3",
+ "sources": {
+  "checkpoints": {
+   "checkpoint_00001.arrows": "68cbc770e054904663690d430fb49ea78e69ac9d35d769a141bd5bf99a22058c",
+   "checkpoint_00002.arrows": "3b3161380d913f23c89153136484afb4cfc37912b8a261f0aa63f92071ac89c3",
+   "checkpoint_00003.arrows": "bf256dbcda0e7b2dca7089dd8919ee7cc5424eb9a7ea95dee4559d3de3959219",
+   "checkpoint_00004.arrows": "3238c22bbf3d8a70b58620540405130f2be23db8a4e8f210486ad1ca8cf4fbd6",
+   "checkpoint_00005.arrows": "da7e488776ab154563f2bb85428b05b7421b92a0ebe7033a27f2f94a6ce79e8d",
+   "checkpoint_00006.arrows": "52075715179bed280a140b02bfc9828343dc855fd59d27c17b89e1c7b70e7e3e",
+   "checkpoint_00007.arrows": "2564f3b0367517bf9863984f9f36109c6f2e09a835132c1e7bc77d63eb69976a",
+   "checkpoint_00008.arrows": "e6dc5e46a2c3a640427524482cc59eedafd62df78d77a5ee2effd0662263d273",
+   "checkpoint_00009.arrows": "030bace6e3c976207b62a4040d7685be7987ae9388323200a18faabe10e3a5bc",
+   "checkpoint_00010.arrows": "e07b1a8a2f3b28c2b974550b36f05bde94e953f14eb430ff6b34405677771060",
+   "checkpoint_00011.arrows": "0b83541722a61fad2b4e7b6f5ba84d75bc4c3089f3f8fb1908c540ecc703aeb2",
+   "checkpoint_00012.arrows": "eea5b0c8f8314c890f0834321fbeebd6f7f93c5533b9e954baaa3cb636251eb0",
+   "checkpoint_00013.arrows": "b6363a2b5e655e8c6dae0d29b4fadf0b90d5bf75d4d44f5d0dc0b45672ce62c5",
+   "checkpoint_00014.arrows": "fa010dee3f42b1aa0b7f99f4e572559063164a7ae7725196aa22964b6920d0c0",
+   "checkpoint_00015.arrows": "73ddc427a75688f1c710cb626ed5dcb8f2b8ee362f4f5d258a682a01a587c6e7",
+   "checkpoint_00016.arrows": "3551d35bdd190d9dd23c436c28e9549161767db882072cff45168c38553fcbb5",
+   "checkpoint_00017.arrows": "b121ee0b153664d5f964be87c29b7ce7b72a150049f59bd03f1add0426328b8c",
+   "checkpoint_00018.arrows": "e4ae18e27a810250995bfe1549ca526d8cba7e7c5df6372621ffe1a152f57655"
+  },
+  "loop_distribution.json": "646746d2ca399c1532825b0de58f9892510f9b7b44b4bbed3d47266063fe7116",
+  "mesh": {
+   "file": "polycrystal_grown_16g_L500nm_t1_ratio8_f5nm_f10nm_l4_far50_d33_k2_seed0_periodic_plateau_saturation.msh",
+   "sha256": "8f020615c111c85e2949b84235d02074f1ae12ae9f3f45d661e85e9aceb756a8"
+  },
+  "mesh.npz": "568af265d643004568e6d944bad44c1019cf8b9f6e0dd6c56b06d61f087034f3",
+  "parameters_used.json": "af65d23ccb0c20a3ea0ee3ad0da955ba9e84feac5ac6a473ebbbcc2de45838bb",
+  "provenance.json": "39a1c084ec439b304e653e3ec20a5b793b7f4b99922e60e72f15cd94b738fdac",
+  "run": "20261202_171251_af2cef4_stage_m_harte_0p5um_16g_to30dpa",
+  "state_out": {
+   "arrays": "nodes_m (n, 3), values (n, 43): the 30 dpa checkpoint's nodes in the run's order",
+   "checkpoint": "checkpoint_00018.arrows",
+   "file": "aimms_polycrystal_30dpa.npz",
+   "sha256": "9682f6de45cce4cf29913f28c4e9f36ff383bd1a5bc66b7d8d1b24cc52c0deae"
+  },
+  "summary.json": "b87ed2a3c6ab808decc3486d0c69c90ecd6d945b6bd0312c2eff780309c5633d",
+  "trajectory.npz": "9f74151c888fe03aaa072d804b6f8b3a7de47dfb8a18db032c634ad019308c09"
+ },
+ "written_by": "python/srcd/validation/export_aimms_references.py"
+}

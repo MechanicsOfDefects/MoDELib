@@ -23,6 +23,7 @@ project of the zircaloy SRCD manuscript, `srcd_migration_plan/srcd_migration_pla
 | `validation/kinetics_requests.py` | PR 5's request set: admissible states under six option sets, basal-active, dissolving and small-vacancy-loop states, the run states, B04's seed (one list, read by the exporter and the validator; the bundle holds its SHA-256). |
 | `meshes/crystal_meshes.py` | The meshes of a single crystal (`sec:S-mesh`, `eq:mesh-size`): the graded cube by Gmsh's Python wheel (run as a script, never linked; Delaunay, seed 0, one thread) with the delivered face size held to 3 %, and the tensor cube (Kuhn's six tetrahedra a box). `python3 crystal_meshes.py graded|tensor ... --out DIR`. |
 | `meshes/polycrystal_meshes.py` | The grown polycrystal's mesh from its record (the periodic power diagram of its seeds and weights, regularized, the grains' polyhedra, Gmsh's size fields). `python3 polycrystal_meshes.py --record JSON --out DIR`. |
+| `figures/polycrystal_figures.py` | The seven figures of `sec:results-polycrystal` drawn from MoDELib's polycrystal run (matplotlib's Agg canvas); called by PR 12's full validation. |
 | `validation/export_aimms_references.py` | Writes the AIMMS reference bundles from an export of AIMMS at the pinned commit and the run records. Used by the author, who has AIMMS; run it with an interpreter on which AIMMS is not installed (`python3 -I`). |
 
 ## Building and validating
@@ -104,6 +105,17 @@ is ordered. The quick level realizes the committed 100 nm cube's state at 30 dpa
 `SRCD_PR11_AIMMS_STATE` (AIMMS's 600 nm state at 30 dpa, which the exporter writes beside the bundle) it compares with
 AIMMS's realization: the counts exactly, the positions and radii by two-sample Kolmogorov-Smirnov tests at 5 % family-wise (Bonferroni over the 16 tests).
 
+### PR 12: the polycrystal
+
+`SRCDMarch`'s `rotations PATH` line (per grain `REGION r11 ... r33`, the crystal-to-sample rotation of the mesh record)
+rotates each grain's diffusion tensors and loop frames; every grain boundary is absorbing; `distance_check no` skips the
+check of the distance index against the loop over every triangle (minutes on the 1.24 million nodes). The quick level
+marches the 16-grain periodic cell (`sec:results-polycrystal`) to its first snapshot and realizes AIMMS's state at 30
+dpa (`SRCD_PR12_AIMMS_STATE`); the full level marches it to 30 dpa (AIMMS took 6.4 h on 20 threads), measures and
+realizes its states, checks the section's numbers and draws the seven figures (`figures/polycrystal_figures.py`).
+`SRCD_PR12_RUN` names a march already made by the case's block. AIMMS's record is read twice: the bundle's numbers are
+checked against the text by the same arithmetic, so every reading of the text is held to what AIMMS computed.
+
 ## The parameter file
 
 ```
@@ -140,7 +152,7 @@ refined calculation of the text, read from its record only), `--meshes DIR` (the
 `--run` names the reported 100 nm run (`20261202_002010_65d257a_..._compact_nsub2`). The case marches the run again with
 AIMMS's driver at the run's tolerances and ten times tighter, and reads the nodal states of both records from their
 checkpoints for the table's visible entries.
-For `pr10_crystal_size` `--run` names the 100 nm run; the four other runs of `tab:zry2-crystal-size` are read from beside it, with the size study's `comparison.json`. For `pr11_loop_realization` add `--meshes DIR` and `--state-out FILE` (AIMMS's 600 nm state at 30 dpa, written outside the repository for the validation's V2).
+For `pr10_crystal_size` `--run` names the 100 nm run; the four other runs of `tab:zry2-crystal-size` are read from beside it, with the size study's `comparison.json`. For `pr11_loop_realization` add `--meshes DIR` and `--state-out FILE` (AIMMS's 600 nm state at 30 dpa, written outside the repository for the validation's V2). For `pr12_polycrystal` add `--meshes DIR` and `--state-out FILE`; `--run` names the polycrystal's record (`20261202_171251_af2cef4_stage_m_harte_0p5um_16g_to30dpa`, accepted by `RUN_EXCEPTIONS`), whose 18 checkpoints are read with the arithmetic of AIMMS's figure scripts.
 For `pr06_mean_field` add `--surrogate-module PATH`: AIMMS's compiled `zircaloy_surrogate_kernels`, built from the same
 export into `AIMMS_CACHE` (the script refuses a module built from another source folder, or one that AIMMS's
 `compiled_surrogate` would not load); `--run` names the mean-field run of `tab:zry2-crystal-size`

@@ -3365,6 +3365,426 @@ def validate_pr11(case: dict, build: Path, references: Path, out: Path, level: s
     return report
 
 
+# PR 12: the polycrystal (migration plan, PR 12: sec:results-polycrystal, fig:pc-mesh, fig:pc-cut-ci, fig:pc-cut-a,
+# fig:pc-gb-1, fig:pc-gb-2, fig:pc-sizedist, fig:pc-loops). The manuscript is Zr_SRCD_v7.tex at Overleaf commit 915565e.
+#
+# MoDELib side: SRCDMarch with `rotations` (each grain's crystal-to-sample rotation, the diffusion tensors and the loops'
+# orientations rotated per grain, SRCDReactionDiffusion), the grain boundaries absorbing (SRCDMeshes.h), `layer` and
+# `profiles` (the interior means and the 40-bin profiles against the distance to the nearest grain boundary,
+# include/SRCD/SRCDSizeMeasures.h) and the kinds `measures` and `realize` of PRs 10 and 11. The numbers are formed by
+# polycrystal_numbers below with the arithmetic of AIMMS's manuscript_results_figures.py and boundary_profiles.py.
+
+def parse_polycrystal_march(path: Path) -> dict:
+    """SRCDMarch's march with `layer` and `profiles`: per run its counts and per snapshot its dose, the 43 volume means,
+    the interior's volume fraction and means and the profiles (edges, weight, raw and clipped bin means, 43 x BINS)."""
+    runs, current = {}, None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        w = line.split()
+        if not w:
+            continue
+        if w[0] == "run":
+            current = runs.setdefault(w[1], {"failed": "", "snapshots": []})
+        elif w[0] == "end":
+            current = None
+        elif w[0] == "failed":
+            current["failed"] = line[len("failed "):]
+        elif w[0] == "nodes":
+            current.update({w[k]: int(w[k + 1]) for k in range(0, len(w), 2)})
+        elif w[0] == "snapshot":
+            current["snapshots"].append({"index": int(w[1]), "dose": float(w[2]), "raw": {}, "clipped": {}})
+        elif w[0] in ("means", "visible"):
+            current["snapshots"][-1][w[0]] = np.array([float(x) for x in w[1:]])
+        elif w[0] == "interior_means":
+            current["snapshots"][-1]["interior_fraction"] = float(w[1])
+            current["snapshots"][-1]["interior_means"] = np.array([float(x) for x in w[2:]])
+        elif w[0] in ("profile_edges", "profile_weight"):
+            current["snapshots"][-1][w[0]] = np.array([float(x) for x in w[1:]])
+        elif w[0] in ("profile_raw", "profile_clipped"):
+            current["snapshots"][-1][w[0][len("profile_"):]][int(w[1])] = np.array([float(x) for x in w[2:]])
+        elif w[0] in ("mean_magnitudes", "habits", "substeps"):
+            continue
+        elif current is not None:
+            current[w[0]] = [float(x) for x in w[1:]]
+    for run in runs.values():
+        for s in run["snapshots"]:
+            for kind in ("raw", "clipped"):
+                s[kind] = np.array([s[kind][e] for e in sorted(s[kind])]).T if s[kind] else None
+    return runs
+
+
+def polycrystal_numbers(doses, interior_means, profile_raw, profile_clipped, edges, mixtures, info: dict,
+                        loops: dict | None = None) -> dict:
+    """The numbers of sec:results-polycrystal from one run's measures, by the arithmetic of AIMMS's figure scripts:
+    interior means (d > 50 nm) per snapshot (43 entries), the profiles' bin means per snapshot (BINS x 43, the clipped
+    ones max(y, 0)), eq:mixture of a1, a1v, cf, cp at the size doses (rows lower edge, upper edge, density, ...), and
+    the realized loops' statistics. Densities are n / Omega; a diameter is 2 lambda sqrt(c / n) of the means (lambda
+    sqrt(c / n) for a pyramid), absent where n < the family floor or c < n."""
+    doses = np.asarray(doses, float)
+    omega, lam, floor = float(info["omega"]), info["lambda"], float(info["family_floor"])
+    pyramids = set(info["pyramid_families"])
+    n_of = lambda f: info["moment_index"][f]["n"]  # noqa: E731
+    c_of = lambda f: info["moment_index"][f]["c"]  # noqa: E731
+
+    def at(dose):
+        return int(np.argmin(np.abs(np.log10(doses) - math.log10(dose))))
+
+    def diameter(n, c, f):
+        n, c = np.asarray(n, float), np.asarray(c, float)
+        present = (n >= floor) & (c >= n)
+        m = np.where(present, c / np.where(present, n, 1.0), np.nan)
+        return (1.0 if f in pyramids else 2.0) * float(lam[f]) * np.sqrt(m) * 1e9
+
+    centers = 0.5 * (np.asarray(edges[:-1]) + np.asarray(edges[1:])) * 1e9
+    out = {"bin_centers_nm": centers}
+    v, i = info["mobile_index"]["v"], info["mobile_index"]["i"]
+    for d in (1e-4, 1.0, 30.0):
+        out[f"c_v {d:g}"] = interior_means[at(d)][v]
+        out[f"c_i {d:g}"] = interior_means[at(d)][i]
+    rho = info["rho_N_index"]
+    out["rho_N first"] = interior_means[0][rho]
+    out["rho_N 0.01"] = interior_means[at(1e-2)][rho]
+    out["rho_N from 0.1"] = np.array([m[rho] for d, m in zip(doses, interior_means) if d >= 0.1 * (1 - 1e-9)])
+    k30 = at(30.0)
+    density = lambda k, f: profile_clipped[k][:, n_of(f)] / omega  # noqa: E731
+    a1 = density(k30, "a1")
+    peak = int(np.argmax(a1))
+    out["a1 peak density"], out["a1 peak at"] = float(a1[peak]), float(centers[peak])
+    beyond = centers > 50.0                                       # "the mean beyond 50 nm": the curve's bins, unweighted
+    out["a1 mean of the bins beyond 50 nm"] = float(a1[beyond].mean())
+    out["a1 peak over the bins beyond 50 nm"] = out["a1 peak density"] / out["a1 mean of the bins beyond 50 nm"]
+    out["a1 diameter at the boundary"] = float(diameter(profile_raw[k30][0, n_of("a1")], profile_raw[k30][0, c_of("a1")], "a1"))
+    cf = diameter(profile_raw[k30][:, n_of("cf")], profile_raw[k30][:, c_of("cf")], "cf")
+    out["cf diameter at the boundary"] = float(cf[0])
+    for x in (43.0, 148.0):
+        j = int(np.argmin(np.abs(centers - x)))
+        out[f"cf diameter at {x:g} nm"], out[f"cf bin at {x:g} nm"] = float(cf[j]), float(centers[j])
+    sfp = density(k30, "sfp")
+    out["sfp density first bin"], out["sfp first bin upper edge"] = float(sfp[0]), float(edges[1] * 1e9)
+    out["sfp density second bin"], out["sfp second bin"] = float(sfp[1]), float(centers[1])
+    out["sfp mean of the bins beyond 50 nm"] = float(sfp[beyond].mean())
+    out["sfp density first bin 1"] = float(density(at(1.0), "sfp")[0])
+    out["sfp first bin from 10"] = np.array([density(k, "sfp")[0] for k, d in enumerate(doses) if d >= 10.0 * (1 - 1e-9)])
+    for f in ("a1", "a1v", "cf", "cp"):
+        for d in (1.0, 30.0):
+            k = at(d)
+            out[f"{f} interior diameter {d:g}"] = float(diameter(interior_means[k][n_of(f)], interior_means[k][c_of(f)], f))
+    for (dose, f), rows in mixtures.items():
+        lo, hi, dens = (np.asarray(rows[j], float) for j in range(3))
+        per_nm = dens / ((hi - lo) * 1e9)
+        out[f"{f} peak {dose:g}"] = float(0.5 * (lo + hi)[int(np.argmax(per_nm))] * 1e9) if per_nm.size else math.nan
+    if loops is not None:
+        out["interstitial prismatic loops"] = sum(int(loops[f]["count"]) for f in ("a1", "a2", "a3"))
+        out["vacancy prismatic loops"] = sum(int(loops[f]["count"]) for f in ("a1v", "a2v", "a3v"))
+        out["faulted basal loops"] = int(loops["cf"]["count"])
+        out["perfect basal loops"] = int(loops["cp"]["count"])
+        out["perfect basal expected"] = float(loops["cp"].get("expected", loops["cp"].get("expected_count")))
+    return out
+
+
+def validate_pr12(case: dict, build: Path, references: Path, out: Path, level: str = "quick") -> cmp.Report:
+    import os
+    import platform
+    from scipy.spatial import cKDTree
+    from scipy.stats import ks_2samp
+
+    report = cmp.Report(pr=12)
+    manifest, A, values = load_bundle(references / case["bundle"])
+    seed_values = json.loads((references / "pr08_fast_step" / "values.json").read_text(encoding="utf-8"))
+    nine = json.loads((references / "pr09_march" / "values.json").read_text(encoding="utf-8"))
+    parameter_file = ROOT / case["parameter_file"]
+    f = read_parameter_file(parameter_file)
+    expected = case.get("expected_failures", {}) or {}
+    executable = build / case["executable"]
+    scale, threads = float(case["mesh_scale_m"]), int(case.get("threads", 0))
+    run_dir = out / "run"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    label = "sec:results-polycrystal"
+    tol = np.array(case["v2_relative_tolerance"]["means"])
+
+    def declared(check: cmp.Check, tag: str) -> cmp.Check:
+        if tag in expected:
+            cmp.expect_failure(check, expected[tag])
+        return check
+
+    specimen = seed_values["specimen"]
+    conditions = [float(seed_values["temperature_k"]), float(seed_values["dose_rate_dpa_s"]),
+                  f["network_density_multiplier"], f["prismatic_cascade_partition"], specimen["prismatic_nucleus_size"], 0.0]
+    rerun = nine["rerun"]["settings"]
+    slow = [rerun["slow"]["rtol"], rerun["slow"]["atol"], int(rerun["slow"]["max_steps"])]
+    fast = [rerun["fast"]["tolerance"], rerun["fast"]["forcing_first"], rerun["fast"]["forcing_factor"],
+            rerun["fast"]["forcing_floor"]]
+    march = [2, 1, 0.1, 1e-8, threads, "warm"]
+    doses = [float(d) for d in np.load(references / "pr09_march" / "arrays.npz")["doses_dpa"][1:]]
+    words = lambda xs: " ".join(x if isinstance(x, str) else repr(x) for x in xs)  # noqa: E731
+
+    # --- the mesh (the reported file, PR 7) and the grains' rotations from its record
+    folders = [Path(os.environ[case["meshes_environment"]])] if os.environ.get(case["meshes_environment"]) else []
+    found = [d / f"{case['mesh']}.msh" for d in folders if (d / f"{case['mesh']}.msh").exists()]
+    mesh = found[0] if found and sha256(found[0]) == values_mesh_sha(manifest) else None
+    report.add(cmp.Check("the reported polycrystal mesh is found and is the file AIMMS's run read", "SHA-256 equal",
+                         mesh is not None, str(mesh) if mesh else "missing or different", "found", "sec:S-mesh",
+                         f"set {case['meshes_environment']} to a folder holding it and its record (PR 7)"))
+    if mesh is None:
+        report.manifest = manifest
+        return report
+    grains = json.loads(mesh.with_suffix(".json").read_text(encoding="utf-8"))["grains"]
+    rotations = run_dir / "rotations.txt"
+    rotations.write_text("".join(f"{int(g['id'])} " + " ".join(repr(float(x)) for x in np.ravel(g["rotation"])) + "\n"
+                                 for g in grains), encoding="utf-8", newline="\n")
+    extra = [f"rotations {rotations.as_posix()}", "distance_check no"]
+
+    # --- the march: quick to the first snapshot, full to 30 dpa with the states the measures read (or reused)
+    wanted = doses if level == "full" else doses[:1]
+    state_doses = sorted(set(case["field_doses"]) | set(case["size_doses"])) if level == "full" else []
+    lines = march_block("polycrystal", mesh, scale, "absorbing", conditions, march, slow, fast, wanted,
+                        checkpoints=level == "full", states=state_doses or None)
+    lines[-1:-1] = [f"layer {float(case['layer_nm'])!r}", f"profiles {int(case['profile_bins'])}"] + extra
+    folder = run_dir / "march"
+    reuse = Path(os.environ[case["reuse_environment"]]) if os.environ.get(case["reuse_environment"]) else None
+    reused = None
+    if reuse is not None and (reuse / "case.txt").exists() and (reuse / "march.txt").exists():
+        theirs = (reuse / "case.txt").read_text(encoding="utf-8").splitlines()
+        drop = lambda ls: [x for x in comparable(ls) if not x.startswith(("rotations", "profiles"))]  # noqa: E731
+        if drop(theirs) == drop(lines):
+            folder, reused = reuse, {"folder": str(reuse), "case_sha256": sha256(reuse / "case.txt")}
+    if reused is None:
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "case.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+        run_case([executable, parameter_file, folder / "case.txt", folder / "march"], folder,
+                 {"case": folder / "case.txt", "parameter_file": parameter_file, "mesh": mesh, "rotations": rotations})
+    M = parse_polycrystal_march(folder / "march.txt")["polycrystal"]
+    snaps = M["snapshots"]
+    report.add(cmp.Check("the polycrystal's march completes", "completes, no node failed",
+                         not M["failed"] and not any(M.get("slow_failed", [0])) and len(snaps) == len(wanted),
+                         M["failed"] or f"{len(snaps)} snapshots, {M.get('nodes')} nodes, wall "
+                         f"{M.get('wall_s', [float('nan')])[0]:.0f} s on {int(M.get('threads', [0])[0])} threads"
+                         + (f" (reused from {reused['folder']})" if reused else ""), "completes", "sec:S-robust"))
+    report.add(cmp.Check("the polycrystal's nodes are AIMMS's", "equal count", M.get("nodes") == values["nodes"],
+                         f"{M.get('nodes')} against {values['nodes']}", str(values["nodes"]), "sec:S-mesh"))
+    if M["failed"] or not snaps:
+        report.manifest = manifest
+        return report
+    printed = case["printed"]
+    fraction = snaps[0]["interior_fraction"]
+    declared(cmp.v1_printed(report, "the polycrystal's volume farther than 50 nm from a grain boundary (%)",
+                            100.0 * fraction, printed["interior_percent"], label), "interior_percent")
+    declared(cmp.v1_printed(report, "the interior network density at the first output dose (m^-2)",
+                            snaps[0]["interior_means"][values["rho_N_index"]], printed["rho_N first"], label), "rho_N first")
+
+    # --- V2: the interior means and the profiles against AIMMS's record, per snapshot, to PR 9's tolerance
+    mine_means = np.array([s["interior_means"] for s in snaps])
+    theirs_means = A["interior_means"][:len(snaps)]
+    keep = np.abs(theirs_means) > 0.0
+    rel = np.where(keep, np.abs(mine_means - theirs_means) / np.where(keep, np.abs(theirs_means), 1.0),
+                   np.where(mine_means == 0, 0.0, np.inf))
+    ratio = rel.max(axis=0) / tol
+    report.add(declared(cmp.Check(
+        f"V2: the interior (d > 50 nm) volume means (43 entries) at {len(snaps)} doses against AIMMS's record",
+        "V2: max |q_M - q_A| / |q_A| <= PR 9's measured tolerance, per quantity", bool(np.all(ratio <= 1.0)),
+        f"max ratio {float(ratio.max()):.3g} (quantity {int(np.argmax(ratio))}), {int(np.sum(ratio > 1))} of {ratio.size} "
+        f"above; max relative difference {float(rel.max()):.3g}", "<= 1", "sec:split",
+        f"AIMMS's run {values['run']} ({values['made_on']['system']} {values['made_on']['machine']}, {values['threads']} "
+        "threads)"), "v2_interior_means"))
+    edges_ok = np.allclose(snaps[0]["profile_edges"], A["profile_edges_m"], rtol=1e-12, atol=0.0) and np.allclose(
+        snaps[0]["profile_weight"], A["profile_weight"], rtol=1e-12, atol=0.0)
+    report.add(cmp.Check("the profiles' bins and bin volumes are AIMMS's (the distance to the nearest grain boundary)",
+                         "<= 1e-12 relative", edges_ok, f"largest distance {snaps[0]['profile_edges'][-1] * 1e9:.6g} nm "
+                         f"against {A['profile_edges_m'][-1] * 1e9:.6g}", "equal", "fig:pc-gb-1"))
+    worst = np.zeros(43)
+    for k, s in enumerate(snaps):
+        for kind in ("raw", "clipped"):
+            a = A[f"profile_{kind}"][k]
+            scale_e = np.abs(a).max(axis=0)
+            d = np.abs(s[kind] - a).max(axis=0)
+            worst = np.maximum(worst, np.where(scale_e > 0, d / np.where(scale_e > 0, scale_e, 1.0), np.where(d == 0, 0, np.inf)))
+    ratio = worst / tol
+    report.add(declared(cmp.Check(
+        f"V2: the profiles (40 bins, raw and clipped, 43 entries) at {len(snaps)} doses against AIMMS's record",
+        "V2: max over bins |q_M - q_A| / max over bins |q_A| <= PR 9's measured tolerance, per quantity",
+        bool(np.all(ratio <= 1.0)), f"max ratio {float(ratio.max()):.3g} (quantity {int(np.argmax(ratio))}), "
+        f"{int(np.sum(ratio > 1))} of {ratio.size} above", "<= 1", "fig:pc-gb-1"), "v2_profiles"))
+
+    # --- the realization on AIMMS's state at 30 dpa (V1 the printed counts, V2 the counts exactly and the distributions)
+    state_env = case["aimms_state_environment"]
+    aimms_state = Path(os.environ[state_env]) if os.environ.get(state_env) else None
+    state_ok = aimms_state is not None and aimms_state.exists() and sha256(aimms_state) == manifest_state_sha(manifest)
+    dump_block = [f"run nodes_polycrystal", "kind nodes", f"mesh {mesh.as_posix()} {scale!r} absorbing",
+                  "conditions " + words(conditions), "switches 1 1", "march " + words(march), "slow " + words(slow),
+                  "fast " + words(fast), f"snapshots {doses[-1]!r}"] + extra + ["end"]
+    loops_aimms_state = None
+    if not state_ok:
+        cmp.not_evaluated(report, "the realization on AIMMS's state at 30 dpa", "fig:pc-loops",
+                          f"AIMMS's state (set {state_env}, held to the bundle's SHA-256)")
+    else:
+        rdir = run_dir / "realize_aimms"
+        rdir.mkdir(parents=True, exist_ok=True)
+        (rdir / "case_nodes.txt").write_text("\n".join(dump_block) + "\n", encoding="utf-8", newline="\n")
+        run_case([executable, parameter_file, rdir / "case_nodes.txt", rdir / "nodes"], rdir / "nodes_run",
+                 {"case": rdir / "case_nodes.txt"})
+        dump = np.fromfile(rdir / "nodes_nodes_polycrystal.nodes", dtype=np.dtype([("key", "<u8", 2), ("x", "<f8", 3)]))
+        with np.load(aimms_state) as z:
+            nodes_a, values_a = np.asarray(z["nodes_m"]), np.asarray(z["values"])
+        distance, index = cKDTree(nodes_a).query(dump["x"])
+        bijective = len(np.unique(index)) == len(index) == len(nodes_a)
+        report.add(cmp.Check("AIMMS's nodes map one to one onto MoDELib's by position",
+                             f"<= {case['position_tolerance_m']:g} m, a bijection",
+                             bijective and float(distance.max()) <= float(case["position_tolerance_m"]),
+                             f"largest distance {float(distance.max()):.3g} m, {len(np.unique(index))} of {len(nodes_a)}",
+                             "equal positions", "sec:S-mesh"))
+        mapped = rdir / "aimms_polycrystal_30dpa.state"
+        record = np.empty(len(dump), dtype=np.dtype([("key", "<u8", 2), ("value", "<f8", 43)]))
+        record["key"], record["value"] = dump["key"], values_a[index]
+        record.tofile(mapped)
+        block = realize_block("aimms_polycrystal", mesh, scale, conditions, march, slow, fast, doses[-1], mapped, case["seed"])
+        block[-1:-1] = extra
+        (rdir / "case.txt").write_text("\n".join(block) + "\n", encoding="utf-8", newline="\n")
+        run_case([executable, parameter_file, rdir / "case.txt", rdir / "realize"], rdir / "realize_run",
+                 {"case": rdir / "case.txt", "state": mapped, "rotations": rotations})
+        R = parse_realization(rdir / "realize.txt")["aimms_polycrystal"]
+        loops_aimms_state = R["families"]
+        theirs = values["loops"]["families"]
+        counts = {k: (int(R["families"][k]["count"]), int(theirs[k]["count"])) for k in FAMILY_NAMES}
+        report.add(declared(cmp.Check("V2: the loop counts per family on AIMMS's 30 dpa state", "exact",
+                                      all(a == b for a, b in counts.values()),
+                                      ", ".join(f"{k} {a}/{b}" for k, (a, b) in counts.items()), "AIMMS's", "fig:pc-loops"),
+                            "v2_counts"))
+        for key in ("interstitial prismatic loops", "vacancy prismatic loops", "faulted basal loops"):
+            groups = {"interstitial prismatic loops": ("a1", "a2", "a3"), "vacancy prismatic loops": ("a1v", "a2v", "a3v"),
+                      "faulted basal loops": ("cf",)}[key]
+            count = sum(int(R["families"][g]["count"]) for g in groups)
+            declared(cmp.v1_printed(report, f"the {key} realized at 30 dpa (on AIMMS's state)", count, printed[key],
+                                    label), key)
+        declared(cmp.v1_printed(report, "the expected number of perfect basal loops in the cell at 30 dpa",
+                                R["families"]["cp"]["expected"], printed["perfect basal expected"], label),
+                 "perfect basal expected")
+        report.add(declared(cmp.Check("no perfect basal loop is realized at 30 dpa", "0", int(R["families"]["cp"]["count"]) == 0,
+                                      str(int(R["families"]["cp"]["count"])), "none", label), "perfect basal none"))
+        table = read_loop_table(rdir / "realize_aimms_polycrystal_loops.csv")
+        alpha = float(case["significance"]) / 16.0      # family-wise over 4 groups x 4 quantities (Bonferroni)
+        for title, members in (("interstitial a-loops", (0, 1, 2)), ("vacancy a-loops", (3, 4, 5)),
+                               ("faulted c-loops", (6,)), ("all loops", tuple(range(8)))):
+            mine = np.isin(table["family"], members)
+            them = np.isin(A["loop_family"], members)
+            if not mine.any() or not them.any():
+                cmp.not_evaluated(report, f"V2: {title}, positions and radii", "fig:pc-loops", "no loop")
+                continue
+            tests = {axis: ks_2samp(table["center_m"][mine, j], A["loop_center_m"][them, j]).pvalue
+                     for j, axis in enumerate("xyz")}
+            tests["radius"] = ks_2samp(table["radius_m"][mine], A["loop_radius_m"][them]).pvalue
+            report.add(declared(cmp.Check(
+                f"V2: {title}, positions and radii against AIMMS's realization (two-sample Kolmogorov-Smirnov)",
+                f"p >= {alpha:.4g} (5 % family-wise over 16 tests) for x, y, z and the radius", all(p >= alpha for p in tests.values()),
+                ", ".join(f"{k} p = {p:.3g}" for k, p in tests.items()) + f" ({int(mine.sum())} against {int(them.sum())})",
+                f">= {alpha:g}", "fig:pc-loops", f"AIMMS's seed {values['loops']['seed']}; MoDELib's seed {case['seed']}"),
+                f"v2_{title.split()[0]}"))
+
+    # --- AIMMS's record read by the same arithmetic: the printed numbers (each reading of the text held to it)
+    info = {**values, "pyramid_families": values["pyramid_families"]}
+    mix_a = {(d, fam): A[f"mixture_{d:g}_{fam}"] for d in case["size_doses"] for fam in ("a1", "a1v", "cf", "cp")
+             if f"mixture_{d:g}_{fam}" in A}
+    numbers_a = polycrystal_numbers(A["checkpoint_doses"], A["interior_means"], A["profile_raw"], A["profile_clipped"],
+                                    A["profile_edges_m"], mix_a, info, values["loops"]["families"])
+    numbers_a["interior_percent"] = 100.0 * float(values["interior_fraction"])
+
+    def printed_checks(numbers: dict, whose: str) -> None:
+        for key in printed:
+            if key not in numbers:
+                continue
+            value = numbers[key]
+            name = f"{whose}: {key}"
+            if np.ndim(value):
+                ok = len(value) > 0 and all(cmp.rounds_to(float(x), printed[key]) for x in value)
+                declared(report.add(cmp.Check(name, f"V1: every value rounds to the printed value", ok,
+                                              ", ".join(f"{float(x):.4g}" for x in value), printed[key], label)),
+                         f"{whose}_{key}")
+            else:
+                declared(cmp.v1_printed(report, name, float(value), printed[key], label), f"{whose}_{key}")
+
+    printed_checks(numbers_a, "AIMMS's record")
+
+    # --- full: MoDELib's own run, its states measured (eq:mixture) and realized, the printed numbers, the figures
+    if level != "full":
+        cmp.not_evaluated(report, "V1 and V2 on MoDELib's polycrystal to 30 dpa, the figures", label,
+                          "full level (hours: AIMMS took 6.4 h on 20 threads)")
+    else:
+        index = {d: k for k, d in enumerate(doses, 1)}
+        files = [folder / f"march_polycrystal_{index[d]}.state" for d in case["size_doses"]]
+        mdir = run_dir / "measures"
+        mdir.mkdir(parents=True, exist_ok=True)
+        block = measures_block("polycrystal", mesh, scale, conditions, march, slow, fast, case["size_doses"], files,
+                               float(case["layer_nm"]), [0.0, float(case["layer_nm"])], case["size_doses"])
+        block[-1:-1] = extra
+        (mdir / "case.txt").write_text("\n".join(block) + "\n", encoding="utf-8", newline="\n")
+        run_case([executable, parameter_file, mdir / "case.txt", mdir / "measures"], mdir,
+                 {"case": mdir / "case.txt", **{f"state_{k}": p for k, p in enumerate(files, 1)}})
+        Q = parse_measures(mdir / "measures.txt")["polycrystal"]
+        mix_m = {}
+        for s in Q["snapshots"]:
+            for (region, fam), e in s["mixtures"].items():
+                if region == "interior" and fam in ("a1", "a1v", "cf", "cp"):
+                    mix_m[(s["dose"], fam)] = np.array([e["edges"][:-1], e["edges"][1:], e["density"]])
+        worst, where = 0.0, ""
+        for (d, fam), rows in mix_m.items():
+            theirs = A[f"mixture_{d:g}_{fam}"]
+            if theirs.shape[1] != rows.shape[1]:
+                worst, where = math.inf, f"{d:g}/{fam} bins"
+                continue
+            keep = np.abs(theirs[2]) > 1e-12 * np.abs(theirs[2]).max()
+            dd = relative_difference(rows[2][keep], theirs[2][keep], 0.0)
+            if dd > worst:
+                worst, where = dd, f"{d:g}/{fam}"
+        report.add(declared(cmp.Check(
+            "V2: the interior eq:mixture of a1, a1v, cf, cp at 1e-2, 0.1, 1, 30 dpa against AIMMS's", f"the same bins; "
+            f"within {float(tol.max()):.3g} relative (PR 9's largest volume-mean tolerance)", worst <= float(tol.max()),
+            f"max {worst:.3g} ({where})", "<= 1", "fig:pc-sizedist"), "v2_mixtures"))
+        own = folder / f"march_polycrystal_{index[doses[-1]]}.state"
+        rdir = run_dir / "realize_own"
+        rdir.mkdir(parents=True, exist_ok=True)
+        block = realize_block("polycrystal", mesh, scale, conditions, march, slow, fast, doses[-1], own, case["seed"])
+        block[-1:-1] = extra
+        (rdir / "case.txt").write_text("\n".join(block) + "\n", encoding="utf-8", newline="\n")
+        run_case([executable, parameter_file, rdir / "case.txt", rdir / "realize"], rdir, {"case": rdir / "case.txt",
+                                                                                          "state": own})
+        R = parse_realization(rdir / "realize.txt")["polycrystal"]
+        numbers_m = polycrystal_numbers([s["dose"] for s in snaps], [s["interior_means"] for s in snaps],
+                                        [s["raw"] for s in snaps], [s["clipped"] for s in snaps],
+                                        snaps[0]["profile_edges"], mix_m, info, None if R["failed"] else R["families"])
+        numbers_m["interior_percent"] = 100.0 * fraction
+        printed_checks(numbers_m, "MoDELib")
+        np.savez_compressed(run_dir / "polycrystal_numbers.npz", **{k.replace(" ", "_"): np.asarray(v) for k, v in
+                                                                   numbers_m.items()})
+        try:
+            sys.path.insert(0, str(ROOT / "python" / "srcd" / "figures"))
+            import polycrystal_figures as pf
+            ndir = run_dir / "nodes"
+            ndir.mkdir(parents=True, exist_ok=True)
+            dump_case = ndir / "case.txt"
+            dump_case.write_text("\n".join(dump_block) + "\n", encoding="utf-8", newline="\n")
+            if not (ndir / "nodes_nodes_polycrystal.nodes").exists():
+                run_case([executable, parameter_file, dump_case, ndir / "nodes"], ndir, {"case": dump_case})
+            drawn = pf.draw_all(folder, mdir, rdir, mesh, ndir / "nodes_nodes_polycrystal.nodes", values,
+                                run_dir / "figures")
+            report.add(cmp.Check("the seven figures of sec:results-polycrystal are drawn from MoDELib's run", "drawn",
+                                 len(drawn) >= 7, f"{len(drawn)} files in {run_dir / 'figures'}", ">= 7", label))
+        except Exception as error:  # noqa: BLE001
+            report.add(cmp.Check("the seven figures of sec:results-polycrystal are drawn from MoDELib's run", "drawn",
+                                 False, f"{type(error).__name__}: {error}", "drawn", label))
+
+    from run_srcd import machine, modelib_state
+    record = {"modelib": modelib_state(), "machine": machine(), "level": level, "reused": reused,
+              "platform": {"system": platform.system(), "machine": platform.machine()},
+              "wall_time_s": sum(json.loads(p.read_text(encoding="utf-8"))["wall_time_s"] for p in run_dir.rglob("record.json")
+                                 if p.parent != run_dir)}
+    (run_dir / "record.json").write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8", newline="\n")
+    for finding in case.get("findings", []) or []:
+        cmp.not_evaluated(report, "finding", "", " ".join(finding.split()))
+    for key in expected:
+        if not any(c.expected_failure for c in report.checks):
+            raise RuntimeError(f"the expected failure {key} names no check")
+    report.manifest = manifest
+    return report
+
+
 def values_mesh_sha(manifest: dict) -> str:
     return manifest["sources"]["mesh"]["sha256"]
 
@@ -3374,7 +3794,7 @@ def manifest_state_sha(manifest: dict) -> str:
 
 
 VALIDATIONS = {1: validate_pr01, 2: validate_pr02, 3: validate_pr03, 4: validate_pr04, 5: validate_pr05,
-               6: validate_pr06, 7: validate_pr07, 8: validate_pr08, 9: validate_pr09, 10: validate_pr10, 11: validate_pr11}
+               6: validate_pr06, 7: validate_pr07, 8: validate_pr08, 9: validate_pr09, 10: validate_pr10, 11: validate_pr11, 12: validate_pr12}
 
 
 def main() -> int:

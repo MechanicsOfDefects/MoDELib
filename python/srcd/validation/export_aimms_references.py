@@ -674,6 +674,10 @@ def pr05_kinetics(modules, record: dict) -> tuple[dict, dict]:
 #: Runs made before the pinned commit that a case may read, each with the reason it stands for the pinned commit. The
 #: case checks what can be checked from the export: the kernel inputs resolved again equal the record's bit for bit.
 RUN_EXCEPTIONS = {
+    "20261202_171251_af2cef4_stage_m_harte_0p5um_16g_to30dpa":
+        "the polycrystal of sec:results-polycrystal, made at af2cef4, a sibling of 908940e: between the two the model's "
+        "folder differs by one key of march_driver.CRYSTAL_PARAMETERS (growth_factor, a mesh generator's option this run "
+        "does not use) and the deleted study that launched it; only its record is read",
     "20261202_001907_65d257a_zry2_573K_mean_field_to_30dpa":
         "the mean-field run of tab:zry2-crystal-size, made at 65d257a, an ancestor of 908940e; between the two the "
         "model's folder differs by one line of march_driver.py (CRYSTAL_PARAMETERS gains growth_factor, which the "
@@ -1291,16 +1295,130 @@ def pr11_loop_realization(modules, record: dict) -> tuple[dict, dict]:
     return arrays, json.loads(json.dumps(out, default=lambda v: v.tolist() if hasattr(v, "tolist") else str(v)))
 
 
+#: PR 12's run (sec:results-polycrystal): the 500 nm periodic cell of 16 grown grains, made at af2cef4, a sibling of
+#: 908940e whose model differs from it by one mesh-generator key (march_driver.CRYSTAL_PARAMETERS gains growth_factor).
+PR12_RUN = "20261202_171251_af2cef4_stage_m_harte_0p5um_16g_to30dpa"
+PR12_MESH = "polycrystal_grown_16g_L500nm_t1_ratio8_f5nm_f10nm_l4_far50_d33_k2_seed0_periodic_plateau_saturation"
+#: manuscript_results_figures.py's doses: the cuts and profiles, the size distributions, the loops.
+PR12_FIELD_DOSES = (1e-4, 1e-2, 1.0, 30.0)
+PR12_SIZE_DOSES = (1e-2, 0.1, 1.0, 30.0)
+PR12_PROFILE_BINS = 40
+
+
+def pr12_polycrystal(modules, record: dict) -> tuple[dict, dict]:
+    """sec:results-polycrystal from AIMMS's record (its 18 checkpoints; the run kept no states.npz), with the arithmetic
+    of manuscript_results_figures.py, which drew fig:pc-gb-1/2, fig:pc-sizedist and fig:pc-loops: per snapshot the
+    interior (d > 50 nm) volume fraction and its volume means of the 43 entries (V_A the node volumes); per snapshot
+    the 40-bin profiles against the distance to the nearest grain boundary (bins linspace(0, max d), the V_A-weighted
+    bin means of each entry as it is and clipped at zero, boundary_profiles.profile); at 1e-2, 0.1, 1 and 30 dpa the
+    interior mixtures (eq:mixture) of a1, a1v, cf, cp; at 30 dpa discrete_loops.realize with the figures' seed
+    (DEFAULT_SEED, the snapshot's index 18 among the 19 doses), the elements from the reported mesh file and each
+    element's grain rotation from its record."""
+    lp, dl, ck = modules["__populations__"], modules["__discrete__"], modules["__checkpoints__"]
+    rr, lt, gio, lay = modules["__records__"], modules["__lagrange__"], modules["__geometry_io__"], modules["__layout__"]
+    run = modules["__run_dir__"]
+    values = record["kernel_inputs_si"]
+    summary = json.loads((run / "summary.json").read_text(encoding="utf-8"))
+    provenance = json.loads((run / "provenance.json").read_text(encoding="utf-8"))
+    parameters = json.loads((run / "parameters_used.json").read_text(encoding="utf-8"))
+    with np.load(run / "mesh.npz") as mesh:
+        nodes_m, dist = np.asarray(mesh["nodes_m"]), np.asarray(mesh["boundary_distance_m"])
+        volumes, weights = np.asarray(mesh["node_volume_m3"]), np.asarray(mesh["weights_m3"])
+    interior = dist > 50e-9
+    edges = np.linspace(0.0, float(dist.max()), PR12_PROFILE_BINS + 1)
+    index = np.clip(np.digitize(dist, edges) - 1, 0, PR12_PROFILE_BINS - 1)
+    weight = np.bincount(index, weights=volumes, minlength=PR12_PROFILE_BINS)
+    held = weight > 0.0
+    doses = np.asarray(summary["snapshot_doses"], dtype=float)
+    files = {k: run / "checkpoints" / f"checkpoint_{k:05d}{ck.SUFFIX}" for k in range(1, len(doses))}
+    arrays = {"doses_dpa": doses, "profile_edges_m": edges, "profile_weight": weight}
+    means, raw, clipped, ckdoses = [], [], [], []
+    smallest = parameters["derived_by_the_kernels"]["m_min"]
+    mixtures, last = {}, None
+    for k, path in files.items():
+        c = ck.read_checkpoint(path)
+        if not np.array_equal(c.nodes, np.arange(len(nodes_m))) or c.parameter_hash != summary["parameter_hash"]:
+            raise RuntimeError(f"{path} is not the recorded snapshot")
+        if abs(c.dose - doses[k]) > 1e-12 * max(doses[k], 1.0):
+            raise RuntimeError(f"{path} is at {c.dose} dpa, not {doses[k]}")
+        y = np.asarray(c.values, dtype=float)
+        ckdoses.append(float(c.dose))
+        V = volumes * interior
+        means.append(y.T @ V / V.sum())
+        sums = np.stack([np.bincount(index, weights=volumes * y[:, e], minlength=PR12_PROFILE_BINS) for e in range(y.shape[1])], 1)
+        positive = np.stack([np.bincount(index, weights=volumes * np.maximum(y[:, e], 0.0), minlength=PR12_PROFILE_BINS)
+                             for e in range(y.shape[1])], 1)
+        raw.append(np.where(held[:, None], sums / np.where(held, weight, 1.0)[:, None], 0.0))
+        clipped.append(np.where(held[:, None], positive / np.where(held, weight, 1.0)[:, None], 0.0))
+        if any(abs(c.dose - d) <= 1e-9 * d for d in PR12_SIZE_DOSES):
+            pop = lp.populations(y, values)
+            for f in ("a1", "a1v", "cf", "cp"):
+                j = lp.FAMILIES.index(f)
+                m = lp.mixture_distribution(pop["number_density_m3"][interior, j], pop["mean_size"][interior, j],
+                                            pop["width"][interior, j], volumes[interior], float(values[f"lambda_{f}"]),
+                                            0.5e-9, float(smallest[f]))
+                mixtures[f"{c.dose:g}/{f}"] = m["total_number_density_m3"]
+                arrays[f"mixture_{c.dose:g}_{f}"] = np.array([m["bin_edges_m"][:-1], m["bin_edges_m"][1:],
+                                                               m["number_density_m3"], m["mean_diameter_m"], m["mean_size"]])
+        if k == len(doses) - 1:
+            last = (y, path, c)
+    arrays.update(interior_means=np.array(means), profile_raw=np.array(raw), profile_clipped=np.array(clipped),
+                  checkpoint_doses=np.array(ckdoses))
+
+    # the loops at 30 dpa (manuscript_results_figures.write_all: dl.realize(r, run.index(30)), the default seed)
+    y, path, c = last
+    modules["__state__"] = (nodes_m, y, path)
+    gmsh = gio.read_gmsh(modules["__mesh_file__"])
+    vertices = np.asarray(gmsh.vertices, dtype=float) * 1e-9
+    tets = np.asarray(gmsh.tetrahedra, dtype=np.int64)
+    regions = np.asarray(gmsh.regions, dtype=np.int64)
+    element_nodes, _, rebuilt = lt.quadratic_connectivity(vertices, tets)
+    if rebuilt.shape != nodes_m.shape or not np.allclose(rebuilt, nodes_m, rtol=0.0, atol=1e-9 * float(np.abs(nodes_m).max())):
+        raise RuntimeError("the reported mesh's ten-node space is not the run's")
+    p = vertices[tets]
+    element_volumes = np.abs(np.einsum("ij,ij->i", p[:, 1] - p[:, 0], np.cross(p[:, 2] - p[:, 0], p[:, 3] - p[:, 0]))) / 6.0
+    table = {int(g["id"]): np.asarray(g["rotation"], dtype=float) for g in modules["__mesh_record__"]["grains"]}
+    rotations = np.stack([table[int(g)] for g in regions])
+    states = np.broadcast_to(y, (len(doses),) + y.shape)          # the 30 dpa state at its index 18, a view
+    records = rr.RunRecords(run, states, doses, np.asarray(summary["snapshot_times_s"], float), nodes_m, volumes,
+                            "mesh.npz node_volume_m3", dist, values, summary, provenance, weights_m3=weights,
+                            element_nodes=element_nodes, element_volumes_m3=element_volumes, element_rotations=rotations)
+    loops, stats = dl.realize(records, len(doses) - 1, seed=dl.DEFAULT_SEED)
+    family = np.array([PR11_FAMILIES.index(str(f)) for f in loops.family], dtype=np.int64)
+    arrays.update(loop_family=family, loop_center_m=np.asarray(loops.center_m), loop_radius_m=np.asarray(loops.radius_m),
+                  loop_size=np.asarray(loops.size), loop_node=np.asarray(loops.node, dtype=np.int64),
+                  loop_normal=np.asarray(loops.normal), loop_burgers_m=np.asarray(loops.burgers_m))
+    entries = list(lay.ENTRY_NAMES)
+    out = {"run": PR12_RUN, "exception": RUN_EXCEPTIONS.get(PR12_RUN), "nodes": len(nodes_m), "elements": len(tets),
+           "interior_fraction": float(volumes[interior].sum() / volumes.sum()), "layer_nm": 50.0,
+           "profile_bins": PR12_PROFILE_BINS, "field_doses": list(PR12_FIELD_DOSES), "size_doses": list(PR12_SIZE_DOSES),
+           "entry_names": entries, "moment_index": {f: {"n": lay.moment_index("n", f), "c": lay.moment_index("c", f)}
+                                                     for f in lp.FAMILIES},
+           "mobile_index": {s: lay.mobile_index(s) for s in ("v", "i")}, "rho_N_index": entries.index("rho_N"),
+           "omega": float(values["omega"]), "lambda": {f: float(values[f"lambda_{f}"]) for f in lp.FAMILIES},
+           "smallest_size": smallest, "mixtures": mixtures, "family_floor": float(lp.FAMILY_FLOOR),
+           "pyramid_families": list(lp.PYRAMID_FAMILIES),
+           "loops": {"seed": int(dl.DEFAULT_SEED), "index": len(doses) - 1, "checkpoint": path.name,
+                     "checkpoint_sha256": sha256(path), "families": stats},
+           "wall_s": summary["wall_s"], "threads": summary["threads"], "peak_rss_bytes": summary["peak_rss_bytes"],
+           "made_on": {k: provenance["machine"][k] for k in ("system", "machine")},
+           "commit": provenance["repository"]["git_commit"],
+           "configuration": {k: provenance["configuration"][k] for k in ("MARCH", "FAST_STEP", "SOLVER", "MESH")},
+           "n_sub": summary["n_sub"], "fast_steps": summary["fast_steps"], "slow_steps": summary["slow_steps"]}
+    return arrays, json.loads(json.dumps(out, default=lambda v: v.tolist() if hasattr(v, "tolist") else str(v)))
+
+
 CASES = {"pr01_derived_quantities": pr01_derived_quantities, "pr02_reaction_graph": pr02_reaction_graph,
          "pr03_closure": pr03_closure, "pr04_basal": pr04_basal, "pr05_kinetics": pr05_kinetics,
          "pr06_mean_field": pr06_mean_field, "pr07_meshes": pr07_meshes,
          "pr08_fast_step": pr08_fast_step, "pr09_march": pr09_march,
-         "pr10_crystal_size": pr10_crystal_size, "pr11_loop_realization": pr11_loop_realization}
+         "pr10_crystal_size": pr10_crystal_size, "pr11_loop_realization": pr11_loop_realization,
+         "pr12_polycrystal": pr12_polycrystal}
 
 
 def write_bundle(out: Path, case: str, arrays: dict, values: dict, sources: dict) -> None:
     out.mkdir(parents=True, exist_ok=True)
-    (np.savez_compressed if case in ("pr05_kinetics", "pr08_fast_step", "pr09_march", "pr10_crystal_size", "pr11_loop_realization") else np.savez)(out / "arrays.npz", **arrays)
+    (np.savez_compressed if case in ("pr05_kinetics", "pr08_fast_step", "pr09_march", "pr10_crystal_size", "pr11_loop_realization", "pr12_polycrystal") else np.savez)(out / "arrays.npz", **arrays)
     (out / "values.json").write_text(json.dumps(values, indent=1, sort_keys=True) + "\n", encoding="utf-8",
                                      newline="\n")
     files = {name: sha256(out / name) for name in ("arrays.npz", "values.json")}
@@ -1547,6 +1665,27 @@ def main() -> None:
                         "__run_dir__": arguments.run, "__mesh_file__": mesh_file, "__study_folder__": study_folder,
                         "__study__": json.loads((study_folder / "comparison.json").read_text(encoding="utf-8"))})
 
+    if arguments.case == "pr12_polycrystal":
+        if arguments.meshes is None:
+            raise SystemExit("pr12_polycrystal needs --meshes")
+        if arguments.run.name != PR12_RUN:
+            raise SystemExit(f"pr12_polycrystal reads {PR12_RUN}")
+        mesh_file = arguments.meshes / f"{PR12_MESH}.msh"
+        mesh_record = json.loads((arguments.meshes / f"{PR12_MESH}.json").read_text(encoding="utf-8"))
+        run_mesh = json.loads((arguments.run / "mesh_record.json").read_text(encoding="utf-8"))
+        if sha256(mesh_file) != run_mesh["sha256"] or mesh_record["sha256"] != run_mesh["sha256"]:
+            raise SystemExit(f"the mesh {PR12_MESH} is not the file the run read")
+        modules.update({"__populations__": importlib.import_module(f"{MODEL}.loop_populations"),
+                        "__discrete__": importlib.import_module(
+                            "material_models.radiation_damage.spatially_resolved_cluster_dynamics.postprocessing.discrete_loops"),
+                        "__records__": importlib.import_module(
+                            "material_models.radiation_damage.spatially_resolved_cluster_dynamics.postprocessing.run_records"),
+                        "__checkpoints__": importlib.import_module(f"{MODEL}.checkpoints"),
+                        "__layout__": importlib.import_module(f"{MODEL}.state_layout"),
+                        "__lagrange__": importlib.import_module("geometry.mesh.lagrange_tetrahedra"),
+                        "__geometry_io__": importlib.import_module("geometry.io"),
+                        "__run_dir__": arguments.run, "__mesh_file__": mesh_file, "__mesh_record__": mesh_record})
+
     first = CASES[arguments.case](modules, record)
     second = CASES[arguments.case](modules, record)
     for name in first[0]:
@@ -1562,8 +1701,20 @@ def main() -> None:
                                                   "loop_distribution.json", "parameters_used.json")}}
                            for tag, name in PR10_RUNS.items()}
         sources["comparison.json"] = modules["__study_sha256__"]
-    if arguments.case == "pr11_loop_realization" and arguments.state_out is None:
+    if arguments.case == "pr12_polycrystal":
+        sources.update({"mesh": {"file": modules["__mesh_file__"].name, "sha256": sha256(modules["__mesh_file__"])},
+                        "checkpoints": {f.name: sha256(f) for f in sorted((arguments.run / "checkpoints").glob("*.arrows"))},
+                        **{f: sha256(arguments.run / f) for f in ("trajectory.npz", "mesh.npz", "summary.json",
+                                                                  "provenance.json", "loop_distribution.json")}})
+    if arguments.case in ("pr11_loop_realization", "pr12_polycrystal") and arguments.state_out is None:
         raise SystemExit(f"{arguments.case} needs --state-out")
+    if arguments.case == "pr12_polycrystal":
+        nodes_m, state_values, checkpoint = modules["__state__"]
+        arguments.state_out.parent.mkdir(parents=True, exist_ok=True)
+        np.savez(arguments.state_out, nodes_m=nodes_m, values=state_values)
+        sources["state_out"] = {"file": arguments.state_out.name, "sha256": sha256(arguments.state_out),
+                                "checkpoint": checkpoint.name,
+                                "arrays": "nodes_m (n, 3), values (n, 43): the 30 dpa checkpoint's nodes in the run's order"}
     if arguments.case == "pr11_loop_realization":
         nodes_m, state_values, checkpoint = modules["__state__"]
         arguments.state_out.parent.mkdir(parents=True, exist_ok=True)
