@@ -4,19 +4,20 @@
  * GNU General Public License (GPL) v2 <http://www.gnu.org/licenses/>.
  */
 
-// SRCD PRs 9 and 10, the march (manuscript sec:split, sec:slow, sec:S-average; include/SRCD/SRCDMarch.h), the size
-// study's measures (sec:results-single-crystal, eq:mixture; include/SRCD/SRCDSizeMeasures.h), for
-// python/srcd/validation/validate_pr.py.
+// SRCD PRs 9 to 11, the march (manuscript sec:split, sec:slow, sec:S-average; include/SRCD/SRCDMarch.h), the size
+// study's measures (sec:results-single-crystal, eq:mixture; include/SRCD/SRCDSizeMeasures.h), the loop realization
+// (sec:loop-realization; include/SRCD/SRCDLoopRealization.h), for python/srcd/validation/validate_pr.py.
 //
 // Usage: SRCDMarch PARAMETER_FILE CASE_FILE OUTPUT_PREFIX
 //
 // The case file holds one or more runs, each a block of lines:
 //
 //   run NAME
-//   kind march | construction | measures
+//   kind march | construction | measures | realize | nodes
 //                                       the march on the mesh; B25's construction on one material point (the mobile
 //                                       root, then CVODE with the mobile block frozen, substep by substep); the
-//                                       measures of written states
+//                                       measures of written states; the loops of one written state; the node dump
+//                                       alone (OUTPUT_PREFIX_NAME.nodes)
 //   mesh PATH SCALE OUTER               the Gmsh file, its length unit in m, the outer faces (absorbing | reflecting)
 //   conditions T G s cp mnuc kgb        K, dpa/s, the specimen (a negative cp or mnuc is "not given"), k^2_gb [1/m^2]
 //                                       (P13, read on a closed crystal only)
@@ -33,9 +34,11 @@
 //   states D1 D2 ...                    the snapshot doses whose nodal states are written (optional)
 //   layer NM                            the interior's delta (d_A > delta): `interior_means` per snapshot (optional)
 //   profiles BINS                       the boundary profiles in BINS bins of d_A per snapshot (optional)
-//   inputs PATH ...                     kind measures: one written state per snapshot
+//   nodes yes                           the node dump OUTPUT_PREFIX_NAME.nodes (two uint64 of topology, three float64)
+//   inputs PATH ...                     kind measures: one written state per snapshot; kind realize: the one state
 //   shells E0 E1 ...                    kind measures: the shells' edges [nm] of the distance to the absorbing faces
 //   mixtures D ...                      kind measures: the doses at which eq:mixture is written
+//   seed SEED INDEX                     kind realize: the generator's seed (std::seed_seq{SEED, INDEX})
 //   end
 //
 // The output OUTPUT_PREFIX.txt has, per run, `run NAME`, lines `name values...`, and `end` (or `failed MESSAGE`,
@@ -62,6 +65,10 @@
 #include <SRCDMarch.h>
 #include <SRCDParameters.h>
 #include <SRCDSizeMeasures.h>
+#include <SRCDLoopRealization.h>
+#include <PrismaticLoopIndividualSpecification.h>
+#include <FrankLoopsIndividualSpecification.h>
+#include <map>
 
 using namespace model;
 
@@ -107,6 +114,8 @@ namespace
         std::vector<std::string> inputs;           // kind measures: a march's nodal state per snapshot
         double layer=50.0;                         // kind measures: delta [nm]
         std::vector<double> shells, mixtures;      // kind measures: shell edges [nm]; the doses of eq:mixture
+        std::uint32_t seed=20261125, seedSnapshot=0;   // kind realize: the generator's seed and snapshot index
+        bool writeNodes=false;
         bool hasLayer=false;                       // a `layer` line: the march writes interior_means per snapshot
         int profileBins=0;                         // `profiles BINS`: the march and measures write the profiles
         std::string line;   // the controls, for the checkpoints' identity (not the snapshots: a resumed run may go on to other doses)
@@ -166,6 +175,8 @@ namespace
             else if(key=="profiles") ss>>r->profileBins;
             else if(key=="shells") r->shells=numbers(ss);
             else if(key=="mixtures") r->mixtures=numbers(ss);
+            else if(key=="seed") ss>>r->seed>>r->seedSnapshot;
+            else if(key=="nodes") { std::string w; ss>>w; r->writeNodes=w=="yes"; }
             else if(key=="end") { r=nullptr; continue; }
             else throw std::invalid_argument("unknown line "+key);
             if(ss.fail()) throw std::invalid_argument("run "+r->name+": the line `"+key+"` is short");
@@ -352,6 +363,95 @@ namespace
         }
     }
 
+    /*! kind realize (sec:loop-realization, SRCDLoopRealization.h): the loops of the one state of `inputs`, seeded by
+     *  `seed SEED INDEX`. Writes `family NAME expected count clipped integral mean_content scale not_accepted mean_size
+     *  stored mean_diameter node_mean` per loop family, the table PREFIX_NAME_loops.csv and MoDELib's microstructure inputs:
+     *  PREFIX_NAME_prismaticLoops.txt (type=PrismaticLoop: the a-loops, slipSystemIDs of the <a>{basal} systems
+     *  0 to 5 of HEXlattice, +b1 -b1 +b2 -b2 +b3 -b3, an interstitial loop +b, a vacancy loop -b) and
+     *  PREFIX_NAME_frankLoops.txt (type=FrankLoops: the c-loops on plane 0, 12 sides, the circumradius of the
+     *  area-matched polygon; a perfect c-loop (b.n = c) is written with R sqrt 2 as a Frank loop (b.n = c/2), so that it
+     *  stores the vacancies the field gave it); centers in units of b = a. */
+    void realizeLoops(std::ostream& out,const Run& run,const SRCDReactionDiffusion& problem,const SRCDMarch& march,
+                      const SRCDKineticInputs& inputs,const std::string& prefix)
+    {
+        typedef SRCDFamilyGeometry G;
+        if(run.inputs.size()!=1 || run.snapshots.size()!=1) throw std::invalid_argument("realize: one input state and its dose");
+        const std::vector<SRCDMarch::Row> y(readState(run.inputs[0],problem));
+        std::map<int,SRCDLoopRealization::FamilyStatistics> stats;
+        const std::vector<SRCDLoopRealization::Loop> loops(SRCDLoopRealization::realize(problem,y,march.nodeWeights(),inputs,
+                                                                                        run.seed,run.seedSnapshot,stats));
+        out<<"seed "<<run.seed<<" "<<run.seedSnapshot<<"\n";
+        for(const auto& pair : stats)
+        {
+            const auto& S(pair.second);
+            out<<"family "<<SRCDSizeMeasures::familyName(pair.first)<<" "<<number(S.expectedCount)<<" "<<S.count<<" "
+               <<number(S.clippedNegative)<<" "<<number(S.volumeIntegral)<<" "<<number(S.meanContent)<<" "<<number(S.sizeScale)
+               <<" "<<S.notAccepted<<" "<<number(S.meanSize)<<" "<<number(S.storedDefects)<<" "<<number(S.meanDiameter)<<" "<<number(S.nodeMean)<<"\n";
+        }
+        std::ofstream csv(prefix+"_"+run.name+"_loops.csv");
+        csv<<"family,is_vacancy,x_m,y_m,z_m,radius_m,size,nx,ny,nz,bx_m,by_m,bz_m,node,element\n";
+        const double b(inputs.latticeA);
+        std::ostringstream pIDs, pRadii, pSteps, pCenters, fIDs, fRadii, fSides, fCenters, fVacancy;
+        long prismatic(0), frank(0);
+        for(const auto& L : loops)
+        {
+            csv<<SRCDSizeMeasures::familyName(L.family)<<","<<(SRCDLoopRealization::isVacancy(L.family)?1:0);
+            for(int k=0;k<3;++k) csv<<","<<number(L.center(k));
+            csv<<","<<number(L.radius)<<","<<number(L.size);
+            for(int k=0;k<3;++k) csv<<","<<number(L.normal(k));
+            for(int k=0;k<3;++k) csv<<","<<number(L.burgers(k));
+            csv<<","<<L.node<<","<<L.element<<"\n";
+            const Eigen::Vector3d c(L.center/b);
+            if(L.family==G::cf || L.family==G::cp)
+            {
+                const double R(L.family==G::cp? L.radius*std::sqrt(2.0) : L.radius);
+                fIDs<<" 0"; fSides<<" 12"; fVacancy<<" 1";
+                fRadii<<" "<<number(SRCDLoopRealization::polygonCircumradius(R,12));
+                fCenters<<(frank? "\n" : "")<<number(c(0))<<" "<<number(c(1))<<" "<<number(c(2));
+                ++frank;
+            }
+            else
+            {
+                const int base(L.family==G::a1 || L.family==G::a1v? 0 : (L.family==G::a2 || L.family==G::a2v? 2 : 4));
+                pIDs<<" "<<base+(SRCDLoopRealization::isVacancy(L.family)?1:0);
+                pRadii<<" "<<number(L.radius); pSteps<<" 0";
+                pCenters<<(prismatic? "\n" : "")<<number(c(0))<<" "<<number(c(1))<<" "<<number(c(2));
+                ++prismatic;
+            }
+        }
+        std::ofstream pf(prefix+"_"+run.name+"_prismaticLoops.txt");
+        pf<<"type=PrismaticLoop;\nstyle=individual;\nslipSystemIDs="<<pIDs.str()<<";\nloopRadii_SI="<<pRadii.str()
+          <<"; [m]\nglideSteps="<<pSteps.str()<<"; [b]\nloopCenters="<<pCenters.str()<<"; [b]\n";
+        std::ofstream ff(prefix+"_"+run.name+"_frankLoops.txt");
+        ff<<"type=FrankLoops;\nstyle=individual;\nplaneIDs="<<fIDs.str()<<";\nloopRadii_SI="<<fRadii.str()<<"; [m]\nloopSides="
+          <<fSides.str()<<";\nloopCenters="<<fCenters.str()<<"; [b]\nisVacancyLoop="<<fVacancy.str()<<";\n";
+        pf.close();
+        ff.close();
+        out<<"loops "<<loops.size()<<" prismatic "<<prismatic<<" frank "<<frank<<"\n";
+        // the two files read back through MoDELib's own specifications, as microstructureGenerator reads these types
+        const PrismaticLoopIndividualSpecification P(prefix+"_"+run.name+"_prismaticLoops.txt");
+        const FrankLoopsIndividualSpecification F(prefix+"_"+run.name+"_frankLoops.txt");
+        double moved(0.0);
+        long k(0), j(0);
+        for(const auto& L : loops)
+        {
+            const Eigen::Vector3d c(L.center/b);
+            if(L.family==G::cf || L.family==G::cp)
+            {
+                if(j<F.loopCenters.rows()) moved=std::max(moved,(F.loopCenters.row(j).transpose()-c).norm()/c.norm());
+                ++j;
+            }
+            else
+            {
+                if(k<P.loopCenters.rows()) moved=std::max(moved,(P.loopCenters.row(k).transpose()-c).norm()/c.norm());
+                ++k;
+            }
+        }
+        out<<"read_back prismatic "<<P.slipSystemIDs.size()<<" "<<P.loopRadii.size()<<" "<<P.loopCenters.rows()<<" "
+           <<P.glideSteps.size()<<" frank "<<F.planeIDs.size()<<" "<<F.loopRadii.size()<<" "<<F.loopCenters.rows()<<" "
+           <<F.loopSides.size()<<" "<<F.isVacancyLoop.size()<<" centers_relative "<<number(moved)<<"\n";
+    }
+
     void fastRecord(std::ostream& out,const std::string& tag,const SRCDFastStepRecord& r)
     {
         out<<tag<<"_newton "<<r.newtonIterations<<"\n";
@@ -421,6 +521,29 @@ int main(int argc,char** argv)
                 out<<"threads "<<march.threads()<<"\n";
                 out<<"production_per_s"<<list(march.production())<<"\n";
                 out<<"volume_m3 "<<number(problem.volume())<<"\n";
+                if(run.writeNodes || run.kind=="nodes")
+                {   // per node: its topology as two little-endian uint64 and its position [m] as three float64
+                    std::ofstream nodes(prefix+"_"+run.name+".nodes",std::ios::binary);
+                    for(int i=0;i<problem.nodeCount;++i)
+                    {
+                        const std::uint64_t a(problem.nodeKey[i].first), b(problem.nodeKey[i].second);
+                        nodes.write(reinterpret_cast<const char*>(&a),sizeof(a));
+                        nodes.write(reinterpret_cast<const char*>(&b),sizeof(b));
+                        for(int k=0;k<3;++k) nodes.write(reinterpret_cast<const char*>(&problem.nodePosition[i](k)),sizeof(double));
+                    }
+                }
+                if(run.kind=="nodes")
+                {   // the node dump alone (a state written in another code's order is mapped onto it by position)
+                    out<<"end\n";
+                    continue;
+                }
+                if(run.kind=="realize")
+                {
+                    realizeLoops(out,run,problem,march,inputs,prefix);
+                    out<<"wall_s "<<number(std::chrono::duration<double>(std::chrono::steady_clock::now()-started).count())<<"\n";
+                    out<<"end\n";
+                    continue;
+                }
                 if(run.kind=="measures")
                 {
                     measures(out,run,problem,march,inputs,volumes);
@@ -493,7 +616,7 @@ int main(int argc,char** argv)
                     out<<"end\n";
                     continue;
                 }
-                if(run.kind!="march") throw std::invalid_argument("kind is march, construction or measures");
+                if(run.kind!="march") throw std::invalid_argument("kind is march, construction, measures, realize or nodes");
 
                 std::ostringstream identity;
                 identity<<"parameters "<<parameterHash<<" mesh "<<fileHash(run.mesh)<<" controls "<<run.line;

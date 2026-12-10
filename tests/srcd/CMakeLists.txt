@@ -95,6 +95,15 @@ if(Python3_Interpreter_FOUND)
                          --out ${CMAKE_CURRENT_BINARY_DIR}/validation_pr09)
         set_property(TEST srcd_pr09_march APPEND PROPERTY LABELS "srcd;numerical")
         set_tests_properties(srcd_pr09_march PROPERTIES TIMEOUT 3600)
+        # PR 11: the loop realization on the committed 100 nm cube's own state (V2 on AIMMS's state needs
+        # SRCD_REPORTED_MESHES and SRCD_PR11_AIMMS_STATE and is reported not evaluated without them). PRs 10 and 12
+        # read the reported meshes of PR 7 (SRCD_REPORTED_MESHES), as PRs 7 and 8 do, and are run by hand.
+        add_test(NAME srcd_pr11_loop_realization
+                 COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/python/srcd/validation/validate_pr.py
+                         --pr 11 --level quick --build ${CMAKE_BINARY_DIR}
+                         --out ${CMAKE_CURRENT_BINARY_DIR}/validation_pr11)
+        set_property(TEST srcd_pr11_loop_realization APPEND PROPERTY LABELS "srcd;numerical")
+        set_tests_properties(srcd_pr11_loop_realization PROPERTIES TIMEOUT 3600)
     else()
         message(WARNING "BUILD_SRCD: without SUNDIALS the validations of the mean field and the march (PR 6, PR 9) are not registered")
     endif()

@@ -92,6 +92,18 @@ cube about five on 12 threads) for `tab:zry2-crystal-size`, the text's numbers a
 `SRCD_REPORTED_MESHES` to a folder holding the reported meshes (PR 7) and, to reuse marches already made by the case's
 blocks, `SRCD_PR10_RUNS` (a folder per run: `case.txt`, `march.txt`, the states).
 
+### PR 11: the loop realization
+
+`SRCDMarch`'s `kind realize` draws discrete loops from one state (`include/SRCD/SRCDLoopRealization.h`,
+`sec:loop-realization`, `seed SEED INDEX`): K = round(sum w_e) per family, the element by its weight, the center by
+rejection in the element, the size from the nearest node's log-normal rescaled to the family mean. It writes the table
+`PREFIX_NAME_loops.csv` and MoDELib's microstructure inputs (`PREFIX_NAME_prismaticLoops.txt`, a PrismaticLoop
+individual specification, and `PREFIX_NAME_frankLoops.txt`, FrankLoops), and reads both back through MoDELib's
+specification classes; `kind nodes` writes the nodes' positions (`PREFIX_NAME.nodes`), on which a state of another code
+is ordered. The quick level realizes the committed 100 nm cube's state at 30 dpa; with `SRCD_REPORTED_MESHES` and
+`SRCD_PR11_AIMMS_STATE` (AIMMS's 600 nm state at 30 dpa, which the exporter writes beside the bundle) it compares with
+AIMMS's realization: the counts exactly, the positions and radii by two-sample Kolmogorov-Smirnov tests at 5 % family-wise (Bonferroni over the 16 tests).
+
 ## The parameter file
 
 ```
@@ -128,7 +140,7 @@ refined calculation of the text, read from its record only), `--meshes DIR` (the
 `--run` names the reported 100 nm run (`20261202_002010_65d257a_..._compact_nsub2`). The case marches the run again with
 AIMMS's driver at the run's tolerances and ten times tighter, and reads the nodal states of both records from their
 checkpoints for the table's visible entries.
-For `pr10_crystal_size` `--run` names the 100 nm run; the four other runs of `tab:zry2-crystal-size` are read from beside it, with the size study's `comparison.json`.
+For `pr10_crystal_size` `--run` names the 100 nm run; the four other runs of `tab:zry2-crystal-size` are read from beside it, with the size study's `comparison.json`. For `pr11_loop_realization` add `--meshes DIR` and `--state-out FILE` (AIMMS's 600 nm state at 30 dpa, written outside the repository for the validation's V2).
 For `pr06_mean_field` add `--surrogate-module PATH`: AIMMS's compiled `zircaloy_surrogate_kernels`, built from the same
 export into `AIMMS_CACHE` (the script refuses a module built from another source folder, or one that AIMMS's
 `compiled_surrogate` would not load); `--run` names the mean-field run of `tab:zry2-crystal-size`
