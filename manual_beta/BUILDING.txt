@@ -28,7 +28,7 @@ Requires a TeX distribution with latexmk and the packages in the master source.
 Existing figures are sufficient to build. To regenerate them, use Python with
 NumPy and Matplotlib:
   python3 manual_beta/scripts/create_figures.py
-The cover illustration reads Library/Meshes/unitCube24.msh. Figure 1.1 reads
+The title page is text only (no cover image). Figure 1.1 reads
 Library/Meshes/polycrystalCube_10_periodicX.msh; its standalone generator is
 scripts/create_polycrystal_figure.py. Other generated
 figures are schematics or explicitly defined analytical functions, not

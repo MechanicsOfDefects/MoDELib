@@ -1,0 +1,81 @@
+namespace model
+{
+/*! \page SRCD_intro Spatially resolved cluster dynamics of zircaloy (SRCD)
+
+The SRCD module marches the cluster dynamics of irradiated Zircaloy-2 on a finite-element mesh: the mobile vacancies,
+self-interstitials and di-interstitials, and the immobile loop populations of the hcp lattice (interstitial and vacancy
+\<a\> loops on the three prismatic habits, faulted and perfect basal loops, the stacking-fault pyramids), each population
+a log-normal family described by its density and its mean size. It is the rebuild, on MoDELib's infrastructure, of the
+model of the zircaloy SRCD manuscript; every equation the code follows is cited in its comments by the manuscript's
+\c \\label (for example \c eq:mixture, \c sec:split).
+
+The module is built with
+\verbatim
+cmake -S . -B build -DBUILD_SRCD=ON
+cmake --build build -j
+\endverbatim
+and needs Eigen (as MoDELib does) and SUNDIALS' CVODE for the march. It is off by default.
+
+\section SRCD_layout Layout
+- \c include/SRCD/ : the headers (the namespace \c model).
+  - \c SRCDParameters.h : the parameter file \c Library/SRCD/Zircaloy2_Harte_573K.txt read through \c TextFileParser.
+  - \c SRCDState.h, \c SRCDReactionGraph.h : the state's 43 entries and the reduced reaction graph (142 edges, generated
+    by \c python/srcd/network/write_reaction_graph.py).
+  - \c SRCDLogNormalClosure.h, \c SRCDFamilyGeometry.h, \c SRCDCaptureEfficiencies.h, \c SRCDBasalEnergies.h,
+    \c SRCDGaussHermiteEmission.h, \c SRCDTransport.h, \c SRCDKinetics.h : the closures and the rate kernels.
+  - \c SRCDRightHandSide.h : the right-hand side and its Jacobian by forward dual numbers (\c Numerics/ForwardDual.h).
+  - \c SRCDMeanField.h : the mean-field march of one material point on CVODE.
+  - \c SRCDMeshes.h, \c SRCDFaceDistance.h : a Gmsh mesh in MoDELib's quadratic space, its absorbing faces and the
+    distance of each node to them.
+  - \c SRCDFastStep.h : the fast step (the mobile species by reaction and anisotropic diffusion, an inexact Newton with
+    GMRES and a two-level preconditioner).
+  - \c SRCDMarch.h : the march (the Lie split, the slow step of every node on CVODE, the neighbor averaging, checkpoints
+    with exact restart).
+  - \c SRCDSizeMeasures.h, \c SRCDLoopRealization.h, \c SRCDLoopObservables.h : the visible observables, the nodal
+    mixture of the size distributions over a region, and the realization of the loops as discrete objects.
+- \c tests/srcd/ : the executables (\c SRCDMarch, \c SRCDFastStep, \c SRCDMeanField, \c SRCDMeshes and the kernels'
+  drivers), the committed meshes, and the reference bundles of the validations.
+- \c python/srcd/ : the scripts: the meshes' generators, the figures, the validations (\c validation/validate_pr.py).
+- \c tutorials/srcdZirconium/ : the tutorial (\ref SRCD_tutorial).
+
+\section SRCD_march The march
+\c tests/srcd/SRCDMarch \c PARAMETER_FILE \c CASE_FILE \c OUTPUT_PREFIX reads a case file of one or more runs and
+writes \c OUTPUT_PREFIX.txt. A run is a block of lines (the full grammar is the header of \c tests/srcd/SRCDMarch.cpp):
+\verbatim
+run cube_100nm
+kind march                                   march | construction | measures | realize | nodes
+mesh cube_100nm.msh 1e-09 absorbing          the Gmsh file, its length unit in m, the outer faces
+conditions 573 1e-07 S CP MNUC 0             T [K], G [dpa/s], the specimen, k^2_gb
+switches 1 1                                 thermal emission, basal chain
+march 2 1 0.1 1e-08 0 warm                   substeps, fast cadence, theta, dedup, threads, fast start
+slow 1e-06 1e-20 20000                       CVODE of the slow step
+fast 1e-05 1e-06 0.001 1e-12                 the fast step's tolerance and forcing terms
+snapshots 0.001 0.01 0.1 1 10 30             the snapshot doses (dpa)
+checkpoints yes
+states 30                                    the doses whose nodal states are written
+end
+\endverbatim
+Per snapshot the output holds the volume means of the 43 entries, the visible densities and diameters of the \<a\> and
+\<c\> loops (the nodal mixture at the 2 nm cut), and, if asked, the interior means and the boundary profiles. A run of
+kind \c measures reads written states and gives the measures of regions and shells and the size distributions; a run of
+kind \c realize writes one realization of the loops (\c PREFIX_NAME_loops.csv). A polycrystal's grains take their
+rotations from a file (\c rotations), and its grain boundaries are absorbing.
+
+\section SRCD_validation Validation
+Each of the module's pull requests has a validation, \c python/srcd/validation/validate_pr.py \c --pr \c N
+\c [--level \c quick|full], run by CTest under the label \c srcd. V1 compares with the values the manuscript prints, V2
+with AIMMS's reference bundles in \c tests/srcd/reference/ (discrete outcomes exactly, floats to tolerances measured on
+AIMMS). \c python/srcd/README.md lists the validations and their inputs.
+
+\page SRCD_tutorial The SRCD tutorial
+\c tutorials/srcdZirconium/ marches the 100 nm cube of Zircaloy-2 at 573 K and 1e-7 dpa/s to 30 dpa, measures its size
+distributions and realizes its loops:
+\verbatim
+cd tutorials/srcdZirconium
+python3 generateInputFiles.py          # inputFiles/: the parameter file, the mesh, march.txt, analysis.txt
+python3 runSimulation.py               # output/: the march (about ten minutes on 20 threads), the measures, the loops
+python3 plotResults.py                 # figures/
+\endverbatim
+See the tutorial's \c README.txt.
+*/
+}
