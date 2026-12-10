@@ -92,7 +92,10 @@ findings:
     field, applied to a trajectory), plus the rounding of the sums over the nodes, 2 (n - 1) u sum |w_i y_i| / sum w_i
     (each code's sum within (n - 1) u sum |terms| whatever its order). Without that term five quantities whose
     tightening moves nothing (s = 0: the sfbp family's n, c and q, two production ledgers, rho_N at the seed) differ by
-    1e-15 to 4e-15 relative, the order of the two codes' sums.
+    1e-15 to 4e-15 relative, the order of the two codes' sums. Accepted by the author on 2026-12-09.
+  - >-
+    AIMMS's locked smoke march (its provisional parameter set, which MoDELib has no parameter file for) is not ported:
+    left out by the author's decision of 2026-12-09; the gates B24 to B28 run on the Harte parameter file.
   - >-
     The first slow step deduplicates one node fewer than AIMMS's rerun (5,634 cases against 5,633): a pair of rows at
     the deduplication's relative tolerance 1e-8 falls on the other side of it; from the second step every node is its
