@@ -79,6 +79,19 @@ tighter (V2 against AIMMS's rerun and the run's record, per quantity over the do
 (12,549 nodes, four substeps). `OMP_NUM_THREADS` or the case file's `threads` sets the slow step's threads; the results do
 not depend on them. Build it as `SRCDMeanField` is built, with SUNDIALS (and OpenMP where found).
 
+### PR 10: the single-crystal size study
+
+`SRCDMarch`'s `layer NM` and `profiles BINS` lines add to each snapshot the interior means (the nodes farther than NM
+from an absorbing face) and the profiles against the distance to the nearest face; its `kind measures` reads states a
+march wrote and prints the measures of `sec:results-single-crystal` (`include/SRCD/SRCDSizeMeasures.h`): the visible
+counts of the nodal mixture over the whole crystal, the interior and the shells (all faces, prism faces, basal faces),
+and `eq:mixture` of the eight loop families. The quick level (about 15 minutes) marches the committed 100 nm cube and
+measures its states, and reads the interior fraction of the 300 nm, 1500 nm and 600 nm tensor meshes at their first
+snapshot; the full level marches the 300, 600 and 1500 nm cubes and the 600 nm tensor cube to 30 dpa (hours: the 600 nm
+cube about five on 12 threads) for `tab:zry2-crystal-size`, the text's numbers and V2 against AIMMS's four records. Set
+`SRCD_REPORTED_MESHES` to a folder holding the reported meshes (PR 7) and, to reuse marches already made by the case's
+blocks, `SRCD_PR10_RUNS` (a folder per run: `case.txt`, `march.txt`, the states).
+
 ## The parameter file
 
 ```
@@ -115,6 +128,7 @@ refined calculation of the text, read from its record only), `--meshes DIR` (the
 `--run` names the reported 100 nm run (`20261202_002010_65d257a_..._compact_nsub2`). The case marches the run again with
 AIMMS's driver at the run's tolerances and ten times tighter, and reads the nodal states of both records from their
 checkpoints for the table's visible entries.
+For `pr10_crystal_size` `--run` names the 100 nm run; the four other runs of `tab:zry2-crystal-size` are read from beside it, with the size study's `comparison.json`.
 For `pr06_mean_field` add `--surrogate-module PATH`: AIMMS's compiled `zircaloy_surrogate_kernels`, built from the same
 export into `AIMMS_CACHE` (the script refuses a module built from another source folder, or one that AIMMS's
 `compiled_surrogate` would not load); `--run` names the mean-field run of `tab:zry2-crystal-size`

@@ -1,0 +1,63 @@
+{
+ "aimms_commit": "908940e",
+ "case": "pr10_crystal_size",
+ "files": {
+  "arrays.npz": "9603626734c6502b58137e504ead1abae29c3f2775dc46ca832ef35fab604cdb",
+  "values.json": "b2c106fe8d10720f936c23ed47621e7c7b76e022e783e187ac4c53711a53db5c"
+ },
+ "numpy": "2.3.5",
+ "python": "3.14.3",
+ "sources": {
+  "comparison.json": "f58fae528d05466c01570b1f05c465ae268fb83cd984ddd7e49a5a5a4ed55068",
+  "parameters_used.json": "ee443a46e889525f4e5e032c66b4225722bc84130a7a1bc23356daec6eada524",
+  "run": "20261202_002047_65d257a_zry2_573K_cube_600nm_to_30dpa_compact_nsub2",
+  "runs": {
+   "100": {
+    "loop_distribution.json": "0bfb3eeeae7cc467685888e75b2fefe1bcd3a468a696fe2f1363028228f2f9b6",
+    "mesh.npz": "a16c1e5a58de5235491ae266201d0f15ccf5dc91be442a2b2881918a857f2805",
+    "parameters_used.json": "ee443a46e889525f4e5e032c66b4225722bc84130a7a1bc23356daec6eada524",
+    "provenance.json": "fbebb2c88ff4135795484bce5db9679ff4e5b95b2b07460ef377365dda762629",
+    "run": "20261202_002010_65d257a_zry2_573K_cube_100nm_to_30dpa_compact_nsub2",
+    "summary.json": "fd2ff2922c682336150cc7aff5a10e775c30d88b1b33eedd67927aae55c85ad8",
+    "trajectory.npz": "ba132b7e4ccb97de67ba4221ad67f6f462b21e5f88b805f64cf76f7fb681f8b9"
+   },
+   "1500": {
+    "loop_distribution.json": "ec8e307fe32ccb9c1dfd2ea5b1ddaa9c8f5c144cc013c5f6ed7f8602fe1f7a03",
+    "mesh.npz": "d5fc593cd213714b7ed84fef0b50837abd06ed55f8017c530c71d682203231ed",
+    "parameters_used.json": "ee443a46e889525f4e5e032c66b4225722bc84130a7a1bc23356daec6eada524",
+    "provenance.json": "16ccdd7f06d97603e4f3eca0a553e54dcb98eebf76d5d815941ecf3626d1d5bc",
+    "run": "20261202_201714_908940e_zry2_573K_cube_1500nm_to_30dpa_tensor_nsub2_f10_r1.35_far100",
+    "summary.json": "559c5f0b500906ad51b042f97818ef0d66c08870e638567629922a3abc439fce",
+    "trajectory.npz": "39c245e469962d909b0e4dd3b6d0c93c48c635c5b2e10c9a2dedfe50f2c7eb4b"
+   },
+   "300": {
+    "loop_distribution.json": "484ff210ddc0dd934bf1732644acc7b5f11586b4146c643569cda4563ac21bc5",
+    "mesh.npz": "8bcd29b0efab9d0ca92eed9d7752e03d6efbec6cd5ae7b0d4231cf6dd9ca02e1",
+    "parameters_used.json": "ee443a46e889525f4e5e032c66b4225722bc84130a7a1bc23356daec6eada524",
+    "provenance.json": "a5773acc99dc5b6345256543b00086030c8b74f6b2830142c5c40f347c2de3f0",
+    "run": "20261202_002015_65d257a_zry2_573K_cube_300nm_to_30dpa_compact_nsub2",
+    "summary.json": "263b8aaff4d80fd05f17162587c769c16d83c7bd777778158b8ab98a29cc1160",
+    "trajectory.npz": "027cf43ecc10334ca5e28a98e91a2f10b71d22d91765edb9cdcb426ebb1de250"
+   },
+   "600": {
+    "loop_distribution.json": "2fa287c5f026a62686b0281a65001fb4319bed888b977b77c678bc7b567091db",
+    "mesh.npz": "6e1db10d5df6c6e9233184ef03b2689a27807e71c71fb80c91346cc5fa210f60",
+    "parameters_used.json": "ee443a46e889525f4e5e032c66b4225722bc84130a7a1bc23356daec6eada524",
+    "provenance.json": "6bd41895e2eb8f47344f0f2537fb2b008789458bd509b9da46de9ba320e59f0f",
+    "run": "20261202_002047_65d257a_zry2_573K_cube_600nm_to_30dpa_compact_nsub2",
+    "summary.json": "aa9a299ac95e8388140dab7d63a5839cd16abb30be80e500e874ef0c4b35630e",
+    "trajectory.npz": "fa26889ede78e4ffcfe4f873479c0a384c5444a645406714978fadc1647ddd33"
+   },
+   "600_tensor": {
+    "loop_distribution.json": "430aa9c9ade5b6dbec1bda605c0372a71c148f2bb384dc054dac3195029ce673",
+    "mesh.npz": "ed0da97570e338a81ca87ec196b8e0c736f0ed4c345f08fde1ef8f154e86a2e8",
+    "parameters_used.json": "ee443a46e889525f4e5e032c66b4225722bc84130a7a1bc23356daec6eada524",
+    "provenance.json": "472bdb7931ffa71fc7a82e82f913f7994c4216bedf84c8ab10861c58422c6cec",
+    "run": "20261202_180217_908940e_zry2_573K_cube_600nm_to_30dpa_tensor_nsub2_f10_r1.35_far200",
+    "summary.json": "e77348f7516bc59e6ed702f1e5d6f066b523cb11ad414c5c936d78d0c21914ad",
+    "trajectory.npz": "c1733f3fd6067ca3ecfbd25fe1f266415bc9139fe48b454972d444e68ebad215"
+   }
+  }
+ },
+ "written_by": "python/srcd/validation/export_aimms_references.py"
+}

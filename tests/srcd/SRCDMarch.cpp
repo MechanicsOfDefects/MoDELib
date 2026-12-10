@@ -4,7 +4,8 @@
  * GNU General Public License (GPL) v2 <http://www.gnu.org/licenses/>.
  */
 
-// SRCD PR 9, the march (manuscript sec:split, sec:slow, sec:S-average; include/SRCD/SRCDMarch.h), for
+// SRCD PRs 9 and 10, the march (manuscript sec:split, sec:slow, sec:S-average; include/SRCD/SRCDMarch.h), the size
+// study's measures (sec:results-single-crystal, eq:mixture; include/SRCD/SRCDSizeMeasures.h), for
 // python/srcd/validation/validate_pr.py.
 //
 // Usage: SRCDMarch PARAMETER_FILE CASE_FILE OUTPUT_PREFIX
@@ -12,8 +13,10 @@
 // The case file holds one or more runs, each a block of lines:
 //
 //   run NAME
-//   kind march | construction           the march on the mesh, or B25's construction on one material point (the
-//                                       mobile root, then CVODE with the mobile block frozen, substep by substep)
+//   kind march | construction | measures
+//                                       the march on the mesh; B25's construction on one material point (the mobile
+//                                       root, then CVODE with the mobile block frozen, substep by substep); the
+//                                       measures of written states
 //   mesh PATH SCALE OUTER               the Gmsh file, its length unit in m, the outer faces (absorbing | reflecting)
 //   conditions T G s cp mnuc kgb        K, dpa/s, the specimen (a negative cp or mnuc is "not given"), k^2_gb [1/m^2]
 //                                       (P13, read on a closed crystal only)
@@ -28,6 +31,11 @@
 //   checkpoints yes | no                a checkpoint at every snapshot (OUTPUT_PREFIX_NAME_checkpoint_K.bin)
 //   resume PATH                         continue from a checkpoint at one of the snapshots (optional)
 //   states D1 D2 ...                    the snapshot doses whose nodal states are written (optional)
+//   layer NM                            the interior's delta (d_A > delta): `interior_means` per snapshot (optional)
+//   profiles BINS                       the boundary profiles in BINS bins of d_A per snapshot (optional)
+//   inputs PATH ...                     kind measures: one written state per snapshot
+//   shells E0 E1 ...                    kind measures: the shells' edges [nm] of the distance to the absorbing faces
+//   mixtures D ...                      kind measures: the doses at which eq:mixture is written
 //   end
 //
 // The output OUTPUT_PREFIX.txt has, per run, `run NAME`, lines `name values...`, and `end` (or `failed MESSAGE`,
@@ -53,6 +61,7 @@
 #include <SRCDLoopObservables.h>
 #include <SRCDMarch.h>
 #include <SRCDParameters.h>
+#include <SRCDSizeMeasures.h>
 
 using namespace model;
 
@@ -95,6 +104,11 @@ namespace
         int nSub=2;
         SRCDMarchSettings settings;
         std::vector<double> snapshots, states;
+        std::vector<std::string> inputs;           // kind measures: a march's nodal state per snapshot
+        double layer=50.0;                         // kind measures: delta [nm]
+        std::vector<double> shells, mixtures;      // kind measures: shell edges [nm]; the doses of eq:mixture
+        bool hasLayer=false;                       // a `layer` line: the march writes interior_means per snapshot
+        int profileBins=0;                         // `profiles BINS`: the march and measures write the profiles
         std::string line;   // the controls, for the checkpoints' identity (not the snapshots: a resumed run may go on to other doses)
     };
 
@@ -147,6 +161,11 @@ namespace
             else if(key=="states") r->states=numbers(ss);
             else if(key=="checkpoints") { std::string w; ss>>w; r->checkpoints=w=="yes"; }
             else if(key=="resume") ss>>r->resume;
+            else if(key=="inputs") { std::string w; while(ss>>w) r->inputs.push_back(w); ss.clear(); }
+            else if(key=="layer") { ss>>r->layer; r->hasLayer=true; }
+            else if(key=="profiles") ss>>r->profileBins;
+            else if(key=="shells") r->shells=numbers(ss);
+            else if(key=="mixtures") r->mixtures=numbers(ss);
             else if(key=="end") { r=nullptr; continue; }
             else throw std::invalid_argument("unknown line "+key);
             if(ss.fail()) throw std::invalid_argument("run "+r->name+": the line `"+key+"` is short");
@@ -214,6 +233,122 @@ namespace
             out.write(reinterpret_cast<const char*>(&a),sizeof(a));
             out.write(reinterpret_cast<const char*>(&b),sizeof(b));
             out.write(reinterpret_cast<const char*>(y[i].data()),sizeof(double)*SRCDMarch::N);
+        }
+    }
+
+    //! A nodal state written by writeState, ordered as the problem's nodes (refused unless its node IDs are the mesh's).
+    std::vector<SRCDMarch::Row> readState(const std::string& path,const SRCDReactionDiffusion& p)
+    {
+        std::ifstream in(path,std::ios::binary);
+        if(!in) throw std::runtime_error("cannot read "+path);
+        std::vector<SRCDMarch::Row> y(p.nodeCount);
+        for(int i=0;i<p.nodeCount;++i)
+        {
+            std::uint64_t a(0), b(0);
+            in.read(reinterpret_cast<char*>(&a),sizeof(a));
+            in.read(reinterpret_cast<char*>(&b),sizeof(b));
+            in.read(reinterpret_cast<char*>(y[i].data()),sizeof(double)*SRCDMarch::N);
+            if(!in || a!=p.nodeKey[i].first || b!=p.nodeKey[i].second)
+                throw std::runtime_error(path+" is not a state of this mesh (node "+std::to_string(i)+")");
+        }
+        if(in.peek()!=std::char_traits<char>::eof()) throw std::runtime_error(path+" holds more nodes than the mesh");
+        return y;
+    }
+
+    //! `interior_means fraction m_1 ... m_43` (d_A > delta) and, with `profiles BINS`, the profiles: `profile_edges`,
+    //! `profile_weight`, then per entry e `profile_raw e ...` and `profile_clipped e ...` (the bins' V_A-weighted means).
+    void writeRegionsAndProfiles(std::ostream& out,const Run& run,const std::vector<SRCDMarch::Row>& y,
+                                 const std::vector<double>& volumes,const std::vector<double>& d)
+    {
+        if(run.hasLayer)
+        {
+            const double delta(run.layer*1e-9);
+            double fraction(0.0);
+            const SRCDMarch::Row m(SRCDSizeMeasures::regionMeans(y,volumes,[&](const size_t& i){ return d[i]>delta; },fraction));
+            out<<"interior_means "<<number(fraction)<<list(m)<<"\n";
+        }
+        if(run.profileBins>0)
+        {
+            const std::vector<double> edges(SRCDSizeMeasures::profileEdges(d,run.profileBins));
+            std::vector<double> weight;
+            std::vector<SRCDMarch::Row> raw, clipped;
+            SRCDSizeMeasures::profile(y,volumes,d,edges,weight,raw,clipped);
+            out<<"profile_edges"<<list(edges)<<"\n";
+            out<<"profile_weight"<<list(weight)<<"\n";
+            for(int e=0;e<SRCDMarch::N;++e)
+            {
+                out<<"profile_raw "<<e;
+                for(const auto& r : raw) out<<" "<<number(r[e]);
+                out<<"\n"<<"profile_clipped "<<e;
+                for(const auto& r : clipped) out<<" "<<number(r[e]);
+                out<<"\n";
+            }
+        }
+    }
+
+    void regionLine(std::ostream& out,const std::string& tag,const SRCDSizeMeasures::Region& r)
+    {
+        out<<tag<<" "<<number(r.volumeFraction)<<" "<<r.nodes<<list(r.visible)<<"\n";
+    }
+
+    /*! kind measures (sec:results-single-crystal, SRCDSizeMeasures.h): per snapshot of `inputs`, the whole crystal,
+     *  the interior (d_A > delta), the shells [low, high) of the distance to the absorbing faces, the same shells
+     *  beside the prism and the basal faces of a box (nodes farther than delta from every other face), each
+     *  `TAG fraction nodes N_a d_a N_c d_c`; and at the doses of `mixtures`, eq:mixture of the eight loop families over
+     *  the interior and the whole crystal. */
+    void measures(std::ostream& out,const Run& run,const SRCDReactionDiffusion& problem,const SRCDMarch& march,
+                  const SRCDKineticInputs& inputs,const std::vector<double>& volumes)
+    {
+        if(run.inputs.size()!=run.snapshots.size()) throw std::invalid_argument("measures: one input state per snapshot");
+        const std::vector<double>& d(march.boundaryDistance());
+        const double delta(run.layer*1e-9);
+        std::vector<std::array<double,3>> x(problem.nodeCount);
+        for(int i=0;i<problem.nodeCount;++i) for(int k=0;k<3;++k) x[i][k]=problem.nodePosition[i](k);
+        std::vector<int> axis;
+        std::vector<double> other;
+        SRCDSizeMeasures::faceAxes(x,axis,other);
+        out<<"layer_nm "<<number(run.layer)<<"\n";
+        out<<"shells"<<list(run.shells)<<"\n";
+        for(size_t k=0;k<run.snapshots.size();++k)
+        {
+            const std::vector<SRCDMarch::Row> y(readState(run.inputs[k],problem));
+            out<<"snapshot "<<k+1<<" "<<number(run.snapshots[k])<<" "<<number(run.snapshots[k]/run.G)<<"\n";
+            const std::vector<std::array<double,4>> seen(SRCDSizeMeasures::nodalVisible(y,inputs));
+            regionLine(out,"whole",SRCDSizeMeasures::mixture(seen,volumes,[](const size_t&){ return true; }));
+            regionLine(out,"interior",SRCDSizeMeasures::mixture(seen,volumes,[&](const size_t& i){ return d[i]>delta; }));
+            for(size_t j=0;j+1<run.shells.size();++j)
+            {
+                const double low(run.shells[j]*1e-9), high(run.shells[j+1]*1e-9);
+                const std::string range(" "+number(run.shells[j])+" "+number(run.shells[j+1]));
+                const auto in=[&](const size_t& i){ return d[i]>=low && d[i]<high; };
+                const SRCDSizeMeasures::Region all(SRCDSizeMeasures::mixture(seen,volumes,in));
+                if(all.nodes) regionLine(out,"shell"+range,all);
+                const SRCDSizeMeasures::Region prism(SRCDSizeMeasures::mixture(seen,volumes,
+                    [&](const size_t& i){ return in(i) && other[i]>delta && axis[i]<2; }));
+                if(prism.nodes) regionLine(out,"prism_shell"+range,prism);
+                const SRCDSizeMeasures::Region basal(SRCDSizeMeasures::mixture(seen,volumes,
+                    [&](const size_t& i){ return in(i) && other[i]>delta && axis[i]==2; }));
+                if(basal.nodes) regionLine(out,"basal_shell"+range,basal);
+            }
+            writeRegionsAndProfiles(out,run,y,volumes,d);
+            bool mixtures(false);
+            for(const double& dose : run.mixtures) mixtures=mixtures || std::abs(dose-run.snapshots[k])<=1e-9*std::abs(dose);
+            if(!mixtures) continue;
+            for(const std::string region : {"interior","whole_crystal"})
+            {
+                for(const int& family : SRCDSizeMeasures::loopFamilies())
+                {
+                    const SRCDSizeMeasures::Distribution D(region=="interior"?
+                        SRCDSizeMeasures::distribution(y,volumes,inputs,family,[&](const size_t& i){ return !(d[i]<=delta); }) :
+                        SRCDSizeMeasures::distribution(y,volumes,inputs,family,[](const size_t&){ return true; }));
+                    out<<"mixture "<<region<<" "<<SRCDSizeMeasures::familyName(family)<<" "<<number(D.total)<<" "<<D.nodes
+                       <<" "<<D.populated<<"\n";
+                    out<<"mixture_edges"<<list(D.edges)<<"\n";
+                    out<<"mixture_density"<<list(D.density)<<"\n";
+                    out<<"mixture_diameter"<<list(D.meanDiameter)<<"\n";
+                    out<<"mixture_size"<<list(D.meanSize)<<"\n";
+                }
+            }
         }
     }
 
@@ -286,6 +421,13 @@ int main(int argc,char** argv)
                 out<<"threads "<<march.threads()<<"\n";
                 out<<"production_per_s"<<list(march.production())<<"\n";
                 out<<"volume_m3 "<<number(problem.volume())<<"\n";
+                if(run.kind=="measures")
+                {
+                    measures(out,run,problem,march,inputs,volumes);
+                    out<<"wall_s "<<number(std::chrono::duration<double>(std::chrono::steady_clock::now()-started).count())<<"\n";
+                    out<<"end\n";
+                    continue;
+                }
                 if(!problem.absorbingFaces.empty())
                 {   // the face-distance index (copied from AIMMS) against the loop over every absorbing triangle
                     std::vector<std::array<double,3>> x(problem.nodeCount);
@@ -309,6 +451,7 @@ int main(int argc,char** argv)
                     out<<"mean_magnitudes"<<list(march.volumeMeanMagnitudes())<<"\n";
                     out<<"habits"<<list(habitTotals(means,inputs))<<"\n";
                     out<<"visible"<<list(wholeCrystalVisible(state,volumes,inputs))<<"\n";
+                    writeRegionsAndProfiles(out,run,state,volumes,march.boundaryDistance());
                     for(const double& d : run.states)
                         if(d==doses[k]) writeState(prefix+"_"+run.name+"_"+std::to_string(k)+".state",problem,state);
                     out.flush();
@@ -350,7 +493,7 @@ int main(int argc,char** argv)
                     out<<"end\n";
                     continue;
                 }
-                if(run.kind!="march") throw std::invalid_argument("kind is march or construction");
+                if(run.kind!="march") throw std::invalid_argument("kind is march, construction or measures");
 
                 std::ostringstream identity;
                 identity<<"parameters "<<parameterHash<<" mesh "<<fileHash(run.mesh)<<" controls "<<run.line;

@@ -1,0 +1,5 @@
+# The meshes and the reference bundles are held to their SHA-256 (the validations of PR 1 to PR 12): never convert
+# their line endings.
+meshes/*.msh -text
+meshes/*.json -text
+reference/** -text
