@@ -13,6 +13,7 @@
 #define model_SRCDLogNormalClosure_H_
 
 #include <cmath>
+#include <limits>
 
 namespace model
 {
@@ -30,7 +31,7 @@ namespace model
         bool monodisperse; // s^2 = 0 after the clamp
     };
 
-    /*! The log-normal moment closure of the zircaloy SRCD (manuscript sec:moment-reduction: eq:lognormal-shape,
+    /*! The log-normal moment closure of the zircaloy SRCD (manuscript sec:moments: eq:lognormal-shape,
      *  eq:lognormal, eq:frac-moments, eq:gate, eq:Delta18, eq:S-LN-gen; the smooth closure eq:smooth-width and
      *  eq:smooth-activation).
      *
@@ -208,6 +209,9 @@ namespace model
             using std::sqrt;
             if(p.empty) return T(0.0);
             if(threshold<=0.0) return T(1.0);
+            // an infinite threshold (P14's gate on a crystal with no absorbing face, d = infinity): nothing lies above
+            // it, exactly; the quotient below would give the dual numbers' derivative infinity times zero
+            if(!(threshold<std::numeric_limits<double>::infinity())) return T(0.0);
             if(p.monodisperse)
             {
                 if(threshold<p.meanSize) return T(1.0);
@@ -227,6 +231,7 @@ namespace model
             using std::sqrt;
             if(p.empty) return T(1.0);
             if(threshold<=0.0) return T(0.0);
+            if(!(threshold<std::numeric_limits<double>::infinity())) return T(1.0);   // gateAbove's infinite threshold
             if(p.monodisperse)
             {
                 if(threshold<p.meanSize) return T(0.0);

@@ -63,6 +63,22 @@ in the max norm over the nodes, |q_M - q_A| <= s_A + s_M, with the pointwise cou
 the last bit has s = 0). On Windows, MSVC is used with a 256 MB stack. `SRCDMeanField` (PR 6) must be built with Clang
 and `-ffp-contract=off`, as the CMake sets: an MSVC build of it misses PR 6's V2 by about 1.6 times.
 
+### PR 9: the march
+
+`tests/srcd/SRCDMarch PARAMETER_FILE CASE_FILE OUTPUT_PREFIX` marches the SRCD on a mesh (`include/SRCD/SRCDMarch.h`,
+`sec:split`): over each interval between snapshots n_sub substeps, a fast step every n_fast-th substep counted over the
+whole march, the slow step of every node on CVODE with the mobile block frozen (the nodes over OpenMP threads; nodes whose
+rows agree integrated once; a failed node integrated again on the fitted boundary profile, `sec:S-robust`), then the
+neighbor averaging of `eq:neighbor-average`. Each snapshot writes the volume means, the habit totals of the means and the
+visible entries of `tab:zry2-crystal-size` (the nodal mixture over the whole crystal at the 2 nm cut); a checkpoint holds
+the state and the march's counters, and a run resumed from it continues bit for bit (it refuses a checkpoint of another
+parameter file, mesh or controls, or one whose time is no snapshot of the run). `kind construction` integrates one
+material point as B25's reference. The quick level (about 12 minutes on 20 threads) runs the reported 100 nm cube (the
+table's digits) and AIMMS's gates B24 to B28 on Kuhn unit cubes; the full level adds the march at tolerances ten times
+tighter (V2 against AIMMS's rerun and the run's record, per quantity over the doses) and the refined cube of the text
+(12,549 nodes, four substeps). `OMP_NUM_THREADS` or the case file's `threads` sets the slow step's threads; the results do
+not depend on them. Build it as `SRCDMeanField` is built, with SUNDIALS (and OpenMP where found).
+
 ## The parameter file
 
 ```
@@ -94,6 +110,11 @@ For `pr05_kinetics` add `--kinetics-module PATH` and `--requests FILE`, the requ
 `kinetics_requests.py --parameters Library/SRCD/Zircaloy2_Harte_573K.txt --run-states STATES --out FILE` from the
 states of `extract_run_states.py`; the smooth closure's numbers are read from the run's provenance. The bundle is
 compressed and kept under 1 MB, which sets the request count (520).
+For `pr09_march` add `--march-module PATH` (AIMMS's compiled `zircaloy_march_kernels`), `--refined-run RUN_DIR` (the
+refined calculation of the text, read from its record only), `--meshes DIR` (the two 100 nm meshes) and `--threads N`;
+`--run` names the reported 100 nm run (`20261202_002010_65d257a_..._compact_nsub2`). The case marches the run again with
+AIMMS's driver at the run's tolerances and ten times tighter, and reads the nodal states of both records from their
+checkpoints for the table's visible entries.
 For `pr06_mean_field` add `--surrogate-module PATH`: AIMMS's compiled `zircaloy_surrogate_kernels`, built from the same
 export into `AIMMS_CACHE` (the script refuses a module built from another source folder, or one that AIMMS's
 `compiled_surrogate` would not load); `--run` names the mean-field run of `tab:zry2-crystal-size`

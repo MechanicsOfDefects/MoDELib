@@ -151,6 +151,7 @@ namespace model
         std::vector<char> fixed;               // per node
         std::vector<double> dirichlet;         // per node x species
         std::vector<int> freeOf, nodeOfFree;
+        std::vector<std::array<int,3>> absorbingFaces;   // the absorbing triangles by their vertex nodes, in the sets' order
         double quadratureWeight[Q];
         std::array<BaryType,Q> quadratureBary;
 
@@ -248,6 +249,7 @@ namespace model
                 if(set==mesh.faces.end()) throw std::invalid_argument("SRCDReactionDiffusion: no face set "+name);
                 for(const auto& t : set->second)
                 {
+                    absorbingFaces.push_back({nodeOfVertex.at(t[0]),nodeOfVertex.at(t[1]),nodeOfVertex.at(t[2])});
                     std::array<int,6> ids={nodeOfVertex.at(t[0]),nodeOfVertex.at(t[1]),nodeOfVertex.at(t[2]),
                                            nodeOfEdge.at({t[0],t[1]}),nodeOfEdge.at({t[0],t[2]}),nodeOfEdge.at({t[1],t[2]})};
                     for(const int& id : ids)
@@ -405,10 +407,21 @@ namespace model
             return sum/static_cast<double>(edges.size());
         }
 
-        /*! The steady solve: Newton's method from the pure-diffusion solution with full steps (sec:fem), each tangent
-         *  solved by Eigen's GMRES with the two-level preconditioner, the floor applied once at the end.
+        /*! The steady solve: Newton's method with full steps (sec:fem), each tangent solved by Eigen's GMRES with the
+         *  two-level preconditioner, the floor applied once at the end. It starts from the pure-diffusion solution (the
+         *  first fast step of a march, which needs absorbing faces), or, when start is given (nodes x species, the free
+         *  entries read; the march's warm start, sec:split), from that field with the fixed values.
          */
-        SRCDFastStepResult solve(const SRCDFastStepReaction& reaction,const SRCDFastStepSettings& o) const;
+        SRCDFastStepResult solve(const SRCDFastStepReaction& reaction,const SRCDFastStepSettings& o,
+                                 const std::vector<double>* start=nullptr) const;
+
+        //! A new constant source g_s (the cascade production at another dose rate): the source vector made again.
+        void setSources(const std::vector<double>& sources)
+        {
+            if(static_cast<int>(sources.size())!=n) throw std::invalid_argument("SRCDReactionDiffusion: one source per species");
+            source=sources;
+            assembleSources();
+        }
 
     private:
         std::vector<Matrix3> tensors;           // elements x species, rotated
@@ -501,9 +514,8 @@ namespace model
             for(size_t m=0;m<elements.size();++m)
                 for(int a=0;a<10;++a) for(int b=0;b<10;++b)
                     elementEntry[m*100+a*10+b]=freeEntry[entry(elements[m].nodes[a],elements[m].nodes[b])];
-            // the diffusion blocks and the source vector
+            // the diffusion blocks
             diffusionBlocks.assign(graphIndices.size()*n,0.0);
-            sourceVector.assign(static_cast<size_t>(nodeCount)*n,0.0);
             for(size_t m=0;m<elements.size();++m)
             {
                 const Element& e(elements[m]);
@@ -516,6 +528,21 @@ namespace model
                         for(int a=0;a<10;++a) for(int b=0;b<10;++b)
                             diffusionBlocks[static_cast<size_t>(entry(e.nodes[a],e.nodes[b]))*n+s]+=w*scale[s]*e.gradN[q].col(a).dot(DG.col(b));
                     }
+                }
+            }
+            assembleSources();
+        }
+
+        //! The source vector s_s int N_A g_s (the same sums, in the same order, as before setSources existed).
+        void assembleSources()
+        {
+            sourceVector.assign(static_cast<size_t>(nodeCount)*n,0.0);
+            for(size_t m=0;m<elements.size();++m)
+            {
+                const Element& e(elements[m]);
+                for(int q=0;q<Q;++q)
+                {
+                    const double w(e.absDet*quadratureWeight[q]);
                     for(int a=0;a<10;++a) for(int s=0;s<n;++s)
                         sourceVector[static_cast<size_t>(e.nodes[a])*n+s]+=w*scale[s]*e.N[q][a]*source[s];
                 }
@@ -733,9 +760,14 @@ namespace model
         int factorizations=0;
     };
 
-    inline SRCDFastStepResult SRCDReactionDiffusion::solve(const SRCDFastStepReaction& reaction,const SRCDFastStepSettings& o) const
+    inline SRCDFastStepResult SRCDReactionDiffusion::solve(const SRCDFastStepReaction& reaction,const SRCDFastStepSettings& o,
+                                                           const std::vector<double>* start) const
     {
         o.check();
+        if(start && start->size()!=static_cast<size_t>(nodeCount)*n) throw std::invalid_argument("SRCDFastStep: the start is nodes x species");
+        if(!start && freeNodes==nodeCount)
+            throw std::invalid_argument("SRCDFastStep: a start from the pure-diffusion solution needs absorbing faces (a closed "
+                                        "crystal has none); start from a given field");
         const auto started(std::chrono::steady_clock::now());
         SRCDFastStepResult result;
         std::vector<double> c(static_cast<size_t>(nodeCount)*n,0.0);
@@ -781,6 +813,11 @@ namespace model
             return x;
         };
         double error(std::numeric_limits<double>::infinity());
+        if(start)
+        {   // the warm start: the given field on the free nodes, the fixed values on the others
+            for(int i=0;i<nodeCount;++i) if(!fixed[i]) for(int s=0;s<n;++s) c[static_cast<size_t>(i)*n+s]=(*start)[static_cast<size_t>(i)*n+s];
+        }
+        else
         {   // the start: -K c + g = 0 with the fixed values
             std::vector<double> c0(c), Kc;
             diffusionProduct(c0,Kc);
