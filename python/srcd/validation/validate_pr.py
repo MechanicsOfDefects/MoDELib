@@ -2759,8 +2759,369 @@ def validate_pr09(case: dict, build: Path, references: Path, out: Path, level: s
     return report
 
 
+def parse_measures(path: Path) -> dict:
+    """SRCDMarch's kind `measures` output: per run, per snapshot its dose and the regions (`whole`, `interior`, the
+    shells keyed (tag, low, high)), each [fraction, nodes, N_a, d_a, N_c, d_c], `interior_means` and eq:mixture's
+    entries keyed (region, family)."""
+    runs, current, mixture = {}, None, None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        w = line.split()
+        if not w:
+            continue
+        if w[0] == "run":
+            current = runs.setdefault(w[1], {"failed": "", "snapshots": []})
+        elif w[0] == "end":
+            current = None
+        elif w[0] == "failed":
+            current["failed"] = line[len("failed "):]
+        elif w[0] == "snapshot":
+            current["snapshots"].append({"dose": float(w[2]), "shells": {}, "mixtures": {}})
+        elif w[0] in ("whole", "interior"):
+            current["snapshots"][-1][w[0]] = np.array([float(x) for x in w[1:]])
+        elif w[0] in ("shell", "prism_shell", "basal_shell"):
+            current["snapshots"][-1]["shells"][(w[0], float(w[1]), float(w[2]))] = np.array([float(x) for x in w[3:]])
+        elif w[0] == "interior_means":
+            current["snapshots"][-1]["interior_means"] = np.array([float(x) for x in w[1:]])
+        elif w[0] == "mixture":
+            mixture = current["snapshots"][-1]["mixtures"][(w[1], w[2])] = {
+                "total": float(w[3]), "nodes": int(w[4]), "populated": int(w[5])}
+        elif w[0].startswith("mixture_"):
+            mixture[w[0][len("mixture_"):]] = np.array([float(x) for x in w[1:]])
+        elif w[0] == "nodes":
+            current.update({w[k]: int(w[k + 1]) for k in range(0, len(w), 2)})
+        elif w[0].startswith("profile"):
+            continue
+        else:
+            current[w[0]] = [float(x) for x in w[1:]]
+    return runs
+
+
+def measures_block(name: str, mesh: Path, scale: float, conditions: list, march: list, slow: list, fast: list,
+                   doses: list, states: list, layer: float, shells: list, mixtures: list) -> list[str]:
+    words = lambda values: " ".join(v if isinstance(v, str) else repr(v) for v in values)  # noqa: E731
+    return [f"run {name}", "kind measures", f"mesh {mesh.as_posix()} {scale!r} absorbing", "conditions " + words(conditions),
+            "switches 1 1", "march " + words(march), "slow " + words(slow), "fast " + words(fast),
+            "snapshots " + words(doses), "inputs " + " ".join(Path(s).as_posix() for s in states), f"layer {layer!r}",
+            "shells " + words(shells), "mixtures " + words(mixtures), "end"]
+
+
+def comparable(lines: list[str]) -> list[str]:
+    """A march block's text without what does not change its march: the thread count (the fifth word of `march`; B24's
+    note), the `layer` line (an output only) and the mesh's folder (the file is held to its SHA-256 separately)."""
+    kept = []
+    for line in lines:
+        w = line.split()
+        if w and w[0] == "layer":
+            continue
+        if w and w[0] == "march":
+            line = " ".join(w[:5] + w[6:])
+        elif w and w[0] == "mesh":
+            line = " ".join([w[0], Path(w[1]).name] + w[2:])
+        kept.append(line)
+    return kept
+
+
+def validate_pr10(case: dict, build: Path, references: Path, out: Path, level: str = "quick") -> cmp.Report:
+    import os
+    import platform
+    import shutil
+
+    report = cmp.Report(pr=10)
+    manifest, A, values = load_bundle(references / case["bundle"])
+    seed = json.loads((references / "pr08_fast_step" / "values.json").read_text(encoding="utf-8"))
+    nine = np.load(references / "pr09_march" / "arrays.npz")
+    parameter_file = ROOT / case["parameter_file"]
+    f = read_parameter_file(parameter_file)
+    expected = case.get("expected_failures", {}) or {}
+    executable = build / case["executable"]
+    scale, threads = float(case["mesh_scale_m"]), int(case.get("threads", 0))
+    run_dir = out / "run"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    layer, shells = float(case["layer_nm"]), [float(x) for x in case["shells_nm"]]
+    text = case["text"]
+
+    def declared(check: cmp.Check, tag: str) -> cmp.Check:
+        if tag in expected:
+            cmp.expect_failure(check, expected[tag])
+        return check
+
+    # --- the meshes: the 100 nm cube is committed; the others are the reported files (PR 7), held to the bundle's hashes
+    folders = [Path(os.environ[case["meshes_environment"]])] if os.environ.get(case["meshes_environment"]) else []
+    meshes = {}
+    for tag, name in case["meshes"].items():
+        # the repository's copy first, then the reported folders: a checkout that turns LF into CRLF changes the hash
+        found = [c for c in [ROOT / name] + [d / Path(name).name for d in folders]
+                 if c.exists() and sha256(c) == values["runs"][tag]["mesh_sha256"]]
+        if found:
+            meshes[tag] = found[0]
+    wanted = ["100", "300", "1500", "600_tensor"] + (["600"] if level == "full" else [])
+    missing = [t for t in wanted if t not in meshes]
+    report.add(cmp.Check("the reported meshes are found and are the files AIMMS's runs read", "SHA-256 equal",
+                         not missing, f"missing or different: {missing}" if missing else f"{len(meshes)} meshes",
+                         "every mesh of the level", "sec:S-mesh",
+                         f"set {case['meshes_environment']} to a folder holding them (PR 7)"))
+    if missing:
+        report.manifest = manifest
+        return report
+
+    # --- the conditions and controls: PR 9's (the runs' n_sub 2, n_fast 1, theta 0.1, warm start, the reruns' settings)
+    specimen = seed["specimen"]
+    nine_values = json.loads((references / "pr09_march" / "values.json").read_text(encoding="utf-8"))
+    conditions = [float(seed["temperature_k"]), float(seed["dose_rate_dpa_s"]), f["network_density_multiplier"],
+                  f["prismatic_cascade_partition"], specimen["prismatic_nucleus_size"], 0.0]
+    for tag, r in values["runs"].items():
+        m = r["configuration"]["MARCH"]
+        same = (int(r["n_sub"]) == 2 and int(m.get("n_fast", 1)) == 1)
+        report.add(cmp.Check(f"AIMMS's {tag} nm run: the controls of PR 9's march", "n_sub 2, n_fast 1", same,
+                             f"n_sub {r['n_sub']}, MARCH {m}", "PR 9's", "sec:split"))
+    rerun = nine_values["rerun"]["settings"]
+    slow = [rerun["slow"]["rtol"], rerun["slow"]["atol"], int(rerun["slow"]["max_steps"])]
+    fast = [rerun["fast"]["tolerance"], rerun["fast"]["forcing_first"], rerun["fast"]["forcing_factor"],
+            rerun["fast"]["forcing_floor"]]
+    march = [2, 1, 0.1, 1e-8, threads, "warm"]
+    doses = [float(d) for d in nine["doses_dpa"][1:]]
+    states = [d for d in doses if any(abs(d - s) <= 1e-9 * s for s in case["state_doses"])]
+
+    # --- the marches: one execution each, reused from the environment's folder when its block's text is this one's
+    reuse = Path(os.environ[case["reuse_environment"]]) if os.environ.get(case["reuse_environment"]) else None
+    marched, reused = {}, {}
+    full_runs = ["100"] + (["300", "600", "1500", "600_tensor"] if level == "full" else [])
+    for tag in full_runs:
+        name = f"cube_{tag}nm" if "_" not in tag else "cube_600nm_tensor"
+        folder = run_dir / name
+        lines = march_block(name, meshes[tag], scale, "absorbing", conditions, march, slow, fast, doses,
+                            checkpoints=True, states=states)
+        lines.insert(-1, f"layer {layer!r}")
+        old = reuse / name if reuse is not None else None
+        if old is not None and (old / "case.txt").exists() and comparable(
+                (old / "case.txt").read_text(encoding="utf-8").splitlines()) == comparable(lines):
+            folder = old
+            reused[tag] = {"folder": str(old), "record": json.loads((old / "record.json").read_text(encoding="utf-8"))
+                           if (old / "record.json").exists() else None}
+        else:
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "case.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+            run_case([executable, parameter_file, folder / "case.txt", folder / "march"], folder,
+                     {"case": folder / "case.txt", "parameter_file": parameter_file, "mesh": meshes[tag]})
+        marched[tag] = (folder, parse_march(folder / "march.txt")[name], name)
+
+    # the interior fraction of the meshes not marched at this level: a march to the first snapshot
+    first = {}
+    if level == "quick":
+        lines = []
+        for tag in ("300", "1500", "600_tensor"):
+            block = march_block(f"first_{tag}", meshes[tag], scale, "absorbing", conditions, march, slow, fast, doses[:1])
+            block.insert(-1, f"layer {layer!r}")
+            lines += block
+        folder = run_dir / "first_snapshot"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "case.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+        run_case([executable, parameter_file, folder / "case.txt", folder / "march"], folder, {"case": folder / "case.txt"})
+        for line in (folder / "march.txt").read_text(encoding="utf-8").splitlines():
+            w = line.split()
+            if w and w[0] == "run":
+                current = w[1].split("_", 1)[1]
+            elif w and w[0] == "interior_means":
+                first.setdefault(current, float(w[1]))
+
+    # --- the measures of every marched run's states
+    measured = {}
+    for tag, (folder, M, name) in marched.items():
+        files = [folder / f"march_{name}_{doses.index(d) + 1}.state" for d in states]
+        mdir = run_dir / f"measures_{name}"
+        mdir.mkdir(parents=True, exist_ok=True)
+        lines = measures_block(name, meshes[tag], scale, conditions, march, slow, fast, states, files, layer, shells,
+                               [states[-1]])
+        (mdir / "case.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+        run_case([executable, parameter_file, mdir / "case.txt", mdir / "measures"], mdir,
+                 {"case": mdir / "case.txt", **{f"state_{k}": p for k, p in enumerate(files, 1)}})
+        measured[tag] = parse_measures(mdir / "measures.txt")[name]
+
+    for tag, (folder, M, name) in marched.items():
+        report.add(cmp.Check(f"{name}: the march completes", "completes, no node failed",
+                             not M["failed"] and not any(M.get("slow_failed", [0])),
+                             M["failed"] or f"{len(M['snapshots'])} snapshots, {M.get('nodes')} nodes, wall "
+                             f"{M.get('wall_s', [float('nan')])[0]:.0f} s on {int(M.get('threads', [0])[0])} threads"
+                             + (f" (reused from {reused[tag]['folder']})" if tag in reused else ""),
+                             "completes", "sec:S-robust"))
+        Q = measured[tag]
+        worst = 0.0
+        for s in Q["snapshots"]:
+            v = [x for x in M["snapshots"] if abs(x["dose"] - s["dose"]) <= 1e-9 * s["dose"]][0]["visible"]
+            worst = max(worst, relative_difference(s["whole"][2:], v, 0.0))
+        report.add(cmp.Check(f"{name}: the measures' whole crystal equals the march's visible entries at the states' doses",
+                             "<= 1e-12 relative", worst <= 1e-12, f"max {worst:.3g}", "the same mixture",
+                             "tab:zry2-crystal-size", "the state files read back into MoDELib's space"))
+        mix = Q["snapshots"][-1]["mixtures"]
+        sums = max(abs(e["density"].sum() - e["total"]) / abs(e["total"]) if e["total"] else abs(e["density"].sum())
+                   for e in mix.values())
+        report.add(declared(cmp.Check(
+            f"{name}: eq:mixture at {states[-1]:g} dpa, the bins of each family and region sum to its total",
+            "<= 1e-12 relative", sums <= 1e-12 and len(mix) == 16, f"max {sums:.3g} over {len(mix)} distributions",
+            "an identity of the mixture", "eq:mixture"), f"mixture_{tag}"))
+
+    def at(snapshots: list, dose: float) -> dict:
+        return [s for s in snapshots if abs(s["dose"] - dose) <= 1e-9 * dose][0]
+
+    # --- V1: tab:zry2-crystal-size, the 300, 600 and 1500 nm columns
+    for tag, rows in case["table"].items():
+        if tag not in measured:
+            cmp.not_evaluated(report, f"tab:zry2-crystal-size, the {tag} nm column", "tab:zry2-crystal-size", "full level")
+            continue
+        for dose_text, ((na, da), (nc, dc)) in rows.items():
+            v = at(measured[tag]["snapshots"], float(dose_text))["whole"][2:]
+            for label, value, printed in (("N_a (1e22 m^-3)", v[0] / 1e22, na), ("d_a (nm)", v[1] * 1e9, da),
+                                          ("N_c (1e20 m^-3)", v[2] / 1e20, nc), ("d_c (nm)", v[3] * 1e9, dc)):
+                check = cmp.v1_printed(report, f"the {tag} nm cube at {dose_text} dpa: {label}", value, printed,
+                                       "tab:zry2-crystal-size", "visible counts at the 2 nm cut of the nodal mixture "
+                                       "(eq:mixture) over the whole crystal")
+                declared(check, f"table_{tag}_{dose_text}_{label.split()[0]}")
+
+    # --- V1: the text of sec:results-single-crystal
+    label = "sec:results-single-crystal"
+    if "600" in measured:
+        r = text["prismatic_ratio_100_to_600"]
+        ratio = at(measured["100"]["snapshots"], r["dose"])["whole"][2] / at(measured["600"]["snapshots"], r["dose"])["whole"][2]
+        declared(cmp.v1_printed(report, f"N_a of the 100 nm cube over the 600 nm cube at {r['dose']} dpa", ratio,
+                                r["printed"], label), "ratio")
+    else:
+        cmp.not_evaluated(report, "N_a of the 100 nm cube over the 600 nm cube at 14.5 dpa", label, "full level")
+    inner100 = measured["100"]["snapshots"][0]["interior"][0]
+    report.add(declared(cmp.Check("the 100 nm cube lies entirely within 50 nm of a face", "interior fraction 0",
+                                  inner100 == 0.0, repr(inner100), "the entire cube", label), "within_100"))
+    for tag, printed in text["within_layer_percent"].items():
+        fraction = measured[tag]["snapshots"][0]["interior"][0] if tag in measured else first.get(tag)
+        if fraction is None:
+            cmp.not_evaluated(report, f"the {tag} nm cube's volume within 50 nm of a face", label, "full level")
+            continue
+        declared(cmp.v1_printed(report, f"the {tag} nm cube's volume within 50 nm of a face (%)", 100.0 * (1.0 - fraction),
+                                printed, label, "1 - the volume fraction of the nodes with d_A > 50 nm"), f"within_{tag}")
+    if "1500" in measured:
+        e = text["interior_basal_1500"]
+        for dose in e["doses"]:
+            value = at(measured["1500"]["snapshots"], dose)["interior"][5] * 1e9
+            declared(cmp.v1_printed(report, f"the 1500 nm cube's interior basal diameter at {dose:g} dpa (nm)", value,
+                                    e["printed"], label), f"interior_1500_{dose:g}")
+    else:
+        cmp.not_evaluated(report, "the 1500 nm cube's interior measures", label, "full level")
+    if "600" in measured:
+        e, s = text["interior_600_at_30"], at(measured["600"]["snapshots"], states[-1])
+        declared(cmp.v1_printed(report, "the 600 nm cube at 30 dpa: interior basal diameter (nm)", s["interior"][5] * 1e9,
+                                e["basal_interior"], label), "interior_600")
+        declared(cmp.v1_printed(report, "the 600 nm cube at 30 dpa: whole-crystal basal diameter (nm)", s["whole"][5] * 1e9,
+                                e["basal_whole"], label), "whole_600")
+        e = text["near_faces_600_at_30"]
+        low, high = (float(x) for x in e["shell"])
+        for kind, printed in (("prism_shell", e["prism"]), ("basal_shell", e["basal"])):
+            row = s["shells"].get((kind, low, high))
+            if row is None:
+                report.add(declared(cmp.Check(f"the 600 nm cube at 30 dpa: N_a {low:g}-{high:g} nm from the "
+                                              f"{kind.split('_')[0]} faces", "a shell with nodes", False, "no node",
+                                              printed, label), f"near_{kind}"))
+                continue
+            declared(cmp.v1_printed(report, f"the 600 nm cube at 30 dpa: N_a {low:g}-{high:g} nm from the "
+                                    f"{kind.split('_')[0]} faces (m^-3)", row[2], printed, label,
+                                    "nodes farther than 50 nm from every other face"), f"near_{kind}")
+        declared(cmp.v1_printed(report, "the 600 nm cube at 30 dpa: interior N_a (m^-3)", s["interior"][2], e["interior"],
+                                label), "near_interior")
+        worst, where = 0.0, ""
+        for dose in (14.5, 15.8, 16.2, 24.5):
+            a, b = at(measured["600_tensor"]["snapshots"], dose)["whole"][2:], at(measured["600"]["snapshots"], dose)["whole"][2:]
+            d = float(np.max(np.abs(a - b) / np.abs(b)))
+            if d > worst:
+                worst, where = d, f"{dose:g} dpa"
+        report.add(declared(cmp.Check(
+            "the 600 nm tensor grid against the graded cube, N and d of both habits at the measurement doses",
+            f"within {text['tensor_bound']:g} relative", worst <= text["tensor_bound"], f"max {worst:.3g} ({where})",
+            "within 1.5 %", label), "tensor"))
+    else:
+        for name in ("the 600 nm cube's interior and near-face measures", "the tensor grid against the graded cube"):
+            cmp.not_evaluated(report, name, label, "full level")
+
+    # --- V2: the trajectories and the 30 dpa measures against AIMMS's records, to PR 9's measured tolerance
+    tol_v = np.array(case["v2_relative_tolerance"]["visible"])
+    tol_m = np.array(case["v2_relative_tolerance"]["means"])
+    for tag, (folder, M, name) in marched.items():
+        if tag == "100":
+            continue        # PR 9's V2
+        r = values["runs"][tag]
+        m = np.array([s["means"] for s in M["snapshots"]])
+        v = np.array([s["visible"] for s in M["snapshots"][1:]])
+        for title, q_m, q_a, tol in (("the volume means (43 entries) at the 19 doses", m, A[f"{tag}_means"], tol_m),
+                                     ("the visible entries at the 18 doses", v, A[f"{tag}_visible"], tol_v)):
+            keep = np.abs(q_a) > 0.0
+            rel = np.where(keep, np.abs(q_m - q_a) / np.where(keep, np.abs(q_a), 1.0), np.where(q_m == 0, 0.0, np.inf))
+            ratio = rel.max(axis=0) / tol
+            report.add(declared(cmp.Check(
+                f"V2: the {tag} nm run, {title}, against AIMMS's record", "V2: max |q_M - q_A| / |q_A| <= PR 9's measured "
+                "tolerance, per quantity", bool(np.all(ratio <= 1.0)) and q_m.shape == q_a.shape,
+                f"max ratio {float(ratio.max()):.3g} (quantity {int(np.argmax(ratio))}), {int(np.sum(ratio > 1))} of "
+                f"{ratio.size} above; max relative difference {float(rel.max()):.3g}", "<= 1", "sec:split",
+                f"AIMMS's run {r['run']} ({r['made_on']['system']} {r['made_on']['machine']}, {r['threads']} threads)"),
+                f"v2_{tag}_{'means' if 'means' in title else 'visible'}"))
+        Q = at(measured[tag]["snapshots"], states[-1])
+        rows = [("interior", Q["interior"], A[f"{tag}_interior"][-1])]
+        aimms_shells = A[f"{tag}_shells_30"]
+        kinds = {0: "shell", 1: "prism_shell", 2: "basal_shell"}
+        for row in aimms_shells:
+            mine = Q["shells"].get((kinds[int(row[0])], float(row[1]), float(row[2])))
+            rows.append((f"{kinds[int(row[0])]} {row[1]:g}-{row[2]:g}", mine, row[3:]))
+        bound = float(tol_v.max())
+        worst, where, absent = 0.0, "", [n for n, mine, _ in rows if mine is None]
+        for n, mine, theirs in rows:
+            if mine is None:
+                continue
+            if mine[1] != theirs[1]:
+                absent.append(f"{n} (nodes {int(mine[1])} against {int(theirs[1])})")
+            d = relative_difference(np.r_[mine[0], mine[2:]], np.r_[theirs[0], theirs[2:]], 0.0)
+            if d > worst:
+                worst, where = d, n
+        report.add(declared(cmp.Check(
+            f"V2: the {tag} nm run's 30 dpa interior and shells against AIMMS's from its checkpoint",
+            f"the same nodes; <= {bound:.3g} relative (PR 9's largest visible tolerance)", not absent and worst <= bound,
+            f"max {worst:.3g} ({where}); differing: {absent}", "<= 1", label), f"v2_{tag}_regions"))
+        info = r["mixtures"]
+        worst, where = 0.0, ""
+        for (region, family), e in Q["mixtures"].items():
+            theirs = info[f"{region}/{family}"]["total_number_density_m3"]
+            d = abs(e["total"] - theirs) / abs(theirs) if theirs else abs(e["total"])
+            bins = A[f"{tag}_mixture_{region}_{family}"]
+            if bins.shape[1] != e["density"].size:
+                d = math.inf
+            else:
+                keep = np.abs(bins[2]) > 1e-12 * np.abs(bins[2]).max()
+                d = max(d, relative_difference(e["density"][keep], bins[2][keep], 0.0))
+            if d > worst:
+                worst, where = d, f"{region}/{family}"
+        report.add(declared(cmp.Check(
+            f"V2: the {tag} nm run's eq:mixture at 30 dpa against AIMMS's", f"the same bins; totals and bins within "
+            f"{float(tol_m.max()):.3g} relative (PR 9's largest volume-mean tolerance)", worst <= float(tol_m.max()),
+            f"max {worst:.3g} ({where})", "<= 1", "eq:mixture"), f"v2_{tag}_mixture"))
+    if level != "full":
+        cmp.not_evaluated(report, "V2: the four runs' trajectories and measures against AIMMS's records", "sec:split",
+                          "full level (hours: the 600 nm cube some five hours on 12 threads)")
+    report.add(cmp.Check("the bundle's measures equal AIMMS's own study (comparison.json of the size study)",
+                         "<= 1e-12 relative (checked by the exporter)",
+                         values["study_check"]["largest_relative_difference"] <= 1e-12,
+                         f"{values['study_check']['largest_relative_difference']:.3g}", "0", label))
+
+    from run_srcd import machine, modelib_state
+    record = {"modelib": modelib_state(), "machine": machine(), "level": level, "reused": reused,
+              "platform": {"system": platform.system(), "machine": platform.machine()}, "wall_time_s": sum(
+                  json.loads((p).read_text(encoding="utf-8"))["wall_time_s"] for p in run_dir.rglob("record.json")
+                  if p.parent != run_dir)}
+    (run_dir / "record.json").write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8", newline="\n")
+    for finding in case.get("findings", []) or []:
+        cmp.not_evaluated(report, "finding", "", " ".join(finding.split()))
+    for key in expected:
+        if not any(c.expected_failure for c in report.checks):
+            raise RuntimeError(f"the expected failure {key} names no check")
+    report.manifest = manifest
+    return report
+
+
 VALIDATIONS = {1: validate_pr01, 2: validate_pr02, 3: validate_pr03, 4: validate_pr04, 5: validate_pr05,
-               6: validate_pr06, 7: validate_pr07, 8: validate_pr08, 9: validate_pr09}
+               6: validate_pr06, 7: validate_pr07, 8: validate_pr08, 9: validate_pr09, 10: validate_pr10}
 
 
 def main() -> int:
@@ -2778,7 +3139,13 @@ def main() -> int:
     extra = {"level": arguments.level} if "level" in inspect.signature(validation).parameters else {}
     report = validation(case, arguments.build, arguments.references, arguments.out, **extra)
 
-    run = json.loads((arguments.out / "run" / "record.json").read_text(encoding="utf-8"))
+    record_file = arguments.out / "run" / "record.json"
+    if not record_file.exists():  # the validation stopped before its runs (a missing input): record what is known
+        from run_srcd import machine, modelib_state
+        record_file.parent.mkdir(parents=True, exist_ok=True)
+        record_file.write_text(json.dumps({"modelib": modelib_state(), "machine": machine(), "wall_time_s": 0.0,
+                                           "stopped_before_runs": True}, indent=1) + "\n", encoding="utf-8", newline="\n")
+    run = json.loads(record_file.read_text(encoding="utf-8"))
     header = [f"# SRCD PR {arguments.pr} validation: {case['title']}", "",
               f"- MoDELib commit: `{run['modelib']['commit']}`{' (dirty)' if run['modelib']['dirty'] else ''}",
               f"- AIMMS reference: commit `{report.manifest['aimms_commit']}`, bundle `{case['bundle']}`",

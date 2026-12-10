@@ -682,6 +682,11 @@ RUN_EXCEPTIONS = {
         "the reported 100 nm run of tab:zry2-crystal-size, made at 65d257a, an ancestor of 908940e; between the two "
         "the model's folder and the fast step's solver differ by the same one line of march_driver.py, and the seed "
         "is computed again here at 908940e from the run's resolved inputs, checked against the record",
+    "20261202_002015_65d257a_zry2_573K_cube_300nm_to_30dpa_compact_nsub2":
+        "the reported 300 nm run of tab:zry2-crystal-size, made at 65d257a as the 100 nm run; only its record is read",
+    "20261202_002047_65d257a_zry2_573K_cube_600nm_to_30dpa_compact_nsub2":
+        "the reported 600 nm run of tab:zry2-crystal-size, made at 65d257a as the 100 nm run; only its record is read, "
+        "with the study's own comparison.json (manuscript_section_6_1), against which the measures are checked",
     "20261202_000105_65d257a_zry2_573K_cube_100nm_to_30dpa":
         "the refined calculation of the 100 nm cube in the text of tab:zry2-crystal-size (12,549 nodes, four "
         "substeps), made at 65d257a as the run above; only its record is read (its trajectory and checkpoints), never "
@@ -1034,15 +1039,194 @@ def pr09_march(modules, record: dict) -> tuple[dict, dict]:
     return arrays, json.loads(json.dumps(out, default=lambda v: v.tolist() if hasattr(v, "tolist") else str(v)))
 
 
+#: PR 10's runs (sec:results-single-crystal; the migration plan's pinned sources): tag -> run directory name.
+PR10_RUNS = {
+    "100": PR08_RUN,
+    "300": "20261202_002015_65d257a_zry2_573K_cube_300nm_to_30dpa_compact_nsub2",
+    "600": "20261202_002047_65d257a_zry2_573K_cube_600nm_to_30dpa_compact_nsub2",
+    "1500": "20261202_201714_908940e_zry2_573K_cube_1500nm_to_30dpa_tensor_nsub2_f10_r1.35_far100",
+    "600_tensor": "20261202_180217_908940e_zry2_573K_cube_600nm_to_30dpa_tensor_nsub2_f10_r1.35_far200",
+}
+#: The mesh each run read (the files' copies in --meshes, held to the runs' mesh_record.json by SHA-256).
+PR10_MESHES = {
+    "100": PR08_MESH, "300": "crystal_cube_300nm_f10_n1_far28_d33_k0.25_seed0",
+    "600": "crystal_cube_600nm_f10_n1_far28_d33_k0.25_seed0",
+    "1500": "crystal_cube_1500nm_tensor_f10_n2_r1.35_far100_seed0",
+    "600_tensor": "crystal_cube_600nm_tensor_f10_n2_r1.35_far200_seed0",
+}
+#: The text's delta (sec:results-single-crystal, eq:mixture) and the shells of the study's boundary_profile (nm).
+PR10_LAYER_NM = 50.0
+PR10_SHELLS_NM = (0, 5, 10, 15, 20, 30, 40, 50, 75, 100, 125, 150, 200, 250, 301)
+#: The doses of the table, and 30 dpa (the text's), at which the shells are written; eq:mixture at 30 dpa.
+PR10_SHELL_DOSES = (14.5, 15.8, 16.2, 24.5, 30.0)
+
+
+def pr10_volume_mixture(density: np.ndarray, diameter: np.ndarray, volumes: np.ndarray) -> tuple[float, float]:
+    """The size study's volume_mixture (postprocess_study.py of the 600 nm run's manuscript_section_6_1, which wrote
+    tab:zry2-crystal-size): N = sum V N / sum V, d = sum V N d / sum V N (nm there, m here)."""
+    if not len(volumes):
+        return 0.0, 0.0
+    count = density * volumes
+    total = count.sum()
+    return float(total / volumes.sum()), (float(count @ diameter / total) if total else 0.0)
+
+
+def pr10_region(seen: dict, volumes: np.ndarray, inside: np.ndarray) -> list[float]:
+    """[fraction, nodes, N_a, d_a, N_c, d_c] over the nodes ``inside`` selects (the study's interior_mixture and
+    boundary_profile entries)."""
+    row = [float(volumes[inside].sum() / volumes.sum()), float(inside.sum())]
+    for habit in ("prismatic", "basal"):
+        row += list(pr10_volume_mixture(seen[habit][0][inside], seen[habit][1][inside], volumes[inside]))
+    return row
+
+
+def pr10_measures(modules, run: Path, values: dict) -> dict:
+    """One run's measures from its record: the volume means (trajectory.npz), and from its checkpoints at every
+    snapshot the whole crystal and the interior (d > delta); at PR10_SHELL_DOSES the shells of the distance to the
+    faces, beside the prism faces and beside the basal faces (the study's face_profiles: the nearest face's axis from
+    the nodes' extent, only nodes farther than delta from every other face); at 30 dpa eq:mixture of the eight loop
+    families over the interior and the whole crystal (loop_populations.mixture_distribution, the families' smallest
+    sizes from the run's loop_distribution.json)."""
+    vo, lp, ck = modules["__visible__"], modules["__populations__"], modules["__checkpoints__"]
+    mesh = np.load(run / "mesh.npz")
+    nodes, volumes = np.asarray(mesh["nodes_m"]), np.asarray(mesh["node_volume_m3"])
+    dist = np.asarray(mesh["boundary_distance_m"]) * 1e9
+    face = np.minimum(nodes - nodes.min(axis=0), nodes.max(axis=0) - nodes) * 1e9
+    normal = np.argmin(face, axis=1)
+    others = np.partition(face, 1, axis=1)[:, 1] > PR10_LAYER_NM
+    smallest = {p["name"]: float(p["smallest_size"])
+                for p in json.loads((run / "loop_distribution.json").read_text(encoding="utf-8"))["populations"]}
+    trajectory = np.load(run / "trajectory.npz")
+    files = sorted((run / "checkpoints").glob("checkpoint_*.arrows"))
+    out = {"means": np.asarray(trajectory["state"], dtype=float), "doses": np.asarray(trajectory["dose_dpa"], dtype=float),
+           "visible": [], "interior": [], "checkpoint_doses": [], "shells": {}, "mixtures": {},
+           "nodes": len(volumes), "checkpoints": {f.name: sha256(f) for f in files}}
+    for path in files:
+        c = ck.read_checkpoint(path)
+        if not np.array_equal(c.nodes, np.arange(len(volumes))):
+            raise RuntimeError(f"{path} is not a state of every node of the run's mesh")
+        seen = {h: (np.asarray(r["density_m3"]), np.asarray(r["diameter_m"]))
+                for h in ("prismatic", "basal") for r in [vo.habit_visible_observables(c.values, values, PR09_CUT_NM, h)]}
+        out["checkpoint_doses"].append(float(c.dose))
+        whole = pr10_region(seen, volumes, np.ones(len(volumes), dtype=bool))
+        out["visible"].append(whole[2:])
+        out["interior"].append(pr10_region(seen, volumes, dist > PR10_LAYER_NM))
+        matched = [d for d in PR10_SHELL_DOSES if abs(c.dose - d) <= 1e-9 * d]
+        if matched:
+            rows = []
+            for kind, select in ((0, np.ones(len(volumes), dtype=bool)), (1, others & (normal < 2)), (2, others & (normal == 2))):
+                for low, high in zip(PR10_SHELLS_NM[:-1], PR10_SHELLS_NM[1:]):
+                    inside = (dist >= low) & (dist < high) & select
+                    if inside.any():
+                        rows.append([kind, low, high] + pr10_region(seen, volumes, inside))
+            out["shells"][matched[0]] = np.array(rows)
+        if abs(c.dose - 30.0) <= 1e-9 * 30.0:
+            pop = lp.populations(c.values, values)
+            interior = ~(dist * 1e-9 <= PR10_LAYER_NM * 1e-9)
+            for region, mask in (("interior", interior), ("whole_crystal", np.ones(len(volumes), dtype=bool))):
+                for f in lp.LOOP_FAMILIES:
+                    k = lp.FAMILIES.index(f)
+                    m = lp.mixture_distribution(pop["number_density_m3"][mask, k], pop["mean_size"][mask, k],
+                                                pop["width"][mask, k], volumes[mask], float(values[f"lambda_{f}"]),
+                                                0.5e-9, smallest[f])
+                    out["mixtures"][(region, f)] = (np.array([m["bin_edges_m"][:-1], m["bin_edges_m"][1:],
+                                                              m["number_density_m3"], m["mean_diameter_m"], m["mean_size"]]),
+                                                    m["total_number_density_m3"], m["nodes_populated"])
+    out["smallest_size"] = smallest
+    return out
+
+
+def pr10_check_study(measures: dict, study: dict) -> dict:
+    """The measures of the 100, 300 and 600 nm runs against the study's own comparison.json, which wrote the table and
+    the text's numbers: every compared number to 1e-12 relative (the same arithmetic in another order), else refused."""
+    worst = 0.0
+
+    def same(a: float, b: float) -> None:
+        nonlocal worst
+        r = abs(a - b) / max(abs(b), 1e-300) if b else abs(a)
+        worst = max(worst, r)
+        if r > 1e-12:
+            raise RuntimeError(f"the measures differ from the study's comparison.json: {a!r} against {b!r}")
+
+    for size in ("100", "300", "600"):
+        m = measures[size]
+        for dose_text, entry in study["comparison"].items():
+            k = [i for i, d in enumerate(m["checkpoint_doses"]) if abs(d - float(dose_text)) <= 1e-9 * float(dose_text)][0]
+            for j, habit in enumerate(("prismatic", "basal")):
+                same(m["visible"][k][2 * j], entry[habit][size]["density_m3"])
+                same(m["visible"][k][2 * j + 1] * 1e9, entry[habit][size]["diameter_nm"])
+        final = study["final"][size]
+        k = [i for i, d in enumerate(m["checkpoint_doses"]) if abs(d - 30.0) <= 1e-9][0]
+        for j, habit in enumerate(("prismatic", "basal")):
+            interior = final[habit]["interior_50nm"]
+            if interior is not None:
+                same(m["interior"][k][0], interior["volume_fraction"])
+                same(m["interior"][k][2 + 2 * j], interior["density_m3"])
+                if interior["diameter_nm"] is not None:
+                    same(m["interior"][k][3 + 2 * j] * 1e9, interior["diameter_nm"])
+    shells = measures["600"]["shells"][30.0]
+    for kind, name in ((1, "prism_faces"), (2, "basal_faces")):
+        for entry in study["largest_field_metrics"]["30.0"]["face_profiles"][name]:
+            row = [r for r in shells if r[0] == kind and r[1] == entry["range_nm"][0]][0]
+            same(row[3], entry["volume_fraction"])
+            same(row[5], entry["density_m3"])
+    return {"compared_to": "comparison.json of the 600 nm run's manuscript_section_6_1", "largest_relative_difference": worst}
+
+
+def pr10_crystal_size(modules, record: dict) -> tuple[dict, dict]:
+    """sec:results-single-crystal from AIMMS's records (no march made here): per run of PR10_RUNS, its volume means at
+    the 19 snapshots, and from its checkpoints the table's visible entries, the interior, the shells and eq:mixture
+    (pr10_measures). The kernels' inputs are each run's parameters_used.json, every one equal to the 600 nm run's bit
+    for bit. The 100, 300 and 600 nm measures are held to the study's comparison.json (pr10_check_study)."""
+    values = record["kernel_inputs_si"]
+    measures, out = {}, {"runs": {}, "layer_nm": PR10_LAYER_NM, "shells_nm": list(PR10_SHELLS_NM), "cut_nm": PR09_CUT_NM,
+                         "visible_columns": ["N_a_m3", "d_a_m", "N_c_m3", "d_c_m"],
+                         "region_columns": ["volume_fraction", "nodes", "N_a_m3", "d_a_m", "N_c_m3", "d_c_m"],
+                         "shell_columns": ["kind (0 all, 1 prism faces, 2 basal faces)", "low_nm", "high_nm",
+                                           "volume_fraction", "nodes", "N_a_m3", "d_a_m", "N_c_m3", "d_c_m"]}
+    arrays = {}
+    for tag, name in PR10_RUNS.items():
+        run = modules["__runs_folder__"] / name
+        other = json.loads((run / "parameters_used.json").read_text(encoding="utf-8"))["kernel_inputs_si"]
+        if other != values:
+            raise RuntimeError(f"{name}'s kernel inputs are not the 600 nm run's")
+        m = measures[tag] = pr10_measures(modules, run, values)
+        summary = json.loads((run / "summary.json").read_text(encoding="utf-8"))
+        provenance = json.loads((run / "provenance.json").read_text(encoding="utf-8"))
+        arrays[f"{tag}_doses_dpa"], arrays[f"{tag}_means"] = m["doses"], m["means"]
+        arrays[f"{tag}_visible"], arrays[f"{tag}_interior"] = np.array(m["visible"]), np.array(m["interior"])
+        arrays[f"{tag}_checkpoint_doses"] = np.array(m["checkpoint_doses"])
+        for dose, rows in m["shells"].items():
+            arrays[f"{tag}_shells_{dose:g}"] = rows
+        mixtures = {}
+        for (region, family), (table, total, populated) in m["mixtures"].items():
+            arrays[f"{tag}_mixture_{region}_{family}"] = table
+            mixtures[f"{region}/{family}"] = {"total_number_density_m3": total, "nodes_populated": populated}
+        out["runs"][tag] = {"run": name, "exception": RUN_EXCEPTIONS.get(name), "nodes": m["nodes"],
+                            "mesh": PR10_MESHES[tag], "mesh_sha256": modules["__mesh_sha256__"][tag],
+                            "wall_s": summary["wall_s"], "threads": summary["threads"], "n_sub": summary["n_sub"],
+                            "fast_steps": summary["fast_steps"], "slow_steps": summary["slow_steps"],
+                            "deduplication": summary["deduplication"], "peak_rss_bytes": summary.get("peak_rss_bytes"),
+                            "made_on": {k: provenance["machine"][k] for k in ("system", "machine")},
+                            "commit": provenance["repository"]["git_commit"],
+                            "configuration": {k: provenance["configuration"][k] for k in ("MARCH", "FAST_STEP", "SOLVER")},
+                            "smallest_size": m["smallest_size"], "mixtures": mixtures}
+    out["study_check"] = pr10_check_study(measures, modules["__study__"])
+    return arrays, json.loads(json.dumps(out, default=lambda v: v.tolist() if hasattr(v, "tolist") else str(v)))
+
+
+#: PR 11's realization (sec:loop-realization): the size study's loops of the 600 nm cube at 30 dpa
+#: (manuscript_section_6_1/discrete_loops_30dpa.csv of the 600 nm run, written by postprocess_study.reconstruct).
 CASES = {"pr01_derived_quantities": pr01_derived_quantities, "pr02_reaction_graph": pr02_reaction_graph,
          "pr03_closure": pr03_closure, "pr04_basal": pr04_basal, "pr05_kinetics": pr05_kinetics,
          "pr06_mean_field": pr06_mean_field, "pr07_meshes": pr07_meshes,
-         "pr08_fast_step": pr08_fast_step, "pr09_march": pr09_march}
+         "pr08_fast_step": pr08_fast_step, "pr09_march": pr09_march,
+         "pr10_crystal_size": pr10_crystal_size}
 
 
 def write_bundle(out: Path, case: str, arrays: dict, values: dict, sources: dict) -> None:
     out.mkdir(parents=True, exist_ok=True)
-    (np.savez_compressed if case in ("pr05_kinetics", "pr08_fast_step", "pr09_march") else np.savez)(out / "arrays.npz", **arrays)
+    (np.savez_compressed if case in ("pr05_kinetics", "pr08_fast_step", "pr09_march", "pr10_crystal_size") else np.savez)(out / "arrays.npz", **arrays)
     (out / "values.json").write_text(json.dumps(values, indent=1, sort_keys=True) + "\n", encoding="utf-8",
                                      newline="\n")
     files = {name: sha256(out / name) for name in ("arrays.npz", "values.json")}
@@ -1245,6 +1429,27 @@ def main() -> None:
                         "__trajectory_sha256__": sha256(arguments.run / "trajectory.npz"), "__run_dir__": arguments.run,
                         "__refined_run__": arguments.refined_run})
 
+    if arguments.case == "pr10_crystal_size":
+        if arguments.meshes is None:
+            raise SystemExit("pr10_crystal_size needs --meshes")
+        if arguments.run.name != PR10_RUNS["600"]:
+            raise SystemExit(f"pr10_crystal_size reads {PR10_RUNS['600']} (and the others beside it)")
+        digests = {}
+        for tag, name in PR10_RUNS.items():
+            stem = PR10_MESHES[tag]
+            run_mesh = json.loads((arguments.run.parent / name / "mesh_record.json").read_text(encoding="utf-8"))
+            copy = json.loads((arguments.meshes / f"{stem}.json").read_text(encoding="utf-8"))
+            digests[tag] = sha256(arguments.meshes / f"{stem}.msh")
+            if digests[tag] != copy["sha256"] or run_mesh["sha256"] != copy["sha256"]:
+                raise SystemExit(f"the mesh {stem} is not the file the run {name} read")
+        study_file = arguments.run / "manuscript_section_6_1" / "comparison.json"
+        modules.update({"__visible__": importlib.import_module(f"{MODEL}.visible_observables"),
+                        "__populations__": importlib.import_module(f"{MODEL}.loop_populations"),
+                        "__checkpoints__": importlib.import_module(f"{MODEL}.checkpoints"),
+                        "__runs_folder__": arguments.run.parent, "__mesh_sha256__": digests,
+                        "__study__": json.loads(study_file.read_text(encoding="utf-8")),
+                        "__study_sha256__": sha256(study_file)})
+
     first = CASES[arguments.case](modules, record)
     second = CASES[arguments.case](modules, record)
     for name in first[0]:
@@ -1254,6 +1459,12 @@ def main() -> None:
         raise RuntimeError("the case's values do not recompute bit for bit")
 
     sources = {"run": arguments.run.name, "parameters_used.json": sha256(record_path)}
+    if arguments.case == "pr10_crystal_size":
+        sources["runs"] = {tag: {"run": name, **{f: sha256(arguments.run.parent / name / f) for f in
+                                                 ("trajectory.npz", "mesh.npz", "summary.json", "provenance.json",
+                                                  "loop_distribution.json", "parameters_used.json")}}
+                           for tag, name in PR10_RUNS.items()}
+        sources["comparison.json"] = modules["__study_sha256__"]
     if arguments.case == "pr09_march":
         sources["refined_run"] = {"run": arguments.refined_run.name,
                                   "trajectory.npz": sha256(arguments.refined_run / "trajectory.npz"),

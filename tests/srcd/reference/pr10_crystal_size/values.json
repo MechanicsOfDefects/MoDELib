@@ -1,0 +1,742 @@
+{
+ "cut_nm": 2.0,
+ "layer_nm": 50.0,
+ "region_columns": [
+  "volume_fraction",
+  "nodes",
+  "N_a_m3",
+  "d_a_m",
+  "N_c_m3",
+  "d_c_m"
+ ],
+ "runs": {
+  "100": {
+   "commit": "65d257a4b4f28902f314e3e988f2a6cb7668a741",
+   "configuration": {
+    "FAST_STEP": {
+     "coarse_reuse": "per_solve",
+     "coarse_solver": null,
+     "floor": 1e-20,
+     "forcing_factor": 0.001,
+     "forcing_first": 1e-06,
+     "forcing_floor": 1e-12,
+     "gmres_tolerance_rule": "forcing",
+     "gmres_vector_arithmetic": "threaded",
+     "linear_solver": "two_level_gmres",
+     "quadrature": "four_point",
+     "tolerance": 1e-05
+    },
+    "MARCH": {
+     "deduplication": "within_tolerance",
+     "deduplication_tolerance": 1e-08,
+     "execution_space": null,
+     "failed_node_limit": 0,
+     "machine_load_note": "Zircaloy-2 size study",
+     "n_fast": 1,
+     "n_sub": 2,
+     "neighbor_averaging": 0.1,
+     "slow_step_backend": "cvode_host",
+     "slow_step_budget": 20000,
+     "slow_step_device_budget": 2000,
+     "start": "warm",
+     "threads": 1
+    },
+    "SOLVER": {
+     "atol": 1e-20,
+     "jacobian": "kernel",
+     "max_steps": 500000,
+     "rtol": 1e-06
+    }
+   },
+   "deduplication": {
+    "cases_below_resolution": 97520,
+    "failed_first": 0,
+    "nodes_deduplicated": 4119,
+    "nodes_integrated": 346953,
+    "profile_fitted": 0,
+    "still_failed": 0
+   },
+   "exception": "the reported 100 nm run of tab:zry2-crystal-size, made at 65d257a, an ancestor of 908940e; between the two the model's folder and the fast step's solver differ by the same one line of march_driver.py, and the seed is computed again here at 908940e from the run's resolved inputs, checked against the record",
+   "fast_steps": 37,
+   "made_on": {
+    "machine": "arm64",
+    "system": "Darwin"
+   },
+   "mesh": "crystal_cube_100nm_f10_n1_far28_d33_k0.25_seed0",
+   "mesh_sha256": "a01e2241cd14beb3e20c0a89631478753de85420a735170416f72222a5b4e8d3",
+   "mixtures": {
+    "interior/a1": {
+     "nodes_populated": 0,
+     "total_number_density_m3": 0.0
+    },
+    "interior/a1v": {
+     "nodes_populated": 0,
+     "total_number_density_m3": 0.0
+    },
+    "interior/a2": {
+     "nodes_populated": 0,
+     "total_number_density_m3": 0.0
+    },
+    "interior/a2v": {
+     "nodes_populated": 0,
+     "total_number_density_m3": 0.0
+    },
+    "interior/a3": {
+     "nodes_populated": 0,
+     "total_number_density_m3": 0.0
+    },
+    "interior/a3v": {
+     "nodes_populated": 0,
+     "total_number_density_m3": 0.0
+    },
+    "interior/cf": {
+     "nodes_populated": 0,
+     "total_number_density_m3": 0.0
+    },
+    "interior/cp": {
+     "nodes_populated": 0,
+     "total_number_density_m3": 0.0
+    },
+    "whole_crystal/a1": {
+     "nodes_populated": 9752,
+     "total_number_density_m3": 2.3025890428879545e+21
+    },
+    "whole_crystal/a1v": {
+     "nodes_populated": 9752,
+     "total_number_density_m3": 3.727580093578487e+21
+    },
+    "whole_crystal/a2": {
+     "nodes_populated": 9752,
+     "total_number_density_m3": 2.3025890428879545e+21
+    },
+    "whole_crystal/a2v": {
+     "nodes_populated": 9752,
+     "total_number_density_m3": 3.7275800935784875e+21
+    },
+    "whole_crystal/a3": {
+     "nodes_populated": 9752,
+     "total_number_density_m3": 2.3025890428879545e+21
+    },
+    "whole_crystal/a3v": {
+     "nodes_populated": 9752,
+     "total_number_density_m3": 3.7275800935784865e+21
+    },
+    "whole_crystal/cf": {
+     "nodes_populated": 9752,
+     "total_number_density_m3": 1.9661796398209247e+21
+    },
+    "whole_crystal/cp": {
+     "nodes_populated": 9752,
+     "total_number_density_m3": 4.761998251421874e+18
+    }
+   },
+   "n_sub": 2,
+   "nodes": 9752,
+   "peak_rss_bytes": 207618048,
+   "run": "20261202_002010_65d257a_zry2_573K_cube_100nm_to_30dpa_compact_nsub2",
+   "slow_steps": 36,
+   "smallest_size": {
+    "a1": 4.0,
+    "a1v": 2.0,
+    "a2": 4.0,
+    "a2v": 2.0,
+    "a3": 4.0,
+    "a3v": 2.0,
+    "cf": 210.21614292785512,
+    "cp": 2.0
+   },
+   "threads": 1,
+   "wall_s": 816.5713682500063
+  },
+  "1500": {
+   "commit": "908940e10f1e625f6e14013f2ee0b06d4d4da1df",
+   "configuration": {
+    "FAST_STEP": {
+     "coarse_reuse": "per_solve",
+     "coarse_solver": null,
+     "floor": 1e-20,
+     "forcing_factor": 0.001,
+     "forcing_first": 1e-06,
+     "forcing_floor": 1e-12,
+     "gmres_tolerance_rule": "forcing",
+     "gmres_vector_arithmetic": "threaded",
+     "linear_solver": "two_level_gmres",
+     "quadrature": "four_point",
+     "tolerance": 1e-05
+    },
+    "MARCH": {
+     "deduplication": "within_tolerance",
+     "deduplication_tolerance": 1e-08,
+     "execution_space": null,
+     "failed_node_limit": 0,
+     "machine_load_note": "Zircaloy-2 size study",
+     "n_fast": 1,
+     "n_sub": 2,
+     "neighbor_averaging": 0.1,
+     "slow_step_backend": "cvode_host",
+     "slow_step_budget": 20000,
+     "slow_step_device_budget": 2000,
+     "start": "warm",
+     "threads": 7
+    },
+    "SOLVER": {
+     "atol": 1e-20,
+     "jacobian": "kernel",
+     "max_steps": 500000,
+     "rtol": 1e-06
+    }
+   },
+   "deduplication": {
+    "cases_below_resolution": 912269,
+    "failed_first": 0,
+    "nodes_deduplicated": 3380366,
+    "nodes_integrated": 3286582,
+    "profile_fitted": 0,
+    "still_failed": 0
+   },
+   "exception": null,
+   "fast_steps": 37,
+   "made_on": {
+    "machine": "arm64",
+    "system": "Darwin"
+   },
+   "mesh": "crystal_cube_1500nm_tensor_f10_n2_r1.35_far100_seed0",
+   "mesh_sha256": "79c7a3e5274a01083ff949ddc01b37747570b1882b29b2ca281cb5414ae7aa8c",
+   "mixtures": {
+    "interior/a1": {
+     "nodes_populated": 68921,
+     "total_number_density_m3": 5.156480214346891e+20
+    },
+    "interior/a1v": {
+     "nodes_populated": 68921,
+     "total_number_density_m3": 1.4537759970565832e+21
+    },
+    "interior/a2": {
+     "nodes_populated": 68921,
+     "total_number_density_m3": 5.1564802143468906e+20
+    },
+    "interior/a2v": {
+     "nodes_populated": 68921,
+     "total_number_density_m3": 1.4537759970565832e+21
+    },
+    "interior/a3": {
+     "nodes_populated": 68921,
+     "total_number_density_m3": 5.1564802143468906e+20
+    },
+    "interior/a3v": {
+     "nodes_populated": 68921,
+     "total_number_density_m3": 1.4537759970565832e+21
+    },
+    "interior/cf": {
+     "nodes_populated": 68921,
+     "total_number_density_m3": 6.258643066183403e+20
+    },
+    "interior/cp": {
+     "nodes_populated": 68921,
+     "total_number_density_m3": 2.0907277071008369e+18
+    },
+    "whole_crystal/a1": {
+     "nodes_populated": 185193,
+     "total_number_density_m3": 6.037220712742515e+20
+    },
+    "whole_crystal/a1v": {
+     "nodes_populated": 185193,
+     "total_number_density_m3": 1.4590531852684246e+21
+    },
+    "whole_crystal/a2": {
+     "nodes_populated": 185193,
+     "total_number_density_m3": 6.037220712742515e+20
+    },
+    "whole_crystal/a2v": {
+     "nodes_populated": 185193,
+     "total_number_density_m3": 1.459053185268425e+21
+    },
+    "whole_crystal/a3": {
+     "nodes_populated": 185193,
+     "total_number_density_m3": 6.037220712742515e+20
+    },
+    "whole_crystal/a3v": {
+     "nodes_populated": 185193,
+     "total_number_density_m3": 1.459053185268425e+21
+    },
+    "whole_crystal/cf": {
+     "nodes_populated": 185193,
+     "total_number_density_m3": 6.606252993353662e+20
+    },
+    "whole_crystal/cp": {
+     "nodes_populated": 185193,
+     "total_number_density_m3": 2.0743270621372285e+18
+    }
+   },
+   "n_sub": 2,
+   "nodes": 185193,
+   "peak_rss_bytes": 2438184960,
+   "run": "20261202_201714_908940e_zry2_573K_cube_1500nm_to_30dpa_tensor_nsub2_f10_r1.35_far100",
+   "slow_steps": 36,
+   "smallest_size": {
+    "a1": 4.0,
+    "a1v": 2.0,
+    "a2": 4.0,
+    "a2v": 2.0,
+    "a3": 4.0,
+    "a3v": 2.0,
+    "cf": 210.21614292785512,
+    "cp": 2.0
+   },
+   "threads": 7,
+   "wall_s": 1665.4631490000174
+  },
+  "300": {
+   "commit": "65d257a4b4f28902f314e3e988f2a6cb7668a741",
+   "configuration": {
+    "FAST_STEP": {
+     "coarse_reuse": "per_solve",
+     "coarse_solver": null,
+     "floor": 1e-20,
+     "forcing_factor": 0.001,
+     "forcing_first": 1e-06,
+     "forcing_floor": 1e-12,
+     "gmres_tolerance_rule": "forcing",
+     "gmres_vector_arithmetic": "threaded",
+     "linear_solver": "two_level_gmres",
+     "quadrature": "four_point",
+     "tolerance": 1e-05
+    },
+    "MARCH": {
+     "deduplication": "within_tolerance",
+     "deduplication_tolerance": 1e-08,
+     "execution_space": null,
+     "failed_node_limit": 0,
+     "machine_load_note": "Zircaloy-2 size study",
+     "n_fast": 1,
+     "n_sub": 2,
+     "neighbor_averaging": 0.1,
+     "slow_step_backend": "cvode_host",
+     "slow_step_budget": 20000,
+     "slow_step_device_budget": 2000,
+     "start": "warm",
+     "threads": 2
+    },
+    "SOLVER": {
+     "atol": 1e-20,
+     "jacobian": "kernel",
+     "max_steps": 500000,
+     "rtol": 1e-06
+    }
+   },
+   "deduplication": {
+    "cases_below_resolution": 1150230,
+    "failed_first": 0,
+    "nodes_deduplicated": 37174,
+    "nodes_integrated": 4103654,
+    "profile_fitted": 0,
+    "still_failed": 0
+   },
+   "exception": "the reported 300 nm run of tab:zry2-crystal-size, made at 65d257a as the 100 nm run; only its record is read",
+   "fast_steps": 37,
+   "made_on": {
+    "machine": "arm64",
+    "system": "Darwin"
+   },
+   "mesh": "crystal_cube_300nm_f10_n1_far28_d33_k0.25_seed0",
+   "mesh_sha256": "d188b8612fdb4bc07491147b7c9d3355aecccc1d114d44fe049adc81efa494a8",
+   "mixtures": {
+    "interior/a1": {
+     "nodes_populated": 3823,
+     "total_number_density_m3": 6.808364534917553e+20
+    },
+    "interior/a1v": {
+     "nodes_populated": 3823,
+     "total_number_density_m3": 1.0826240168234169e+21
+    },
+    "interior/a2": {
+     "nodes_populated": 3823,
+     "total_number_density_m3": 6.808364534917552e+20
+    },
+    "interior/a2v": {
+     "nodes_populated": 3823,
+     "total_number_density_m3": 1.0826240168234169e+21
+    },
+    "interior/a3": {
+     "nodes_populated": 3823,
+     "total_number_density_m3": 6.808364534917552e+20
+    },
+    "interior/a3v": {
+     "nodes_populated": 3823,
+     "total_number_density_m3": 1.0826240168234169e+21
+    },
+    "interior/cf": {
+     "nodes_populated": 3823,
+     "total_number_density_m3": 6.811223643946083e+20
+    },
+    "interior/cp": {
+     "nodes_populated": 3823,
+     "total_number_density_m3": 2.2215588844957773e+18
+    },
+    "whole_crystal/a1": {
+     "nodes_populated": 115023,
+     "total_number_density_m3": 1.0688308564326225e+21
+    },
+    "whole_crystal/a1v": {
+     "nodes_populated": 115023,
+     "total_number_density_m3": 1.6392611930403263e+21
+    },
+    "whole_crystal/a2": {
+     "nodes_populated": 115023,
+     "total_number_density_m3": 1.0688308564326224e+21
+    },
+    "whole_crystal/a2v": {
+     "nodes_populated": 115023,
+     "total_number_density_m3": 1.6392611930403263e+21
+    },
+    "whole_crystal/a3": {
+     "nodes_populated": 115023,
+     "total_number_density_m3": 1.0688308564326224e+21
+    },
+    "whole_crystal/a3v": {
+     "nodes_populated": 115023,
+     "total_number_density_m3": 1.6392611930403263e+21
+    },
+    "whole_crystal/cf": {
+     "nodes_populated": 115023,
+     "total_number_density_m3": 9.143097252133639e+20
+    },
+    "whole_crystal/cp": {
+     "nodes_populated": 115023,
+     "total_number_density_m3": 2.391600438774117e+18
+    }
+   },
+   "n_sub": 2,
+   "nodes": 115023,
+   "peak_rss_bytes": 1023377408,
+   "run": "20261202_002015_65d257a_zry2_573K_cube_300nm_to_30dpa_compact_nsub2",
+   "slow_steps": 36,
+   "smallest_size": {
+    "a1": 4.0,
+    "a1v": 2.0,
+    "a2": 4.0,
+    "a2v": 2.0,
+    "a3": 4.0,
+    "a3v": 2.0,
+    "cf": 210.21614292785512,
+    "cp": 2.0
+   },
+   "threads": 2,
+   "wall_s": 4811.22019974998
+  },
+  "600": {
+   "commit": "65d257a4b4f28902f314e3e988f2a6cb7668a741",
+   "configuration": {
+    "FAST_STEP": {
+     "coarse_reuse": "per_solve",
+     "coarse_solver": null,
+     "floor": 1e-20,
+     "forcing_factor": 0.001,
+     "forcing_first": 1e-06,
+     "forcing_floor": 1e-12,
+     "gmres_tolerance_rule": "forcing",
+     "gmres_vector_arithmetic": "threaded",
+     "linear_solver": "two_level_gmres",
+     "quadrature": "four_point",
+     "tolerance": 1e-05
+    },
+    "MARCH": {
+     "deduplication": "within_tolerance",
+     "deduplication_tolerance": 1e-08,
+     "execution_space": null,
+     "failed_node_limit": 0,
+     "machine_load_note": "Zircaloy-2 size study",
+     "n_fast": 1,
+     "n_sub": 2,
+     "neighbor_averaging": 0.1,
+     "slow_step_backend": "cvode_host",
+     "slow_step_budget": 20000,
+     "slow_step_device_budget": 2000,
+     "start": "warm",
+     "threads": 6
+    },
+    "SOLVER": {
+     "atol": 1e-20,
+     "jacobian": "kernel",
+     "max_steps": 500000,
+     "rtol": 1e-06
+    }
+   },
+   "deduplication": {
+    "cases_below_resolution": 5334160,
+    "failed_first": 0,
+    "nodes_deduplicated": 148827,
+    "nodes_integrated": 19054221,
+    "profile_fitted": 0,
+    "still_failed": 0
+   },
+   "exception": "the reported 600 nm run of tab:zry2-crystal-size, made at 65d257a as the 100 nm run; only its record is read, with the study's own comparison.json (manuscript_section_6_1), against which the measures are checked",
+   "fast_steps": 37,
+   "made_on": {
+    "machine": "arm64",
+    "system": "Darwin"
+   },
+   "mesh": "crystal_cube_600nm_f10_n1_far28_d33_k0.25_seed0",
+   "mesh_sha256": "5364d10b2a684023b94ba7192837108babca3183f9752d473009ac3e0e9386d6",
+   "mixtures": {
+    "interior/a1": {
+     "nodes_populated": 60025,
+     "total_number_density_m3": 5.786151860261558e+20
+    },
+    "interior/a1v": {
+     "nodes_populated": 60025,
+     "total_number_density_m3": 1.0520664979912609e+21
+    },
+    "interior/a2": {
+     "nodes_populated": 60025,
+     "total_number_density_m3": 5.786151860261558e+20
+    },
+    "interior/a2v": {
+     "nodes_populated": 60025,
+     "total_number_density_m3": 1.052066497991261e+21
+    },
+    "interior/a3": {
+     "nodes_populated": 60025,
+     "total_number_density_m3": 5.7861518602615574e+20
+    },
+    "interior/a3v": {
+     "nodes_populated": 60025,
+     "total_number_density_m3": 1.0520664979912609e+21
+    },
+    "interior/cf": {
+     "nodes_populated": 60025,
+     "total_number_density_m3": 6.202831196480352e+20
+    },
+    "interior/cp": {
+     "nodes_populated": 60025,
+     "total_number_density_m3": 2.053712733711537e+18
+    },
+    "whole_crystal/a1": {
+     "nodes_populated": 533418,
+     "total_number_density_m3": 7.928153727427025e+20
+    },
+    "whole_crystal/a1v": {
+     "nodes_populated": 533418,
+     "total_number_density_m3": 1.291275885013578e+21
+    },
+    "whole_crystal/a2": {
+     "nodes_populated": 533418,
+     "total_number_density_m3": 7.928153727427025e+20
+    },
+    "whole_crystal/a2v": {
+     "nodes_populated": 533418,
+     "total_number_density_m3": 1.291275885013578e+21
+    },
+    "whole_crystal/a3": {
+     "nodes_populated": 533418,
+     "total_number_density_m3": 7.928153727427025e+20
+    },
+    "whole_crystal/a3v": {
+     "nodes_populated": 533418,
+     "total_number_density_m3": 1.291275885013578e+21
+    },
+    "whole_crystal/cf": {
+     "nodes_populated": 533418,
+     "total_number_density_m3": 7.298812662543293e+20
+    },
+    "whole_crystal/cp": {
+     "nodes_populated": 533418,
+     "total_number_density_m3": 2.093556460190164e+18
+    }
+   },
+   "n_sub": 2,
+   "nodes": 533418,
+   "peak_rss_bytes": 4640899072,
+   "run": "20261202_002047_65d257a_zry2_573K_cube_600nm_to_30dpa_compact_nsub2",
+   "slow_steps": 36,
+   "smallest_size": {
+    "a1": 4.0,
+    "a1v": 2.0,
+    "a2": 4.0,
+    "a2v": 2.0,
+    "a3": 4.0,
+    "a3v": 2.0,
+    "cf": 210.21614292785512,
+    "cp": 2.0
+   },
+   "threads": 6,
+   "wall_s": 8221.835829667049
+  },
+  "600_tensor": {
+   "commit": "908940e10f1e625f6e14013f2ee0b06d4d4da1df",
+   "configuration": {
+    "FAST_STEP": {
+     "coarse_reuse": "per_solve",
+     "coarse_solver": null,
+     "floor": 1e-20,
+     "forcing_factor": 0.001,
+     "forcing_first": 1e-06,
+     "forcing_floor": 1e-12,
+     "gmres_tolerance_rule": "forcing",
+     "gmres_vector_arithmetic": "threaded",
+     "linear_solver": "two_level_gmres",
+     "quadrature": "four_point",
+     "tolerance": 1e-05
+    },
+    "MARCH": {
+     "deduplication": "within_tolerance",
+     "deduplication_tolerance": 1e-08,
+     "execution_space": null,
+     "failed_node_limit": 0,
+     "machine_load_note": "Zircaloy-2 size study",
+     "n_fast": 1,
+     "n_sub": 2,
+     "neighbor_averaging": 0.1,
+     "slow_step_backend": "cvode_host",
+     "slow_step_budget": 20000,
+     "slow_step_device_budget": 2000,
+     "start": "warm",
+     "threads": 2
+    },
+    "SOLVER": {
+     "atol": 1e-20,
+     "jacobian": "kernel",
+     "max_steps": 500000,
+     "rtol": 1e-06
+    }
+   },
+   "deduplication": {
+    "cases_below_resolution": 312854,
+    "failed_first": 0,
+    "nodes_deduplicated": 1007815,
+    "nodes_integrated": 1127669,
+    "profile_fitted": 0,
+    "still_failed": 0
+   },
+   "exception": null,
+   "fast_steps": 37,
+   "made_on": {
+    "machine": "arm64",
+    "system": "Darwin"
+   },
+   "mesh": "crystal_cube_600nm_tensor_f10_n2_r1.35_far200_seed0",
+   "mesh_sha256": "ff92a98ccef315b986756e833a942bcc842b25b7e014c0f524d0708e139f2fc5",
+   "mixtures": {
+    "interior/a1": {
+     "nodes_populated": 12167,
+     "total_number_density_m3": 5.8911169746326736e+20
+    },
+    "interior/a1v": {
+     "nodes_populated": 12167,
+     "total_number_density_m3": 1.0446698446758369e+21
+    },
+    "interior/a2": {
+     "nodes_populated": 12167,
+     "total_number_density_m3": 5.8911169746326736e+20
+    },
+    "interior/a2v": {
+     "nodes_populated": 12167,
+     "total_number_density_m3": 1.0446698446758366e+21
+    },
+    "interior/a3": {
+     "nodes_populated": 12167,
+     "total_number_density_m3": 5.8911169746326736e+20
+    },
+    "interior/a3v": {
+     "nodes_populated": 12167,
+     "total_number_density_m3": 1.0446698446758366e+21
+    },
+    "interior/cf": {
+     "nodes_populated": 12167,
+     "total_number_density_m3": 6.240114454344325e+20
+    },
+    "interior/cp": {
+     "nodes_populated": 12167,
+     "total_number_density_m3": 2.0554940184075643e+18
+    },
+    "whole_crystal/a1": {
+     "nodes_populated": 59319,
+     "total_number_density_m3": 7.9062380044935e+20
+    },
+    "whole_crystal/a1v": {
+     "nodes_populated": 59319,
+     "total_number_density_m3": 1.256293638570846e+21
+    },
+    "whole_crystal/a2": {
+     "nodes_populated": 59319,
+     "total_number_density_m3": 7.906238004493501e+20
+    },
+    "whole_crystal/a2v": {
+     "nodes_populated": 59319,
+     "total_number_density_m3": 1.256293638570846e+21
+    },
+    "whole_crystal/a3": {
+     "nodes_populated": 59319,
+     "total_number_density_m3": 7.906238004493501e+20
+    },
+    "whole_crystal/a3v": {
+     "nodes_populated": 59319,
+     "total_number_density_m3": 1.256293638570846e+21
+    },
+    "whole_crystal/cf": {
+     "nodes_populated": 59319,
+     "total_number_density_m3": 7.294116728593115e+20
+    },
+    "whole_crystal/cp": {
+     "nodes_populated": 59319,
+     "total_number_density_m3": 2.0937782740859428e+18
+    }
+   },
+   "n_sub": 2,
+   "nodes": 59319,
+   "peak_rss_bytes": 854769664,
+   "run": "20261202_180217_908940e_zry2_573K_cube_600nm_to_30dpa_tensor_nsub2_f10_r1.35_far200",
+   "slow_steps": 36,
+   "smallest_size": {
+    "a1": 4.0,
+    "a1v": 2.0,
+    "a2": 4.0,
+    "a2v": 2.0,
+    "a3": 4.0,
+    "a3v": 2.0,
+    "cf": 210.21614292785512,
+    "cp": 2.0
+   },
+   "threads": 2,
+   "wall_s": 1688.8520086249919
+  }
+ },
+ "shell_columns": [
+  "kind (0 all, 1 prism faces, 2 basal faces)",
+  "low_nm",
+  "high_nm",
+  "volume_fraction",
+  "nodes",
+  "N_a_m3",
+  "d_a_m",
+  "N_c_m3",
+  "d_c_m"
+ ],
+ "shells_nm": [
+  0,
+  5,
+  10,
+  15,
+  20,
+  30,
+  40,
+  50,
+  75,
+  100,
+  125,
+  150,
+  200,
+  250,
+  301
+ ],
+ "study_check": {
+  "compared_to": "comparison.json of the 600 nm run's manuscript_section_6_1",
+  "largest_relative_difference": 6.311039758366477e-16
+ },
+ "visible_columns": [
+  "N_a_m3",
+  "d_a_m",
+  "N_c_m3",
+  "d_c_m"
+ ]
+}
