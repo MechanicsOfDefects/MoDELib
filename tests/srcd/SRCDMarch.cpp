@@ -273,9 +273,9 @@ namespace
     {
         if(run.hasLayer)
         {
-            const double delta(run.layer*1e-9);
             double fraction(0.0);
-            const SRCDMarch::Row m(SRCDSizeMeasures::regionMeans(y,volumes,[&](const size_t& i){ return d[i]>delta; },fraction));
+            const SRCDMarch::Row m(SRCDSizeMeasures::regionMeans(y,volumes,[&](const size_t& i){ return d[i]*1e9>run.layer; },
+                                                                  fraction));
             out<<"interior_means "<<number(fraction)<<list(m)<<"\n";
         }
         if(run.profileBins>0)
@@ -311,13 +311,18 @@ namespace
                   const SRCDKineticInputs& inputs,const std::vector<double>& volumes)
     {
         if(run.inputs.size()!=run.snapshots.size()) throw std::invalid_argument("measures: one input state per snapshot");
+        // The regions are selected in the study's arithmetic (the size study's postprocessing, which the bundle's
+        // exporter repeats): the distances scaled to nm, d_nm = d * 1e9, compared with the edges in nm; the interior of
+        // eq:mixture as !(d_nm * 1e-9 <= delta_nm * 1e-9). A node of a tensor grid lies exactly on a shell's edge, and
+        // the comparison in m would put it in the other shell.
         const std::vector<double>& d(march.boundaryDistance());
-        const double delta(run.layer*1e-9);
+        std::vector<double> dNm(d.size());
+        for(size_t i=0;i<d.size();++i) dNm[i]=d[i]*1e9;
         std::vector<std::array<double,3>> x(problem.nodeCount);
         for(int i=0;i<problem.nodeCount;++i) for(int k=0;k<3;++k) x[i][k]=problem.nodePosition[i](k);
         std::vector<int> axis;
         std::vector<double> other;
-        SRCDSizeMeasures::faceAxes(x,axis,other);
+        SRCDSizeMeasures::faceAxes(x,axis,other,1e9);
         out<<"layer_nm "<<number(run.layer)<<"\n";
         out<<"shells"<<list(run.shells)<<"\n";
         for(size_t k=0;k<run.snapshots.size();++k)
@@ -326,19 +331,19 @@ namespace
             out<<"snapshot "<<k+1<<" "<<number(run.snapshots[k])<<" "<<number(run.snapshots[k]/run.G)<<"\n";
             const std::vector<std::array<double,4>> seen(SRCDSizeMeasures::nodalVisible(y,inputs));
             regionLine(out,"whole",SRCDSizeMeasures::mixture(seen,volumes,[](const size_t&){ return true; }));
-            regionLine(out,"interior",SRCDSizeMeasures::mixture(seen,volumes,[&](const size_t& i){ return d[i]>delta; }));
+            regionLine(out,"interior",SRCDSizeMeasures::mixture(seen,volumes,[&](const size_t& i){ return dNm[i]>run.layer; }));
             for(size_t j=0;j+1<run.shells.size();++j)
             {
-                const double low(run.shells[j]*1e-9), high(run.shells[j+1]*1e-9);
+                const double low(run.shells[j]), high(run.shells[j+1]);
                 const std::string range(" "+number(run.shells[j])+" "+number(run.shells[j+1]));
-                const auto in=[&](const size_t& i){ return d[i]>=low && d[i]<high; };
+                const auto in=[&](const size_t& i){ return dNm[i]>=low && dNm[i]<high; };
                 const SRCDSizeMeasures::Region all(SRCDSizeMeasures::mixture(seen,volumes,in));
                 if(all.nodes) regionLine(out,"shell"+range,all);
                 const SRCDSizeMeasures::Region prism(SRCDSizeMeasures::mixture(seen,volumes,
-                    [&](const size_t& i){ return in(i) && other[i]>delta && axis[i]<2; }));
+                    [&](const size_t& i){ return in(i) && other[i]>run.layer && axis[i]<2; }));
                 if(prism.nodes) regionLine(out,"prism_shell"+range,prism);
                 const SRCDSizeMeasures::Region basal(SRCDSizeMeasures::mixture(seen,volumes,
-                    [&](const size_t& i){ return in(i) && other[i]>delta && axis[i]==2; }));
+                    [&](const size_t& i){ return in(i) && other[i]>run.layer && axis[i]==2; }));
                 if(basal.nodes) regionLine(out,"basal_shell"+range,basal);
             }
             writeRegionsAndProfiles(out,run,y,volumes,d);
@@ -350,7 +355,7 @@ namespace
                 for(const int& family : SRCDSizeMeasures::loopFamilies())
                 {
                     const SRCDSizeMeasures::Distribution D(region=="interior"?
-                        SRCDSizeMeasures::distribution(y,volumes,inputs,family,[&](const size_t& i){ return !(d[i]<=delta); }) :
+                        SRCDSizeMeasures::distribution(y,volumes,inputs,family,[&](const size_t& i){ return !(dNm[i]*1e-9<=run.layer*1e-9); }) :
                         SRCDSizeMeasures::distribution(y,volumes,inputs,family,[](const size_t&){ return true; }));
                     out<<"mixture "<<region<<" "<<SRCDSizeMeasures::familyName(family)<<" "<<number(D.total)<<" "<<D.nodes
                        <<" "<<D.populated<<"\n";

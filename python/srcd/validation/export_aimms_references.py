@@ -1215,6 +1215,69 @@ def pr10_crystal_size(modules, record: dict) -> tuple[dict, dict]:
     return arrays, json.loads(json.dumps(out, default=lambda v: v.tolist() if hasattr(v, "tolist") else str(v)))
 
 
+#: PR 10's runs whose platform difference is measured (decision:platform-tolerance): the 1500 nm cube's record was made on
+#: macOS arm64, and on its tensor mesh the slow step's deduplication groups the symmetric nodes by their boundary
+#: distances, which an ulp regroups; AIMMS's own march is rerun at the record's configuration on this machine.
+PR10_PLATFORM_RUNS = ("1500",)
+
+
+def pr10_platform(modules, record: dict) -> tuple[dict, dict]:
+    """The measured platform difference d_P of PR 10's V2: per run of PR10_PLATFORM_RUNS, AIMMS's compiled march at the
+    pinned commit rerun on this machine at the record's configuration (the reported mesh, never one made again), its
+    volume means at the 19 snapshots and the table's visible entries at every snapshot, beside the record's own."""
+    import os
+    import tempfile
+    sd, md = modules["__driver__"], modules["__march_driver__"]
+    arrays, out = {}, {"runs": {}}
+    for tag in PR10_PLATFORM_RUNS:
+        run, stem = modules["__runs_folder__"] / PR10_RUNS[tag], PR10_MESHES[tag]
+        mesh_path = modules["__meshes__"] / f"{stem}.msh"
+        provenance = json.loads((run / "provenance.json").read_text(encoding="utf-8"))
+        c = provenance["configuration"]
+
+        def resolve_mesh_record(cfg, generate: bool = True) -> dict:
+            found = md._record_from_file(f"generated/{stem}", mesh_path, f"the reported mesh {stem}", None)
+            found["crystal"] = dict(cfg["MESH"]["crystal"])
+            found["nodes_quadratic"] = found["measures"].get("nodes_quadratic")
+            if md.crystal_spec(cfg["MESH"]["crystal"])[0].name() != stem:
+                raise RuntimeError("the run's MESH['crystal'] does not name the reported mesh")
+            return found
+
+        settings = {k: dict(c[k]) for k in sd.DEFAULTS if k in c and isinstance(c[k], dict)}
+        settings["MARCH"] = {**settings["MARCH"], "threads": modules["__threads__"]}
+        settings["CHECKPOINT"] = {"every_snapshots": 0, "keep_last": 0, "resume_from": None}
+        settings["OUTPUT"] = {**settings["OUTPUT"], "save_states": True, "figures": False, "results": False,
+                              "project": None, "tag": f"pr10_platform_{tag}"}
+        cfg = sd.configure(c["preset"], **settings)
+        values = sd.parameters(cfg)
+        with tempfile.TemporaryDirectory(prefix="pr10_") as folder:
+            os.environ["AIMMS_PROJECTS"] = folder
+            sd.OUTPUT_ROOT = Path(folder) / "scratch"
+            md.resolve_mesh_record = resolve_mesh_record
+            result = md.run_march(cfg, sd.create_output(cfg), verbose=False)
+        trajectory = np.load(run / "trajectory.npz")
+        if not np.array_equal(np.asarray(trajectory["dose_dpa"], dtype=float), np.asarray(result["doses"])):
+            raise RuntimeError(f"the rerun's snapshots are not the {tag} nm run's")
+        states, doses, volumes = recorded_states(modules, run)
+        arrays[f"{tag}_recorded_means"] = np.asarray(trajectory["state"], dtype=float)
+        arrays[f"{tag}_rerun_means"] = np.asarray(result["means"])
+        arrays[f"{tag}_recorded_visible"] = whole_crystal_visible(modules, states, values, volumes)
+        arrays[f"{tag}_rerun_visible"] = whole_crystal_visible(modules, np.asarray(result["states"]), values,
+                                                                np.asarray(result["node_volumes"]))[1:]
+        summary = json.loads((run / "summary.json").read_text(encoding="utf-8"))
+        out["runs"][tag] = {"run": PR10_RUNS[tag], "mesh": stem, "mesh_sha256": sha256(mesh_path),
+                            "made_on": {k: provenance["machine"][k] for k in ("system", "machine")},
+                            "recorded": {"deduplication": summary["deduplication"], "slow_steps": summary["slow_steps"],
+                                         "fast_steps": summary["fast_steps"]},
+                            "rerun": {"integrated": [int(r["integrated"]) for r in result["slow_records"]],
+                                      "fast_steps": int(result["fast_steps"]), "slow_steps": int(result["slow_steps"])}}
+    out.update({"threads": modules["__threads__"], "cut_nm": PR09_CUT_NM,
+                "platform": {"system": platform.system(), "machine": platform.machine()},
+                "march_module_sha256": modules["__march_sha256__"], "march_module_source": modules["__march_source__"],
+                "visible_columns": ["N_a_m3", "d_a_m", "N_c_m3", "d_c_m"]})
+    return arrays, json.loads(json.dumps(out, default=lambda v: v.tolist() if hasattr(v, "tolist") else str(v)))
+
+
 #: PR 11's realization (sec:loop-realization): the size study's loops of the 600 nm cube at 30 dpa
 #: (manuscript_section_6_1/discrete_loops_30dpa.csv of the 600 nm run, written by postprocess_study.reconstruct).
 PR11_DOSE = 30.0
@@ -1295,12 +1358,14 @@ CASES = {"pr01_derived_quantities": pr01_derived_quantities, "pr02_reaction_grap
          "pr03_closure": pr03_closure, "pr04_basal": pr04_basal, "pr05_kinetics": pr05_kinetics,
          "pr06_mean_field": pr06_mean_field, "pr07_meshes": pr07_meshes,
          "pr08_fast_step": pr08_fast_step, "pr09_march": pr09_march,
-         "pr10_crystal_size": pr10_crystal_size, "pr11_loop_realization": pr11_loop_realization}
+         "pr10_crystal_size": pr10_crystal_size, "pr10_platform": pr10_platform,
+         "pr11_loop_realization": pr11_loop_realization}
 
 
 def write_bundle(out: Path, case: str, arrays: dict, values: dict, sources: dict) -> None:
     out.mkdir(parents=True, exist_ok=True)
-    (np.savez_compressed if case in ("pr05_kinetics", "pr08_fast_step", "pr09_march", "pr10_crystal_size", "pr11_loop_realization") else np.savez)(out / "arrays.npz", **arrays)
+    (np.savez_compressed if case in ("pr05_kinetics", "pr08_fast_step", "pr09_march", "pr10_crystal_size",
+                                     "pr10_platform", "pr11_loop_realization") else np.savez)(out / "arrays.npz", **arrays)
     (out / "values.json").write_text(json.dumps(values, indent=1, sort_keys=True) + "\n", encoding="utf-8",
                                      newline="\n")
     files = {name: sha256(out / name) for name in ("arrays.npz", "values.json")}
@@ -1546,6 +1611,35 @@ def main() -> None:
                         "__geometry_io__": importlib.import_module("geometry.io"),
                         "__run_dir__": arguments.run, "__mesh_file__": mesh_file, "__study_folder__": study_folder,
                         "__study__": json.loads((study_folder / "comparison.json").read_text(encoding="utf-8"))})
+    if arguments.case == "pr10_platform":
+        if arguments.march_module is None or arguments.meshes is None:
+            raise SystemExit("pr10_platform needs --march-module and --meshes")
+        if arguments.run.name != PR10_RUNS["600"]:
+            raise SystemExit(f"pr10_platform reads {PR10_RUNS['600']}'s folder (and the runs beside it)")
+        record_file = next(folder / "aimms_build_source.json" for folder in (arguments.march_module.parent,
+                                                                            arguments.march_module.parent.parent)
+                           if (folder / "aimms_build_source.json").exists())
+        source = json.loads(record_file.read_text(encoding="utf-8"))
+        march_folder = (arguments.aimms_export / MODEL.replace(".", "/") / "march").resolve()
+        if Path(source["source_dir"]).resolve() != march_folder:
+            raise SystemExit(f"the march module was not built from the export's {march_folder}")
+        cmarch = importlib.import_module(f"{MODEL}.march.compiled_march")
+        if cmarch.module_file() is None or cmarch.module_file().resolve() != arguments.march_module.resolve():
+            raise SystemExit(f"compiled_march loads {cmarch.module_file()}, not {arguments.march_module} "
+                             "(set AIMMS_CACHE to the cache that holds it)")
+        for tag in PR10_PLATFORM_RUNS:
+            stem = PR10_MESHES[tag]
+            run_mesh = json.loads((arguments.run.parent / PR10_RUNS[tag] / "mesh_record.json").read_text(encoding="utf-8"))
+            copy = json.loads((arguments.meshes / f"{stem}.json").read_text(encoding="utf-8"))
+            if sha256(arguments.meshes / f"{stem}.msh") != copy["sha256"] or run_mesh["sha256"] != copy["sha256"]:
+                raise SystemExit(f"the mesh {stem} is not the file the run {PR10_RUNS[tag]} read")
+        modules.update({"__driver__": importlib.import_module(f"{MODEL}.simulation_driver"),
+                        "__march_driver__": importlib.import_module(f"{MODEL}.march_driver"),
+                        "__visible__": importlib.import_module(f"{MODEL}.visible_observables"),
+                        "__checkpoints__": importlib.import_module(f"{MODEL}.checkpoints"),
+                        "__runs_folder__": arguments.run.parent, "__meshes__": arguments.meshes,
+                        "__threads__": arguments.threads, "__march_sha256__": sha256(arguments.march_module),
+                        "__march_source__": {"source_fingerprint": source["source_fingerprint"]}})
 
     first = CASES[arguments.case](modules, record)
     second = CASES[arguments.case](modules, record)
@@ -1574,6 +1668,12 @@ def main() -> None:
                         "checkpoint": {"file": checkpoint.name, "sha256": sha256(checkpoint)},
                         "state_out": {"file": arguments.state_out.name, "sha256": sha256(arguments.state_out),
                                       "arrays": "nodes_m (n, 3), values (n, 43): the checkpoint's nodes in the run's order"}})
+    if arguments.case == "pr10_platform":
+        sources["runs"] = {tag: {"run": PR10_RUNS[tag], **{f: sha256(arguments.run.parent / PR10_RUNS[tag] / f) for f in
+                                 ("trajectory.npz", "summary.json", "provenance.json", "parameters_used.json")},
+                                 "checkpoints": {f.name: sha256(f) for f in sorted(
+                                     (arguments.run.parent / PR10_RUNS[tag] / "checkpoints").glob("*.arrows"))}}
+                           for tag in PR10_PLATFORM_RUNS}
     if arguments.case == "pr09_march":
         sources["refined_run"] = {"run": arguments.refined_run.name,
                                   "trajectory.npz": sha256(arguments.refined_run / "trajectory.npz"),

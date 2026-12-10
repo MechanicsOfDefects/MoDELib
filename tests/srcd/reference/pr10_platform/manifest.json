@@ -1,0 +1,44 @@
+{
+ "aimms_commit": "908940e",
+ "case": "pr10_platform",
+ "files": {
+  "arrays.npz": "1f16c27cf4662f2b358ff3e1d3ca73d822318e05389ef54d8b1b0771c996ea12",
+  "values.json": "eff521bb73086fe5f0fc587e9ac03a39a9e9954fad9d4417b44ba6732ee9a5e2"
+ },
+ "numpy": "2.3.5",
+ "python": "3.14.3",
+ "sources": {
+  "parameters_used.json": "ee443a46e889525f4e5e032c66b4225722bc84130a7a1bc23356daec6eada524",
+  "run": "20261202_002047_65d257a_zry2_573K_cube_600nm_to_30dpa_compact_nsub2",
+  "runs": {
+   "1500": {
+    "checkpoints": {
+     "checkpoint_00001.arrows": "19f8bc3a09f86d093bd630efe0478e72e7240d9fa2b1bb29454afe4f67fb6758",
+     "checkpoint_00002.arrows": "b0d5815b73f832acfc77195063f874ac0a0069539f8a23830c8983adea88e6d7",
+     "checkpoint_00003.arrows": "bb9959ca0fe40896df732ddeeeaeedd5ff89ecbeb08135748e40ed0956c452b2",
+     "checkpoint_00004.arrows": "52c84fb99de145e8eb43cebcbca3bf284e77d7b023aa07eee128777336f439ce",
+     "checkpoint_00005.arrows": "66a06339eaad0476de82354bd1a10f0a037b5e8dcc93e0afb0c5344402c50c53",
+     "checkpoint_00006.arrows": "9752484422012e39f1c89dd17f65934469d787bace65fe391a14efda733dfe85",
+     "checkpoint_00007.arrows": "a2665d877c9b9d7b8103d426458b41ee8e7f9de8158de11a8b20dc97e99072b2",
+     "checkpoint_00008.arrows": "131ebe9b10b13a2974624fddccb92ffae05d9af2d352dcd35217325d162aa1d2",
+     "checkpoint_00009.arrows": "80570e352254d6934d28d4a8d0f28499b51fa92983850e0079cddce1723869f7",
+     "checkpoint_00010.arrows": "79c0a7f601eda1f0a596e91155a57e270a01815e94599bba800ec3fde9f5d96f",
+     "checkpoint_00011.arrows": "b86f41d1097ff9ee4d56fdc8f190d176dbf1ba89f3c45219659c574230ca6a1d",
+     "checkpoint_00012.arrows": "10d85cdca7826cedbd9b5a8bfb0a972860a1ba8320d8edd14651e3856db3529d",
+     "checkpoint_00013.arrows": "e24a8b6a477be03260561b281b2fb934695327861b9136357a3befb6338807fa",
+     "checkpoint_00014.arrows": "79b6ecdde452edb7aa8800ffdf0e7ec59c5a3a3473ea407a8c796537c74f2bc6",
+     "checkpoint_00015.arrows": "94b5177b1d8010be0e043476da3e000bb88c5bbd9d2b31fdcafc5f9d8659b754",
+     "checkpoint_00016.arrows": "4707e973fff9ab4ea2ca994be3cdddbe4af823b7321da882361be3c3fa5f5672",
+     "checkpoint_00017.arrows": "6c5d55dc13b84691886deefff3c108156be5dbad529a71e4831265b13569b65f",
+     "checkpoint_00018.arrows": "62193cb406bfd60e77cbc8680b30932f300645e7418e9013ab36375f9a502049"
+    },
+    "parameters_used.json": "ee443a46e889525f4e5e032c66b4225722bc84130a7a1bc23356daec6eada524",
+    "provenance.json": "16ccdd7f06d97603e4f3eca0a553e54dcb98eebf76d5d815941ecf3626d1d5bc",
+    "run": "20261202_201714_908940e_zry2_573K_cube_1500nm_to_30dpa_tensor_nsub2_f10_r1.35_far100",
+    "summary.json": "559c5f0b500906ad51b042f97818ef0d66c08870e638567629922a3abc439fce",
+    "trajectory.npz": "39c245e469962d909b0e4dd3b6d0c93c48c635c5b2e10c9a2dedfe50f2c7eb4b"
+   }
+  }
+ },
+ "written_by": "python/srcd/validation/export_aimms_references.py"
+}

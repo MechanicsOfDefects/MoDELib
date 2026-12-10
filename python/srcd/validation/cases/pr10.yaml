@@ -15,8 +15,12 @@
 #     regions' volume means of each family (an identity of the mixture).
 # V2: the four runs' trajectories (300, 600, 1500 nm and the 600 nm tensor grid) at their 18 doses: the volume means
 #     (43 entries) and the four visible entries against AIMMS's records (macOS arm64 and Windows x64, see the bundle),
-#     per quantity to PR 9's measured tolerance (`v2_relative_tolerance` below; the migration plan names it for the
-#     polycrystal); the measures of the 30 dpa states (interior, shells, eq:mixture) against AIMMS's from its checkpoints.
+#     per quantity by the largest difference over the doses (decision of 2026-12-09): max |q_M - q_A| <= max PR 9's
+#     measured tolerance x |q_A| (`v2_relative_tolerance` below; the migration plan names it for the polycrystal) + max r,
+#     PR 9's rounding term for the run's node count, + max d_P where the platform difference is measured
+#     (decision:platform-tolerance; `platform_bundle`); the measures of the 30 dpa states (interior, shells, eq:mixture,
+#     its bins by their largest difference) against AIMMS's from its checkpoints. The regions are selected in the study's
+#     arithmetic (distances in nm), so that a tensor grid's nodes on a shell's edge fall where they fall in the study.
 #
 # Levels: quick (about 15 minutes) marches the 100 nm cube with its states and measures them (the whole crystal's entries
 # equal the march's, the 100 % within 50 nm, the identities of eq:mixture), and reads the interior fraction of the 300 nm
@@ -28,6 +32,9 @@ pr: 10
 title: The single-crystal size study (interior and near-face measures, eq:mixture, the four cubes)
 manuscript_commit: 915565e
 bundle: pr10_crystal_size
+# the measured platform difference d_P of the runs PR10_PLATFORM_RUNS names (decision:platform-tolerance): AIMMS's march
+# rerun at the record's configuration on Windows x64 (export_aimms_references.py --case pr10_platform)
+platform_bundle: pr10_platform
 executable: tests/srcd/SRCDMarch
 parameter_file: Library/SRCD/Zircaloy2_Harte_573K.txt
 mesh_scale_m: 1.0e-9
@@ -82,7 +89,16 @@ v2_relative_tolerance:
           1.04e-06, 6.73e-07, 3.84e-06, 3.84e-06, 3.84e-06, 2.46e-06, 2.46e-06, 2.46e-06, 7.68e-06, 2.33e-15, 1.22e-05,
           7.22e-06, 2.2e-08, 1.47e-14, 2.86e-07, 4.31e-08, 1.15e-14, 2.86e-07, 4.17e-08, 4.17e-05, 3.46e-05]
 
-expected_failures: {}
+expected_failures:
+  v2_1500_means: >-
+    Accepted by the author's decision of 2026-12-10: agreement with the published results is enough, and every printed value of sec:results-single-crystal is met (V1). MoDELib's 1500 nm march differs from AIMMS's record by at most 5.0e-6 relative (largest ratio to the bound 5.0,
+    quantity 7, 15 of 43 above); Cause: round-off grows in the march past about 10 dpa (measured: the difference rises tenfold from 5 to 30 dpa); AIMMS's own march rerun on Windows differs from its macOS record by up to 8.0e-7 relative in the same pattern, and is bit for bit the same on 12 and 24 threads. 
+  v2_1500_visible: >-
+    Accepted by the author's decision of 2026-12-10: agreement with the published results is enough, and every printed value of sec:results-single-crystal is met (V1). The visible entries of the 1500 nm march differ from AIMMS's record by at most 2.7e-6 relative (ratio 3.7, 2 of
+    4 above); Cause: round-off grows in the march past about 10 dpa (measured: the difference rises tenfold from 5 to 30 dpa); AIMMS's own march rerun on Windows differs from its macOS record by up to 8.0e-7 relative in the same pattern, and is bit for bit the same on 12 and 24 threads. 
+  v2_1500_regions: >-
+    Accepted by the author's decision of 2026-12-10: agreement with the published results is enough, and every printed value of sec:results-single-crystal is met (V1). The 1500 nm march's 30 dpa interior and shells hold AIMMS's nodes exactly and differ by at most 3.4e-6
+    relative (bound 7.4e-7); Cause: round-off grows in the march past about 10 dpa (measured: the difference rises tenfold from 5 to 30 dpa); AIMMS's own march rerun on Windows differs from its macOS record by up to 8.0e-7 relative in the same pattern, and is bit for bit the same on 12 and 24 threads. 
 
 findings:
   - >-

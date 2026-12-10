@@ -215,7 +215,18 @@ namespace model
                     for(int j=0;j<4;++j) P+=ElementType::baryNodalCoordinates(a,j)*e.vertices[j];
                     if((P-ele.node(a).P0*scaleToMeters).norm()>1e-9*std::max(B.norm(),1e-300))
                         throw std::runtime_error("SRCDReactionDiffusion: a node is not where its barycentric coordinates place it");
-                    nodePosition[id]=ele.node(a).P0*scaleToMeters;
+                    // in AIMMS's arithmetic (quadratic_connectivity): the vertices scaled to meters, an edge's node
+                    // 0.5 (v_i + v_j) of the scaled vertices; the midpoint taken in the mesh's unit and then scaled
+                    // differs by an ulp, which moves the boundary distance of tensor-grid nodes across a shell's edge
+                    // and changes which nodes the slow step deduplicates
+                    if(key.size()==1) nodePosition[id]=ele.node(a).P0*scaleToMeters;
+                    else
+                    {
+                        int ends[2]={-1,-1}, found(0);
+                        for(int j=0;j<4;++j) if(ElementType::baryNodalCoordinates(a,j)==0.5 && found<2) ends[found++]=j;
+                        if(found!=2) throw std::runtime_error("SRCDReactionDiffusion: an edge node without its two vertices");
+                        nodePosition[id]=0.5*(e.vertices[ends[0]]+e.vertices[ends[1]]);
+                    }
                     if(key.size()==1) nodeOfVertex[key[0].first]=id;
                     else nodeOfEdge[std::make_pair(key[0].first,key[1].first)]=id;
                 }
