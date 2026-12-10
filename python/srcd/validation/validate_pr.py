@@ -3120,8 +3120,261 @@ def validate_pr10(case: dict, build: Path, references: Path, out: Path, level: s
     return report
 
 
+FAMILY_NAMES = ("a1", "a2", "a3", "a1v", "a2v", "a3v", "cf", "cp")
+
+
+def parse_realization(path: Path) -> dict:
+    """SRCDMarch's kind `realize` output: per run its seed, per family its statistics, the loop counts and the read-back."""
+    runs, current = {}, None
+    keys = ("expected", "count", "clipped", "integral", "mean_content", "scale", "not_accepted", "mean_size", "stored",
+            "mean_diameter", "node_mean")
+    for line in path.read_text(encoding="utf-8").splitlines():
+        w = line.split()
+        if not w:
+            continue
+        if w[0] == "run":
+            current = runs.setdefault(w[1], {"failed": "", "families": {}})
+        elif w[0] == "end":
+            current = None
+        elif w[0] == "failed":
+            current["failed"] = line[len("failed "):]
+        elif w[0] == "family":
+            current["families"][w[1]] = dict(zip(keys, (float(x) for x in w[2:])))
+        elif w[0] == "loops":
+            current["loops"] = {"all": int(w[1]), "prismatic": int(w[3]), "frank": int(w[5])}
+        elif w[0] == "read_back":
+            current["read_back"] = {"prismatic": [int(x) for x in w[2:6]], "frank": [int(x) for x in w[7:12]],
+                                    "centers_relative": float(w[13])}
+        elif w[0] == "nodes":
+            current.update({w[k]: int(w[k + 1]) for k in range(0, len(w), 2)})
+        else:
+            current[w[0]] = [float(x) for x in w[1:]]
+    return runs
+
+
+def realize_block(name: str, mesh: Path, scale: float, conditions: list, march: list, slow: list, fast: list, dose: float,
+                  state: Path, seed: list) -> list[str]:
+    words = lambda values: " ".join(v if isinstance(v, str) else repr(v) for v in values)  # noqa: E731
+    return [f"run {name}", "kind realize", f"mesh {mesh.as_posix()} {scale!r} absorbing", "conditions " + words(conditions),
+            "switches 1 1", "march " + words(march), "slow " + words(slow), "fast " + words(fast), f"snapshots {dose!r}",
+            f"inputs {state.as_posix()}", f"seed {int(seed[0])} {int(seed[1])}", "end"]
+
+
+def read_loop_table(path: Path) -> dict:
+    """The loops SRCDMarch's kind `realize` writes (PREFIX_NAME_loops.csv)."""
+    import csv
+    with open(path, newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    column = lambda *names: np.array([[float(r[n]) for n in names] for r in rows]).reshape(len(rows), len(names))  # noqa: E731
+    return {"family": np.array([FAMILY_NAMES.index(r["family"]) for r in rows], dtype=np.int64),
+            "center_m": column("x_m", "y_m", "z_m"), "radius_m": column("radius_m")[:, 0], "size": column("size")[:, 0],
+            "node": np.array([int(r["node"]) for r in rows], dtype=np.int64)}
+
+
+def validate_pr11(case: dict, build: Path, references: Path, out: Path, level: str = "quick") -> cmp.Report:
+    import os
+    import platform
+    from scipy.spatial import cKDTree
+    from scipy.stats import ks_2samp
+
+    report = cmp.Report(pr=11)
+    manifest, A, values = load_bundle(references / case["bundle"])
+    seed_values = json.loads((references / "pr08_fast_step" / "values.json").read_text(encoding="utf-8"))
+    nine = json.loads((references / "pr09_march" / "values.json").read_text(encoding="utf-8"))
+    parameter_file = ROOT / case["parameter_file"]
+    f = read_parameter_file(parameter_file)
+    expected = case.get("expected_failures", {}) or {}
+    executable = build / case["executable"]
+    scale = float(case["mesh_scale_m"])
+    run_dir = out / "run"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    tolerance = float(case["identity_tolerance"])
+    label = "sec:loop-realization"
+
+    def declared(check: cmp.Check, tag: str) -> cmp.Check:
+        if tag in expected:
+            cmp.expect_failure(check, expected[tag])
+        return check
+
+    specimen = seed_values["specimen"]
+    conditions = [float(seed_values["temperature_k"]), float(seed_values["dose_rate_dpa_s"]),
+                  f["network_density_multiplier"], f["prismatic_cascade_partition"], specimen["prismatic_nucleus_size"], 0.0]
+    rerun = nine["rerun"]["settings"]
+    slow = [rerun["slow"]["rtol"], rerun["slow"]["atol"], int(rerun["slow"]["max_steps"])]
+    fast = [rerun["fast"]["tolerance"], rerun["fast"]["forcing_first"], rerun["fast"]["forcing_factor"],
+            rerun["fast"]["forcing_floor"]]
+    march = [2, 1, 0.1, 1e-8, 0, "warm"]
+    dose = float(values["dose"])
+    folders = [Path(os.environ[case["meshes_environment"]])] if os.environ.get(case["meshes_environment"]) else []
+    found600 = [d / case["mesh_600"] for d in folders if (d / case["mesh_600"]).exists()]
+    mesh600 = found600[0] if found600 and sha256(found600[0]) == values_mesh_sha(manifest) else None
+    reuse = Path(os.environ[case["reuse_environment"]]) if os.environ.get(case["reuse_environment"]) else None
+
+    # --- MoDELib's own state at 30 dpa: the 100 nm cube (quick: marched here unless PR 10's run is given), the 600 nm
+    # cube of PR 10 (full)
+    own = {}
+    mesh100 = ROOT / case["mesh_100"]
+    candidate = reuse / "cube_100nm" / "march_cube_100nm_18.state" if reuse else None
+    if candidate is not None and candidate.exists():
+        own["100"] = (mesh100, candidate)
+    else:
+        folder = run_dir / "cube_100nm"
+        folder.mkdir(parents=True, exist_ok=True)
+        doses = [float(d) for d in np.load(references / "pr09_march" / "arrays.npz")["doses_dpa"][1:]]
+        lines = march_block("cube_100nm", mesh100, scale, "absorbing", conditions, march, slow, fast, doses, states=[doses[-1]])
+        (folder / "case.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+        run_case([executable, parameter_file, folder / "case.txt", folder / "march"], folder,
+                 {"case": folder / "case.txt", "parameter_file": parameter_file, "mesh": mesh100})
+        own["100"] = (mesh100, folder / f"march_cube_100nm_{len(doses)}.state")
+    if level == "full":
+        candidate = reuse / "cube_600nm" / "march_cube_600nm_18.state" if reuse else None
+        if candidate is not None and candidate.exists() and mesh600 is not None:
+            own["600"] = (mesh600, candidate)
+        else:
+            cmp.not_evaluated(report, "V1 on the 600 nm cube's state at 30 dpa", label,
+                              f"PR 10's 600 nm march (set {case['reuse_environment']}) and the reported mesh (set "
+                              f"{case['meshes_environment']}) are needed")
+
+    lines, inputs = [], {}
+    for tag, (mesh, state) in own.items():
+        lines += realize_block(f"own_{tag}nm", mesh, scale, conditions, march, slow, fast, dose, state, case["seed"])
+        inputs[f"state_{tag}"] = state
+    aimms_state = Path(os.environ[case["aimms_state_environment"]]) if os.environ.get(case["aimms_state_environment"]) else None
+    state_ok = aimms_state is not None and aimms_state.exists() and sha256(aimms_state) == manifest_state_sha(manifest)
+    if state_ok and mesh600 is not None:
+        lines += [f"run nodes_600nm", "kind nodes", f"mesh {mesh600.as_posix()} {scale!r} absorbing",
+                  "conditions " + " ".join(repr(x) for x in conditions), "switches 1 1",
+                  "march " + " ".join(v if isinstance(v, str) else repr(v) for v in march),
+                  "slow " + " ".join(repr(v) for v in slow), "fast " + " ".join(repr(v) for v in fast),
+                  f"snapshots {dose!r}", "end"]
+    (run_dir / "case.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    run_case([executable, parameter_file, run_dir / "case.txt", run_dir / "realize"], run_dir,
+             {"case": run_dir / "case.txt", "parameter_file": parameter_file, **inputs})
+    runs = parse_realization(run_dir / "realize.txt")
+
+    # --- V1 on MoDELib's own states
+    for tag in own:
+        name = f"own_{tag}nm"
+        R = runs[name]
+        report.add(cmp.Check(f"{name}: the realization completes", "completes", not R["failed"],
+                             R["failed"] or f"{R['loops']['all']} loops", "completes", label))
+        if R["failed"]:
+            continue
+        fam = R["families"]
+        rounding = all(int(s["count"]) == int(round(s["expected"])) for s in fam.values())
+        report.add(declared(cmp.Check(
+            f"{name}: K = round(sum_e w_e) per family", "exact", rounding,
+            ", ".join(f"{k} {int(s['count'])} ({s['expected']:.4g})" for k, s in fam.items()), "the rounded sum", label,
+            "clipped negative element integrals: " + ", ".join(f"{k} {s['clipped']:.3g}" for k, s in fam.items())),
+            f"v1_{tag}_counts"))
+        worst = max((abs(s["scale"] * s["node_mean"] - s["mean_content"]) / s["mean_content"]
+                     for s in fam.values() if s["count"] > 0 and s["mean_content"] > 0), default=0.0)
+        report.add(declared(cmp.Check(
+            f"{name}: the rescaling keeps each family's mean (scale x the chosen nodes' mean size = c_bar / n_bar)",
+            f"<= {tolerance:g} relative", worst <= tolerance, f"max {worst:.3g}", "an identity", label),
+            f"v1_{tag}_means"))
+        loops = read_loop_table(run_dir / f"realize_{name}_loops.csv")
+        lam = np.array([values["lambda"][FAMILY_NAMES[k]] for k in loops["family"]])
+        radius = float(np.max(np.abs(loops["radius_m"] - lam * np.sqrt(loops["size"])) / loops["radius_m"])) if len(lam) else 0.0
+        counted = [int(np.sum(loops["family"] == FAMILY_NAMES.index(k))) == int(s["count"]) for k, s in fam.items()]
+        report.add(declared(cmp.Check(
+            f"{name}: the table holds every loop with radius lambda sqrt(m)", f"counts equal; <= {tolerance:g} relative",
+            all(counted) and radius <= tolerance, f"{len(lam)} loops, max {radius:.3g}", "an identity", label),
+            f"v1_{tag}_table"))
+        back = R["read_back"]
+        n_p, n_f = R["loops"]["prismatic"], R["loops"]["frank"]
+        report.add(declared(cmp.Check(
+            f"{name}: MoDELib's PrismaticLoop and FrankLoops individual specifications read the written files back",
+            "every array of the loops' count; centers to 1e-12 relative", back["prismatic"] == [n_p] * 4
+            and back["frank"] == [n_f] * 5 and back["centers_relative"] <= 1e-12,
+            f"prismatic {back['prismatic']} of {n_p}, frank {back['frank']} of {n_f}, centers "
+            f"{back['centers_relative']:.3g}", "equal", label,
+            "include/MicrostructureGeneration/PrismaticLoopIndividualSpecification, FrankLoopsIndividualSpecification"),
+            f"v1_{tag}_read_back"))
+
+    # --- V2 on AIMMS's state
+    if not (state_ok and mesh600 is not None):
+        cmp.not_evaluated(report, "V2: the realization on AIMMS's 600 nm state at 30 dpa", label,
+                          f"AIMMS's state (set {case['aimms_state_environment']}, held to the bundle's SHA-256) and the "
+                          f"reported 600 nm mesh (set {case['meshes_environment']}) are needed")
+    else:
+        dump = np.fromfile(run_dir / "realize_nodes_600nm.nodes", dtype=np.dtype([("key", "<u8", 2), ("x", "<f8", 3)]))
+        with np.load(aimms_state) as z:
+            nodes_a, values_a = np.asarray(z["nodes_m"]), np.asarray(z["values"])
+        distance, index = cKDTree(nodes_a).query(dump["x"])
+        bijective = len(np.unique(index)) == len(index) == len(nodes_a)
+        report.add(cmp.Check("V2: AIMMS's nodes map one to one onto MoDELib's by position", f"<= "
+                             f"{case['position_tolerance_m']:g} m, a bijection", bijective and float(distance.max())
+                             <= float(case["position_tolerance_m"]), f"largest distance {float(distance.max()):.3g} m, "
+                             f"{len(np.unique(index))} of {len(nodes_a)} nodes", "equal positions", label))
+        mapped = run_dir / "aimms_600nm_30dpa.state"
+        record = np.empty(len(dump), dtype=np.dtype([("key", "<u8", 2), ("value", "<f8", 43)]))
+        record["key"], record["value"] = dump["key"], values_a[index]
+        record.tofile(mapped)
+        block = realize_block("aimms_600nm", mesh600, scale, conditions, march, slow, fast, dose, mapped, case["seed"])
+        (run_dir / "case_aimms.txt").write_text("\n".join(block) + "\n", encoding="utf-8", newline="\n")
+        run_case([executable, parameter_file, run_dir / "case_aimms.txt", run_dir / "aimms"], run_dir / "aimms_run",
+                 {"case": run_dir / "case_aimms.txt", "state": mapped})
+        R = parse_realization(run_dir / "aimms.txt")["aimms_600nm"]
+        theirs = values["families"]
+        counts = {k: (int(R["families"][k]["count"]), int(theirs[k]["count"])) for k in FAMILY_NAMES}
+        report.add(declared(cmp.Check("V2: the loop counts per family on AIMMS's state", "exact",
+                                      all(a == b for a, b in counts.values()),
+                                      ", ".join(f"{k} {a}/{b}" for k, (a, b) in counts.items()), "AIMMS's", label),
+                            "v2_counts"))
+        worst = 0.0
+        for k in FAMILY_NAMES:
+            for mine, key in (("expected", "expected_count"), ("integral", "volume_integral")):
+                b = theirs[k][key]
+                worst = max(worst, abs(R["families"][k][mine] - b) / abs(b) if b else abs(R["families"][k][mine]))
+        report.add(declared(cmp.Check("V2: the expected counts and volume integrals per family on AIMMS's state",
+                                      f"<= {tolerance:g} relative", worst <= tolerance, f"max {worst:.3g}", "AIMMS's",
+                                      label), "v2_expected"))
+        loops = read_loop_table(run_dir / f"aimms_aimms_600nm_loops.csv")
+        groups = (("interstitial a-loops", (0, 1, 2)), ("vacancy a-loops", (3, 4, 5)), ("faulted c-loops", (6,)),
+                  ("all loops", tuple(range(8))))
+        alpha = float(case["significance"]) / 16.0      # family-wise over 4 groups x 4 quantities (Bonferroni)
+        for title, members in groups:
+            mine = np.isin(loops["family"], members)
+            them = np.isin(A["family"], members)
+            if not mine.any() or not them.any():
+                cmp.not_evaluated(report, f"V2: {title}, positions and radii", label, "no loop")
+                continue
+            tests = {axis: ks_2samp(loops["center_m"][mine, i], A["center_m"][them, i]).pvalue
+                     for i, axis in enumerate("xyz")}
+            tests["radius"] = ks_2samp(loops["radius_m"][mine], A["radius_m"][them]).pvalue
+            report.add(declared(cmp.Check(
+                f"V2: {title}, positions and radii against AIMMS's realization (two-sample Kolmogorov-Smirnov)",
+                f"p >= {alpha:.4g} (5 % family-wise over 16 tests) for x, y, z and the radius", all(p >= alpha for p in tests.values()),
+                ", ".join(f"{k} p = {p:.3g}" for k, p in tests.items()) + f" ({int(mine.sum())} against {int(them.sum())})",
+                f">= {alpha:g}", label, f"AIMMS's seed {values['seed']}; MoDELib's seed {case['seed']}"),
+                f"v2_{title.split()[0]}"))
+
+    from run_srcd import machine, modelib_state
+    record = {"modelib": modelib_state(), "machine": machine(), "level": level, "own_states": {k: str(v[1]) for k, v in own.items()},
+              "platform": {"system": platform.system(), "machine": platform.machine()},
+              "wall_time_s": sum(json.loads(p.read_text(encoding="utf-8"))["wall_time_s"] for p in run_dir.rglob("record.json")
+                                 if p.parent != run_dir) + json.loads((run_dir / "record.json").read_text(encoding="utf-8"))["wall_time_s"]}
+    (run_dir / "record.json").write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8", newline="\n")
+    for finding in case.get("findings", []) or []:
+        cmp.not_evaluated(report, "finding", "", " ".join(finding.split()))
+    for key in expected:
+        if not any(c.expected_failure for c in report.checks):
+            raise RuntimeError(f"the expected failure {key} names no check")
+    report.manifest = manifest
+    return report
+
+
+def values_mesh_sha(manifest: dict) -> str:
+    return manifest["sources"]["mesh"]["sha256"]
+
+
+def manifest_state_sha(manifest: dict) -> str:
+    return manifest["sources"]["state_out"]["sha256"]
+
+
 VALIDATIONS = {1: validate_pr01, 2: validate_pr02, 3: validate_pr03, 4: validate_pr04, 5: validate_pr05,
-               6: validate_pr06, 7: validate_pr07, 8: validate_pr08, 9: validate_pr09, 10: validate_pr10}
+               6: validate_pr06, 7: validate_pr07, 8: validate_pr08, 9: validate_pr09, 10: validate_pr10, 11: validate_pr11}
 
 
 def main() -> int:

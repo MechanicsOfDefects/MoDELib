@@ -1217,16 +1217,90 @@ def pr10_crystal_size(modules, record: dict) -> tuple[dict, dict]:
 
 #: PR 11's realization (sec:loop-realization): the size study's loops of the 600 nm cube at 30 dpa
 #: (manuscript_section_6_1/discrete_loops_30dpa.csv of the 600 nm run, written by postprocess_study.reconstruct).
+PR11_DOSE = 30.0
+PR11_FAMILIES = ("a1", "a2", "a3", "a1v", "a2v", "a3v", "cf", "cp")
+
+
+def pr11_loop_realization(modules, record: dict) -> tuple[dict, dict]:
+    """sec:loop-realization from AIMMS: the run's 30 dpa checkpoint realized again by discrete_loops.realize with the
+    study's records (postprocess_study.reconstruct: the mesh's ten-node elements rebuilt from the reported file as
+    run_records.rebuild_mesh does, the consistent weights, the seed DEFAULT_SEED + the snapshot counter), held to the
+    study's table (discrete_loops_30dpa.csv) and its statistics (comparison.json) bit for bit, else refused. The bundle
+    keeps the loops (family, center, radius, size, node) and every family's statistics; the state itself is written
+    beside it, outside the repository (--state-out), for the validation's realization on AIMMS's state."""
+    dl, rr, ck = modules["__discrete__"], modules["__records__"], modules["__checkpoints__"]
+    lt, gio = modules["__lagrange__"], modules["__geometry_io__"]
+    run = modules["__run_dir__"]
+    values = record["kernel_inputs_si"]
+    summary = json.loads((run / "summary.json").read_text(encoding="utf-8"))
+    provenance = json.loads((run / "provenance.json").read_text(encoding="utf-8"))
+    with np.load(run / "mesh.npz") as mesh:
+        nodes_m, dist = np.asarray(mesh["nodes_m"]), np.asarray(mesh["boundary_distance_m"])
+        volumes, weights = np.asarray(mesh["node_volume_m3"]), np.asarray(mesh["weights_m3"])
+    gmsh = gio.read_gmsh(modules["__mesh_file__"])
+    vertices = np.asarray(gmsh.vertices, dtype=float) * 1e-9
+    tets = np.asarray(gmsh.tetrahedra, dtype=np.int64)
+    element_nodes, _, rebuilt = lt.quadratic_connectivity(vertices, tets)
+    if rebuilt.shape != nodes_m.shape or not np.allclose(rebuilt, nodes_m, rtol=0.0, atol=1e-9 * float(np.abs(nodes_m).max())):
+        raise RuntimeError("the reported mesh's ten-node space is not the run's")
+    p = vertices[tets]
+    element_volumes = np.abs(np.einsum("ij,ij->i", p[:, 1] - p[:, 0], np.cross(p[:, 2] - p[:, 0], p[:, 3] - p[:, 0]))) / 6.0
+    k = int(np.flatnonzero(np.isclose(summary["snapshot_doses"], PR11_DOSE, rtol=0.0, atol=1e-12))[0])
+    path = run / "checkpoints" / f"checkpoint_{k:05d}{ck.SUFFIX}"
+    state = ck.read_checkpoint(path)
+    if not np.array_equal(state.nodes, np.arange(len(nodes_m))) or state.parameter_hash != summary["parameter_hash"]:
+        raise RuntimeError(f"{path} is not the recorded snapshot")
+    records = rr.RunRecords(run, state.values[None, ...], np.array([state.dose]), np.array([state.time]), nodes_m, volumes,
+                            "mesh.npz node_volume_m3", dist, values, summary, provenance, weights_m3=weights,
+                            element_nodes=element_nodes, element_volumes_m3=element_volumes)
+    seed = dl.DEFAULT_SEED + int(state.counters["snapshot"])
+    loops, stats = dl.realize(records, 0, seed=seed)
+    # the study's table at its printed digits (centers and radii to 1e-4 nm, sizes to 6 figures) and its statistics to
+    # 1e-12 relative: the realization was made on macOS arm64, and the sums of another platform differ in the last bits
+    table = dl.read_table(modules["__study_folder__"] / "discrete_loops_30dpa.csv")
+    if len(table) != len(loops) or list(table.family) != list(loops.family) or not np.array_equal(table.node, loops.node):
+        raise RuntimeError("the realization's loops are not the study's discrete_loops_30dpa.csv")
+    printed = {"center_nm": float(np.abs(loops.center_m * 1e9 - table.center_m * 1e9).max()),
+               "radius_nm": float(np.abs(loops.radius_m * 1e9 - table.radius_m * 1e9).max()),
+               "size_relative": float(np.max(np.abs(loops.size - table.size) / np.abs(table.size)))}
+    if printed["center_nm"] > 0.5e-4 + 1e-9 or printed["radius_nm"] > 0.5e-4 + 1e-9 or printed["size_relative"] > 5e-6:
+        raise RuntimeError(f"the realization differs from the study's table beyond its printed digits: {printed}")
+    study = modules["__study__"]["discrete_loops"]["30.0"]
+    largest = 0.0
+    for f, entry in stats.items():
+        for key, value in entry.items():
+            theirs = study["families"][f][key]
+            if isinstance(value, int) and value != theirs:
+                raise RuntimeError(f"{f} {key}: {value} against the study's {theirs}")
+            largest = max(largest, abs(value - theirs) / abs(theirs) if theirs else abs(value))
+    if study["seed"] != seed or study["checkpoint_sha256"] != sha256(path) or largest > 1e-12:
+        raise RuntimeError(f"the realization's statistics are not the study's comparison.json ({largest:.3g})")
+    modules["__state__"] = (nodes_m, np.asarray(state.values, dtype=float), path)
+    family = np.array([PR11_FAMILIES.index(str(f)) for f in loops.family], dtype=np.int64)
+    arrays = {"family": family, "center_m": np.asarray(loops.center_m), "radius_m": np.asarray(loops.radius_m),
+              "size": np.asarray(loops.size), "node": np.asarray(loops.node, dtype=np.int64),
+              "normal": np.asarray(loops.normal), "burgers_m": np.asarray(loops.burgers_m)}
+    out = {"dose": float(state.dose), "seed": int(seed), "snapshot_counter": int(state.counters["snapshot"]),
+           "checkpoint": path.name, "checkpoint_sha256": sha256(path), "families": stats, "family_order": list(PR11_FAMILIES),
+           "nodes": len(nodes_m), "element_count": len(tets), "volume_m3": float(records.volume_m3),
+           "lattice_a_m": float(values["lattice_a"]), "lattice_c_m": float(values["lattice_c"]),
+           "lambda": {f: float(values[f"lambda_{f}"]) for f in PR11_FAMILIES},
+           "reproduces": {"what": "discrete_loops_30dpa.csv at its printed digits and comparison.json's discrete_loops at "
+                          "30 dpa (made on macOS arm64) to 1e-12 relative", "largest_table_differences": printed,
+                          "largest_statistics_relative_difference": largest}}
+    return arrays, json.loads(json.dumps(out, default=lambda v: v.tolist() if hasattr(v, "tolist") else str(v)))
+
+
 CASES = {"pr01_derived_quantities": pr01_derived_quantities, "pr02_reaction_graph": pr02_reaction_graph,
          "pr03_closure": pr03_closure, "pr04_basal": pr04_basal, "pr05_kinetics": pr05_kinetics,
          "pr06_mean_field": pr06_mean_field, "pr07_meshes": pr07_meshes,
          "pr08_fast_step": pr08_fast_step, "pr09_march": pr09_march,
-         "pr10_crystal_size": pr10_crystal_size}
+         "pr10_crystal_size": pr10_crystal_size, "pr11_loop_realization": pr11_loop_realization}
 
 
 def write_bundle(out: Path, case: str, arrays: dict, values: dict, sources: dict) -> None:
     out.mkdir(parents=True, exist_ok=True)
-    (np.savez_compressed if case in ("pr05_kinetics", "pr08_fast_step", "pr09_march", "pr10_crystal_size") else np.savez)(out / "arrays.npz", **arrays)
+    (np.savez_compressed if case in ("pr05_kinetics", "pr08_fast_step", "pr09_march", "pr10_crystal_size", "pr11_loop_realization") else np.savez)(out / "arrays.npz", **arrays)
     (out / "values.json").write_text(json.dumps(values, indent=1, sort_keys=True) + "\n", encoding="utf-8",
                                      newline="\n")
     files = {name: sha256(out / name) for name in ("arrays.npz", "values.json")}
@@ -1261,6 +1335,8 @@ def main() -> None:
                         help="pr08_fast_step: AIMMS's zircaloy_march_kernels built from the export by its bridge (the "
                              "file compiled_march loads from AIMMS_CACHE)")
     parser.add_argument("--refined-run", type=Path, help="pr09_march: the refined 100 nm run (12,549 nodes, four substeps)")
+    parser.add_argument("--state-out", type=Path,
+                        help="pr11_loop_realization: the .npz the realized state is written to (outside the repository)")
     parser.add_argument("--threads", type=int, default=0, help="pr09_march: the march's OpenMP threads (0: OpenMP's default)")
     arguments = parser.parse_args()
 
@@ -1450,6 +1526,27 @@ def main() -> None:
                         "__study__": json.loads(study_file.read_text(encoding="utf-8")),
                         "__study_sha256__": sha256(study_file)})
 
+    if arguments.case == "pr11_loop_realization":
+        if arguments.meshes is None or arguments.state_out is None:
+            raise SystemExit("pr11_loop_realization needs --meshes and --state-out")
+        if arguments.run.name != PR10_RUNS["600"]:
+            raise SystemExit(f"pr11_loop_realization reads {PR10_RUNS['600']}")
+        stem = PR10_MESHES["600"]
+        mesh_file = arguments.meshes / f"{stem}.msh"
+        run_mesh = json.loads((arguments.run / "mesh_record.json").read_text(encoding="utf-8"))
+        if sha256(mesh_file) != run_mesh["sha256"]:
+            raise SystemExit(f"the mesh {stem} is not the file the run read")
+        study_folder = arguments.run / "manuscript_section_6_1"
+        modules.update({"__discrete__": importlib.import_module(
+                            "material_models.radiation_damage.spatially_resolved_cluster_dynamics.postprocessing.discrete_loops"),
+                        "__records__": importlib.import_module(
+                            "material_models.radiation_damage.spatially_resolved_cluster_dynamics.postprocessing.run_records"),
+                        "__checkpoints__": importlib.import_module(f"{MODEL}.checkpoints"),
+                        "__lagrange__": importlib.import_module("geometry.mesh.lagrange_tetrahedra"),
+                        "__geometry_io__": importlib.import_module("geometry.io"),
+                        "__run_dir__": arguments.run, "__mesh_file__": mesh_file, "__study_folder__": study_folder,
+                        "__study__": json.loads((study_folder / "comparison.json").read_text(encoding="utf-8"))})
+
     first = CASES[arguments.case](modules, record)
     second = CASES[arguments.case](modules, record)
     for name in first[0]:
@@ -1465,6 +1562,18 @@ def main() -> None:
                                                   "loop_distribution.json", "parameters_used.json")}}
                            for tag, name in PR10_RUNS.items()}
         sources["comparison.json"] = modules["__study_sha256__"]
+    if arguments.case == "pr11_loop_realization" and arguments.state_out is None:
+        raise SystemExit(f"{arguments.case} needs --state-out")
+    if arguments.case == "pr11_loop_realization":
+        nodes_m, state_values, checkpoint = modules["__state__"]
+        arguments.state_out.parent.mkdir(parents=True, exist_ok=True)
+        np.savez(arguments.state_out, nodes_m=nodes_m, values=state_values)
+        sources.update({"mesh": {"file": modules["__mesh_file__"].name, "sha256": sha256(modules["__mesh_file__"])},
+                        "discrete_loops_30dpa.csv": sha256(modules["__study_folder__"] / "discrete_loops_30dpa.csv"),
+                        "comparison.json": sha256(modules["__study_folder__"] / "comparison.json"),
+                        "checkpoint": {"file": checkpoint.name, "sha256": sha256(checkpoint)},
+                        "state_out": {"file": arguments.state_out.name, "sha256": sha256(arguments.state_out),
+                                      "arrays": "nodes_m (n, 3), values (n, 43): the checkpoint's nodes in the run's order"}})
     if arguments.case == "pr09_march":
         sources["refined_run"] = {"run": arguments.refined_run.name,
                                   "trajectory.npz": sha256(arguments.refined_run / "trajectory.npz"),

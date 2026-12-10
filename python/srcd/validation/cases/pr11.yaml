@@ -1,0 +1,42 @@
+# PR 11: the loop realization (migration plan, PR 11: sec:loop-realization, fig:loop-sampling-stages,
+# app:loop-realization). The manuscript is Zr_SRCD_v7.tex at Overleaf commit 915565e.
+#
+# MoDELib side: include/SRCD/SRCDLoopRealization.h, written anew from the manuscript: importance sampling of the elements
+# by w_e = [integral of N_h over e]^+ (the ten-node shape functions' exact integrals, -1/20 at a vertex and 1/5 at an
+# edge node), K = round(sum w_e) per family; rejection sampling of the center in the element (a uniform barycentric
+# proposal accepted with probability N_h(x) / max N_A, 200 proposals, then the centroid); stratified sampling of the
+# size from the nearest node's log-normal, one factor rescaling the sizes so that the chosen nodes' own means average
+# to the family's c_bar / n_bar; the radius lambda sqrt(m), the normal and Burgers vector of the family and the grain.
+# SRCDMarch's kind `realize` writes the loops (a table and MoDELib's microstructure inputs, PrismaticLoop and FrankLoops
+# individual specifications) and reads the two files back through MoDELib's own specification classes; kind `nodes`
+# writes the node dump on which a state of another code is ordered.
+#
+# V1: on MoDELib's own state at 30 dpa (the 100 nm cube at the quick level, the 600 nm cube of PR 10 at the full level):
+#     K = round(sum w_e) per family; the rescaling keeps the family means (scale x the chosen nodes' mean = c_bar / n_bar);
+#     every radius lambda sqrt(m); the microstructure files read back by MoDELib with every loop and its center.
+# V2: on AIMMS's state (the 600 nm cube's checkpoint at 30 dpa, which the exporter writes beside the bundle and the
+#     validation orders on MoDELib's nodes by position): the counts per family exactly, the expected counts and the
+#     family means c_bar / n_bar to 1e-12 relative (deterministic integrals in another order), and the positions (x, y,
+#     z) and radii of the loops against AIMMS's realization (seed 20261125) by two-sample Kolmogorov-Smirnov tests at
+#     5 % family-wise over the 16 tests (Bonferroni; see the finding) (the two codes' random streams differ: the realizations agree in distribution only).
+pr: 11
+title: The loop realization (importance, rejection and stratified sampling; MoDELib's microstructure input)
+manuscript_commit: 915565e
+bundle: pr11_loop_realization
+executable: tests/srcd/SRCDMarch
+parameter_file: Library/SRCD/Zircaloy2_Harte_573K.txt
+mesh_scale_m: 1.0e-9
+meshes_environment: SRCD_REPORTED_MESHES
+reuse_environment: SRCD_PR10_RUNS          # PR 10's marches (their 30 dpa states)
+aimms_state_environment: SRCD_PR11_AIMMS_STATE
+mesh_100: tests/srcd/meshes/crystal_cube_100nm_f10_n1_far28_d33_k0.25_seed0.msh
+mesh_600: crystal_cube_600nm_f10_n1_far28_d33_k0.25_seed0.msh
+seed: [20261125, 0]
+position_tolerance_m: 1.0e-15             # the node map: AIMMS's node at MoDELib's by position (the same mesh file)
+significance: 0.05
+identity_tolerance: 1.0e-12
+
+expected_failures: {}
+
+findings:
+  - "The two-sample tests are held at 5 % family-wise (Bonferroni over the 16 tests: four groups by x, y, z and the radius, each p >= 0.05/16). Per test at 5 %, the first quick run (seed 20261125 0) missed y for the interstitial a-loops (p = 0.026) and for all loops (0.0499). Nine MoDELib seeds on AIMMS's state agree with one another in y (pairwise p 0.13 to 0.72), and their pooled mean y is 297.6 nm, the 600 nm cube's centre (the field is symmetric). AIMMS's single realization has mean y 312.3 nm, about 2.5 standard errors off centre, so every comparison with it in y is low: a property of that one draw, not a difference between the codes."

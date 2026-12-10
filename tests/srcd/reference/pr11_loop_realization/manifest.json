@@ -1,0 +1,30 @@
+{
+ "aimms_commit": "908940e",
+ "case": "pr11_loop_realization",
+ "files": {
+  "arrays.npz": "19238f3168febf5799cb38ef472991110297c4a73290409183e12f66acc7a648",
+  "values.json": "3b8121649721869ede5b73ea3be2b77e4c6b4d1316379fefbda2a4e60f8b9753"
+ },
+ "numpy": "2.3.5",
+ "python": "3.14.3",
+ "sources": {
+  "checkpoint": {
+   "file": "checkpoint_00018.arrows",
+   "sha256": "056860bb57aee4f4eb468652262a0cc4224360b5f2e79b469c292b76636f76b7"
+  },
+  "comparison.json": "f58fae528d05466c01570b1f05c465ae268fb83cd984ddd7e49a5a5a4ed55068",
+  "discrete_loops_30dpa.csv": "2f5ce47162810d3f08272374daff9ed25aaee2a81e3ae1b26d0b48be2ca300bf",
+  "mesh": {
+   "file": "crystal_cube_600nm_f10_n1_far28_d33_k0.25_seed0.msh",
+   "sha256": "5364d10b2a684023b94ba7192837108babca3183f9752d473009ac3e0e9386d6"
+  },
+  "parameters_used.json": "ee443a46e889525f4e5e032c66b4225722bc84130a7a1bc23356daec6eada524",
+  "run": "20261202_002047_65d257a_zry2_573K_cube_600nm_to_30dpa_compact_nsub2",
+  "state_out": {
+   "arrays": "nodes_m (n, 3), values (n, 43): the checkpoint's nodes in the run's order",
+   "file": "aimms_600nm_30dpa.npz",
+   "sha256": "9c7360164de0bfb17dd0519ba3266eccb6463bee05b3aae61e557b9b40ba2aff"
+  }
+ },
+ "written_by": "python/srcd/validation/export_aimms_references.py"
+}
