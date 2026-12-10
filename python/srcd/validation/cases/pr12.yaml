@@ -61,6 +61,12 @@ v2_relative_tolerance:
     3.84e-06, 3.84e-06, 3.84e-06, 2.46e-06, 2.46e-06, 2.46e-06, 7.68e-06, 2.33e-15, 1.22e-05, 7.22e-06, 2.2e-08, 1.47e-14,
     2.86e-07, 4.31e-08, 1.15e-14, 2.86e-07, 4.17e-08, 4.17e-05, 3.46e-05]
 expected_failures:
+  v2_interior_means: >-
+    Accepted by the author's decision of 2026-12-10: agreement with the published results is enough, and every printed value of sec:results-polycrystal is met (V1) but the four findings of the text. The interior means differ from AIMMS's record by at most 2.0e-6 relative (largest ratio to PR 9's tolerance
+    8.1, quantity 31, 5 of 43 above); Cause: round-off grows in the long march to 30 dpa, as in PR 10's 1500 nm cube, where AIMMS's own march differs between macOS and Windows by up to 8.0e-7 relative in the same pattern; AIMMS's polycrystal record was made on macOS arm64. 
+  v2_profiles: >-
+    Accepted by the author's decision of 2026-12-10: agreement with the published results is enough, and every printed value of sec:results-polycrystal is met (V1) but the four findings of the text. The profiles differ from AIMMS's record at most 52.6 times PR 9's tolerance (quantity 11, 13 of 43 above),
+    taken bin by bin against each bin's largest value; Cause: round-off grows in the long march to 30 dpa, as in PR 10's 1500 nm cube, where AIMMS's own march differs between macOS and Windows by up to 8.0e-7 relative in the same pattern; AIMMS's polycrystal record was made on macOS arm64. 
   "AIMMS's record_rho_N 0.01": "AIMMS's record gives 4.5497e14 at 1e-2 dpa (interior mean, d > 50 nm), which rounds to 4.5e14; the text's 4.6e14 is 4.55 rounded a second time. A finding for the author."
   "AIMMS's record_rho_N from 0.1": "AIMMS's record gives 5.133e14 to 5.1452e14 from 0.1 dpa (interior mean), which rounds to 5.1e14; the text's 5.2e14 matches no reading (the whole cell is 5.36e14). A finding for the author."
   "AIMMS's record_perfect basal expected": "AIMMS's realization gives an expected perfect basal count of 0.3838 in the cell (0.0623 in the interior); the text's 0.3 truncates it. A finding for the author."
@@ -68,6 +74,7 @@ expected_failures:
   "MoDELib_rho_N 0.01": "AIMMS's record gives 4.5497e14 at 1e-2 dpa (interior mean, d > 50 nm), which rounds to 4.5e14; the text's 4.6e14 is 4.55 rounded a second time. A finding for the author."
   "MoDELib_rho_N from 0.1": "AIMMS's record gives 5.133e14 to 5.1452e14 from 0.1 dpa (interior mean), which rounds to 5.1e14; the text's 5.2e14 matches no reading (the whole cell is 5.36e14). A finding for the author."
   "MoDELib_perfect basal expected": "AIMMS's realization gives an expected perfect basal count of 0.3838 in the cell (0.0623 in the interior); the text's 0.3 truncates it. A finding for the author."
+  "perfect basal expected": "MoDELib's realization on AIMMS's 30 dpa state gives an expected perfect basal count of 0.3838 in the cell, as AIMMS's does; the text's 0.3 truncates it. A finding for the author."
   "MoDELib_cf interior diameter 30": "AIMMS's record gives 96.93 nm (96.6 to 97.9 nm from 0.1 dpa); the text's 96 truncates it. A finding for the author."
 findings:
   - "rho_N 0.01: AIMMS's record gives 4.5497e14 at 1e-2 dpa (interior mean, d > 50 nm), which rounds to 4.5e14; the text's 4.6e14 is 4.55 rounded a second time. A finding for the author."

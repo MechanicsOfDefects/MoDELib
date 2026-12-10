@@ -3553,7 +3553,12 @@ def validate_pr12(case: dict, build: Path, references: Path, out: Path, level: s
         run_case([executable, parameter_file, folder / "case.txt", folder / "march"], folder,
                  {"case": folder / "case.txt", "parameter_file": parameter_file, "mesh": mesh, "rotations": rotations})
     M = parse_polycrystal_march(folder / "march.txt")["polycrystal"]
-    snaps = M["snapshots"]
+    # the march writes the initial state as snapshot 0 (dose 0); AIMMS's record holds the output doses only (its
+    # checkpoint_doses, 1e-6 to 30 dpa), so the comparisons take the snapshots at the output doses, matched by dose
+    snaps = [s for s in M["snapshots"] if s["dose"] > 0.0]
+    recorded = np.asarray(A["checkpoint_doses"], dtype=float)
+    if len(snaps) > len(recorded) or not np.allclose([s["dose"] for s in snaps], recorded[:len(snaps)], rtol=1e-9, atol=0.0):
+        raise RuntimeError("the march's output doses are not AIMMS's checkpoint doses")
     report.add(cmp.Check("the polycrystal's march completes", "completes, no node failed",
                          not M["failed"] and not any(M.get("slow_failed", [0])) and len(snaps) == len(wanted),
                          M["failed"] or f"{len(snaps)} snapshots, {M.get('nodes')} nodes, wall "

@@ -82,7 +82,8 @@ def read_profiles(march_txt: Path) -> list[dict]:
 
 
 def _nearest(snaps: list, dose: float) -> dict:
-    return min(snaps, key=lambda s: abs(np.log10(s["dose"]) - np.log10(dose)))
+    # the march's snapshot 0 is the initial state (dose 0), which no figure's dose asks for
+    return min((s for s in snaps if s["dose"] > 0.0), key=lambda s: abs(np.log10(s["dose"]) - np.log10(dose)))
 
 
 def mesh_figure(coordinates, tets, grains, out: Path, drawn: list) -> None:
