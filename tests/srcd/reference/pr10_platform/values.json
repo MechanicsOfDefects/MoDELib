@@ -1,0 +1,83 @@
+{
+ "cut_nm": 2.0,
+ "march_module_sha256": "f04503bbea1580101c434ab6f52623a577e416d735b69c02b058b905a0b1844f",
+ "march_module_source": {
+  "source_fingerprint": "c72f4ca47225ec4ac0b3a02bc44ee698c2cb32bc502404e22ccf7038cea0a330"
+ },
+ "platform": {
+  "machine": "AMD64",
+  "system": "Windows"
+ },
+ "runs": {
+  "1500": {
+   "made_on": {
+    "machine": "arm64",
+    "system": "Darwin"
+   },
+   "mesh": "crystal_cube_1500nm_tensor_f10_n2_r1.35_far100_seed0",
+   "mesh_sha256": "79c7a3e5274a01083ff949ddc01b37747570b1882b29b2ca281cb5414ae7aa8c",
+   "recorded": {
+    "deduplication": {
+     "cases_below_resolution": 912269,
+     "failed_first": 0,
+     "nodes_deduplicated": 3380366,
+     "nodes_integrated": 3286582,
+     "profile_fitted": 0,
+     "still_failed": 0
+    },
+    "fast_steps": 37,
+    "slow_steps": 36
+   },
+   "rerun": {
+    "fast_steps": 37,
+    "integrated": [
+     82120,
+     89880,
+     89885,
+     89845,
+     89933,
+     90678,
+     90867,
+     91860,
+     92989,
+     96494,
+     97924,
+     97366,
+     96883,
+     102613,
+     105188,
+     106445,
+     106854,
+     107505,
+     106753,
+     104111,
+     100819,
+     99988,
+     97824,
+     96942,
+     94878,
+     93997,
+     92703,
+     92043,
+     91524,
+     91395,
+     91259,
+     91687,
+     91680,
+     91042,
+     90172,
+     89731
+    ],
+    "slow_steps": 36
+   },
+   "run": "20261202_201714_908940e_zry2_573K_cube_1500nm_to_30dpa_tensor_nsub2_f10_r1.35_far100"
+  }
+ },
+ "threads": 12,
+ "visible_columns": [
+  "N_a_m3",
+  "d_a_m",
+  "N_c_m3",
+  "d_c_m"
+ ]
+}
