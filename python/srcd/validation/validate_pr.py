@@ -2346,8 +2346,421 @@ def validate_pr08(case: dict, build: Path, references: Path, out: Path, level: s
     return report
 
 
+def parse_march(path: Path) -> dict:
+    """SRCDMarch's output: per run its counts, its snapshots (dose, time, the 43 volume means, the habit totals of the
+    means, the visible entries of the nodal mixture), the substeps of every interval, its records, or `failed`."""
+    runs, current = {}, None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        w = line.split()
+        if not w:
+            continue
+        if w[0] == "run":
+            current = runs.setdefault(w[1], {"failed": "", "snapshots": [], "substeps": []})
+        elif w[0] == "end":
+            current = None
+        elif w[0] == "failed":
+            current["failed"] = line[len("failed "):]
+        elif w[0] == "nodes":
+            current.update({w[k]: int(w[k + 1]) for k in range(0, len(w), 2)})
+        elif w[0] == "snapshot":
+            current["snapshots"].append({"index": int(w[1]), "dose": float(w[2]), "time": float(w[3])})
+        elif w[0] in ("means", "mean_magnitudes", "habits", "visible"):
+            current["snapshots"][-1][w[0]] = np.array([float(x) for x in w[1:]])
+        elif w[0] == "substeps":
+            current["substeps"].append([(int(x[:-1]), x[-1] == "f") for x in w[1:]])
+        elif w[0] == "resumed_from":
+            current["resumed_from"] = {"path": w[1], "snapshot": int(w[2]), "counter": int(w[4])}
+        else:
+            current[w[0]] = [float(x) for x in w[1:]]
+    return runs
+
+
+def read_march_state(path: Path) -> tuple[np.ndarray, np.ndarray]:
+    """A nodal state SRCDMarch writes: per node its topology (two vertex IDs) and its 43 entries."""
+    record = np.fromfile(path, dtype=np.dtype([("key", "<u8", 2), ("value", "<f8", 43)]))
+    return record["key"].astype(np.int64), record["value"]
+
+
+def march_block(name: str, mesh: Path, scale: float, outer: str, conditions: list, march: list, slow: list, fast: list,
+                snapshots: list, kind: str = "march", checkpoints: bool = False, resume: Path | None = None,
+                states: list | None = None) -> list[str]:
+    words = lambda values: " ".join(v if isinstance(v, str) else repr(v) for v in values)  # noqa: E731
+    lines = [f"run {name}", f"kind {kind}", f"mesh {mesh.as_posix()} {scale!r} {outer}", "conditions " + words(conditions),
+             "switches 1 1", "march " + words(march), "slow " + words(slow), "fast " + words(fast),
+             "snapshots " + words(snapshots), f"checkpoints {'yes' if checkpoints else 'no'}"]
+    if resume is not None:
+        lines.append(f"resume {resume.as_posix()}")
+    if states:
+        lines.append("states " + words(states))
+    return lines + ["end"]
+
+
+def kuhn_cube(path: Path, n: int) -> Path:
+    """The unit cube of n^3 boxes, each Kuhn's six tetrahedra (region 1), as B22's (python/srcd/meshes)."""
+    import crystal_meshes as cm
+    axis = np.linspace(0.0, 1.0, n + 1)
+    x, y, z = np.meshgrid(axis, axis, axis, indexing="ij")
+    vertices = np.column_stack([x.ravel(), y.ravel(), z.ravel()])
+    index = np.arange((n + 1) ** 3).reshape(n + 1, n + 1, n + 1)
+    i, j, k = (a.ravel() for a in np.meshgrid(*(np.arange(n),) * 3, indexing="ij"))
+    corners = np.stack([index[i + (c & 1), j + ((c >> 1) & 1), k + ((c >> 2) & 1)] for c in range(8)], axis=1)
+    tets = np.concatenate([corners[:, list(t)] for t in cm.KUHN])
+    a, b, c, d = (vertices[tets[:, m]] for m in range(4))
+    flip = np.einsum("ij,ij->i", b - a, np.cross(c - a, d - a)) < 0.0
+    tets[flip] = tets[flip][:, [0, 2, 1, 3]]
+    return cm.write_gmsh(path, vertices, tets)
+
+
+def relative_difference(a, b, above: float) -> float:
+    """max |a - b| / |b| over the entries where |b| > ``above`` (AIMMS's march_cases.relative_difference)."""
+    a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+    keep = np.abs(b) > above
+    return float(np.max(np.abs(a[keep] - b[keep]) / np.abs(b[keep]))) if keep.any() else 0.0
+
+
+def validate_pr09(case: dict, build: Path, references: Path, out: Path, level: str = "quick") -> cmp.Report:
+    import platform
+    sys.path.insert(0, str(HERE.parent / "meshes"))
+
+    report = cmp.Report(pr=9)
+    manifest, A, values = load_bundle(references / case["bundle"])
+    seed = json.loads((references / "pr08_fast_step" / "values.json").read_text(encoding="utf-8"))
+    parameter_file = ROOT / case["parameter_file"]
+    f = read_parameter_file(parameter_file)
+    expected = case.get("expected_failures", {}) or {}
+    executable = build / case["executable"]
+    mesh_path, refined_path = ROOT / case["mesh"], ROOT / case["refined_mesh"]
+    scale = float(case["mesh_scale_m"])
+    threads = int(case.get("threads", 0))
+    run_dir = out / "run"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    meshes = out / "meshes"
+    meshes.mkdir(parents=True, exist_ok=True)
+
+    def declared(check: cmp.Check, tag: str) -> cmp.Check:
+        if tag in expected:
+            cmp.expect_failure(check, expected[tag])
+        return check
+
+    # --- the run's conditions: the 100 nm run of PR 8's bundle (its seed), the specimen of the parameter file
+    specimen = seed["specimen"]
+    T, G = float(seed["temperature_k"]), float(seed["dose_rate_dpa_s"])
+    same = (seed["run"] == values["run"] and sha256(mesh_path) == values["mesh_sha256"]
+            and f["network_density_multiplier"] == specimen["network_density_multiplier"]
+            and f["prismatic_cascade_partition"] == specimen["prismatic_cascade_partition"]
+            and f["m_nuc_a"] == specimen["prismatic_nucleus_size"]
+            and values["n_sub"] == 2 and values["n_fast"] == 1 and values["neighbor_averaging"] == 0.1)
+    report.add(cmp.Check("the run's mesh, specimen and controls are the case's", "exact", same,
+                         f"run {values['run']}, n_sub {values['n_sub']}, n_fast {values['n_fast']}, theta "
+                         f"{values['neighbor_averaging']}", "the file's and the bundles'", "sec:split"))
+    conditions = [T, G, f["network_density_multiplier"], f["prismatic_cascade_partition"], specimen["prismatic_nucleus_size"], 0.0]
+    snapshot_doses = [float(d) for d in A["doses_dpa"][1:]]
+
+    def slow_of(s: dict) -> list:
+        return [s["rtol"], s["atol"], int(s["max_steps"])]
+
+    def fast_of(s: dict) -> list:
+        return [s["tolerance"], s["forcing_first"], s["forcing_factor"], s["forcing_floor"]]
+
+    rerun, tight = values["rerun"]["settings"], values["tight"]["settings"]
+    march100 = [int(values["n_sub"]), int(values["n_fast"]), values["neighbor_averaging"], 1e-8, threads, "warm"]
+    lines = march_block("cube_100nm", mesh_path, scale, "absorbing", conditions, march100, slow_of(rerun["slow"]),
+                        fast_of(rerun["fast"]), snapshot_doses)
+    if level == "full":
+        lines += march_block("cube_100nm_tight", mesh_path, scale, "absorbing", conditions, march100, slow_of(tight["slow"]),
+                             fast_of(tight["fast"]), snapshot_doses)
+        refined = case["refined"]
+        lines += march_block("cube_100nm_refined", refined_path, scale, "absorbing", conditions,
+                             [int(refined["n_sub"])] + march100[1:], slow_of(rerun["slow"]), fast_of(rerun["fast"]),
+                             snapshot_doses)
+
+    # --- AIMMS's gates on the unit cubes (200 nm), the Harte parameter file
+    unit = case["unit_cube"]
+    edge = float(unit["edge_m"])
+    cubes = {n: kuhn_cube(meshes / f"unit_cube_{n}.msh", n) for n in sorted({int(unit["divisions"]), *case["b28"]["divisions"]})}
+    cube = cubes[int(unit["divisions"])]
+    slow_default, fast_default = slow_of(rerun["slow"]), fast_of(rerun["fast"])
+    closed = conditions[:-1]
+    b24, b25, b26, b27, b28 = (case[k] for k in ("b24", "b25", "b26", "b27", "b28"))
+    lines += march_block("b24_whole", cube, edge, "absorbing", conditions, [b24["n_sub"], b24["n_fast"], 0.1, 1e-8, threads, "warm"],
+                         slow_default, fast_default, b24["doses"], checkpoints=True, states=b24["doses"])
+    b25_slow = [b25["rtol"], slow_default[1], slow_default[2]]
+    lines += march_block("b25_march", cube, edge, "reflecting", closed + [b25["sink_m2"]], [b25["n_sub"], 1, 0.1, 1e-8, threads, "warm"],
+                         b25_slow, fast_default, b25["doses"], states=b25["doses"])
+    lines += march_block("b25_point", cube, edge, "reflecting", closed + [b25["sink_m2"]], [b25["n_sub"], 1, 0.1, 1e-8, threads, "warm"],
+                         b25_slow, fast_default, b25["doses"], kind="construction", states=b25["doses"])
+    for start in ("warm", "cold"):
+        lines += march_block(f"b26_absorbing_{start}", cube, edge, "absorbing", conditions,
+                             [b26["n_sub"], b26["n_fast"], 0.1, 1e-8, threads, start], slow_default, fast_default, b26["doses"])
+    lines += march_block("b26_closed_warm", cube, edge, "reflecting", closed + [b25["sink_m2"]],
+                         [b26["n_sub"], b26["n_fast"], 0.1, 1e-8, threads, "warm"], slow_default, fast_default, b26["doses"])
+    b27_slow = [b27["rtol"], slow_default[1], slow_default[2]]
+    b27_runs = [(b27["n_sub"], n) for n in b27["n_fast"]] + [(n, 1) for n in b27["substeps"] if n != b27["n_sub"]]
+    for outer, extra in (("reflecting", [b25["sink_m2"]]), ("absorbing", [0.0])):
+        for n_sub, n_fast in b27_runs:
+            lines += march_block(f"b27_{outer}_{n_sub}_{n_fast}", cube, edge, outer, closed + extra,
+                                 [n_sub, n_fast, 0.1, 1e-8, threads, "warm"], b27_slow, fast_default, b27["doses"],
+                                 states=b27["doses"])
+    for n in b28["divisions"]:
+        lines += march_block(f"b28_{n}", cubes[n], edge, "absorbing", conditions,
+                             [b28["n_sub"], b28["n_fast"], 0.1, 1e-8, threads, "warm"], slow_default, fast_default, b28["doses"])
+
+    case_file = run_dir / "case.txt"
+    case_file.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    prefix = run_dir / "march"
+    run_case([executable, parameter_file, case_file, prefix], run_dir,
+             {"case": case_file, "parameter_file": parameter_file, "mesh": mesh_path, "refined_mesh": refined_path})
+    runs = parse_march(run_dir / "march.txt")
+
+    # B24's restarts, a second and third execution: from the first snapshot's checkpoint (bit for bit), with another
+    # parameter set and at a time that is no snapshot (both refused)
+    checkpoint = run_dir / "march_b24_whole_checkpoint_1.bin"
+    resume_dir = run_dir / "resume"
+    b24_march = [b24["n_sub"], b24["n_fast"], 0.1, 1e-8, threads, "warm"]
+    resume_lines = (march_block("b24_resumed", cube, edge, "absorbing", conditions, b24_march, slow_default, fast_default,
+                                b24["doses"], resume=checkpoint, states=b24["doses"])
+                    + march_block("b24_not_a_snapshot", cube, edge, "absorbing", conditions, b24_march, slow_default,
+                                  fast_default, [0.5 * (b24["doses"][0] + b24["doses"][1]), b24["doses"][-1]], resume=checkpoint))
+    resume_dir.mkdir(parents=True, exist_ok=True)
+    (resume_dir / "case.txt").write_text("\n".join(resume_lines) + "\n", encoding="utf-8", newline="\n")
+    run_case([executable, parameter_file, resume_dir / "case.txt", resume_dir / "march"], resume_dir,
+             {"case": resume_dir / "case.txt", "parameter_file": parameter_file, "checkpoint": checkpoint})
+    variant_file = resume_dir / "variant_parameters.txt"
+    write_variant_file(parameter_file, variant_file, b24["variant"])
+    other_lines = march_block("b24_other_parameters", cube, edge, "absorbing", conditions, b24_march, slow_default,
+                              fast_default, b24["doses"], resume=checkpoint)
+    (resume_dir / "case_other.txt").write_text("\n".join(other_lines) + "\n", encoding="utf-8", newline="\n")
+    run_case([executable, variant_file, resume_dir / "case_other.txt", resume_dir / "other"], resume_dir / "other_run",
+             {"case": resume_dir / "case_other.txt", "parameter_file": variant_file, "checkpoint": checkpoint})
+    runs.update(parse_march(resume_dir / "march.txt"))
+    runs.update(parse_march(resume_dir / "other.txt"))
+
+    refusals = ("b24_not_a_snapshot", "b24_other_parameters")
+    for name, r in runs.items():
+        if name in refusals:
+            continue
+        report.add(cmp.Check(f"{name}: the march completes", "completes, no node failed", not r["failed"]
+                             and not any(r.get("slow_failed", [0])), r["failed"] or
+                             f"{len(r['snapshots'])} snapshots, {r.get('nodes')} nodes", "completes", "sec:S-robust"))
+
+    # --- the face-distance index (P14's d(x), copied from AIMMS) against the loop over every absorbing triangle
+    checked = {name: r["distance_check"] for name, r in runs.items() if "distance_check" in r}
+    report.add(cmp.Check(
+        "the face-distance index equals the loop over every absorbing face at every node", "exact",
+        bool(checked) and all(c[0] == 0.0 for c in checked.values()),
+        f"largest difference {max(c[0] for c in checked.values()) if checked else float('nan'):.3g} m over {len(checked)} "
+        f"absorbing runs (largest distance {max(c[1] for c in checked.values()) if checked else float('nan'):.3g} m)",
+        "0", "eq:gate-removal", "SRCDFaceDistance.h, copied from AIMMS's face_distance_index.hpp"))
+
+    # --- V1: the 100 nm column of tab:zry2-crystal-size
+    M = runs["cube_100nm"]
+    def at_dose(snapshots: list, dose: float):
+        """The snapshot at a dose, matched to 1e-9 relative (a dose printed as 15.8 is written 15.800000000000001)."""
+        found = [s for s in snapshots if abs(s["dose"] - dose) <= 1e-9 * abs(dose)]
+        return found[0] if found else None
+
+    by_dose = {float(d): at_dose(M["snapshots"], float(d)) for d in list(case["table"]) + list(case["refined"]["doses"])}
+    for dose_text, ((na, da), (nc, dc)) in case["table"].items():
+        s = by_dose.get(float(dose_text))
+        if s is None:
+            cmp.not_evaluated(report, f"tab:zry2-crystal-size at {dose_text} dpa", "tab:zry2-crystal-size", "no snapshot")
+            continue
+        v = s["visible"]
+        for name, value, printed in (("N_a (1e22 m^-3)", v[0] / 1e22, na), ("d_a (nm)", v[1] * 1e9, da),
+                                     ("N_c (1e20 m^-3)", v[2] / 1e20, nc), ("d_c (nm)", v[3] * 1e9, dc)):
+            check = cmp.v1_printed(report, f"the 100 nm cube at {dose_text} dpa: {name}", value, printed,
+                                   "tab:zry2-crystal-size",
+                                   "visible counts at the 2 nm cut of the nodal mixture (eq:mixture) over the whole crystal")
+            declared(check, f"table_{dose_text}_{name.split()[0]}")
+
+    # the march's record against AIMMS's rerun (counts reported; the deduplication's groups)
+    report.add(cmp.Check(
+        "the 100 nm march: fast and slow steps, nodes integrated per slow step (reported)", "reported", True,
+        f"MoDELib: {int(M['counters'][1])} fast, {int(M['counters'][2])} slow steps; integrated "
+        f"{int(M['slow_integrated'][0])} then {int(M['slow_integrated'][1])}; Newton {[int(x) for x in M['fast_newton']]}; "
+        f"wall {M['wall_s'][0]:.0f} s on {int(M['threads'][0])} threads",
+        f"AIMMS's rerun: {values['rerun']['fast_steps']} fast, {values['rerun']['slow_steps']} slow; integrated "
+        f"{values['rerun']['integrated'][0]} then {values['rerun']['integrated'][1]}; Newton {values['rerun']['newton']}; "
+        f"the record {values['recorded']['wall_s']:.0f} s (macOS arm64, 1 thread)", "sec:S-split"))
+
+    if level == "full":
+        R = runs["cube_100nm_refined"]
+        rd = {float(d): at_dose(R["snapshots"], float(d)) for d in case["refined"]["doses"]}
+        worst = 0.0
+        for dose in case["refined"]["doses"]:
+            a, b = by_dose[float(dose)]["visible"], rd[float(dose)]["visible"]
+            worst = max(worst, float(np.max(np.abs(b - a) / np.abs(a))))
+        report.add(declared(cmp.Check(
+            f"the refined 100 nm calculation ({R['nodes']} nodes, {case['refined']['n_sub']} substeps) against the 100 nm one",
+            f"< {case['refined']['bound']:g} relative, N and d of both habits at {case['refined']['doses']} dpa",
+            worst < case["refined"]["bound"], f"max {worst:.3g}", "less than 1 %", "tab:zry2-crystal-size",
+            "the text of sec:results-single-crystal; AIMMS's own refined record is reported in the V2 notes"), "refined"))
+    else:
+        cmp.not_evaluated(report, "the refined 100 nm calculation (12,549 nodes, four substeps)", "tab:zry2-crystal-size",
+                          "full level")
+
+    # --- V1: B24, restart
+    W, Rs = runs["b24_whole"], runs["b24_resumed"]
+    keys_w, state_w = read_march_state(run_dir / f"march_b24_whole_{len(b24['doses'])}.state")
+    keys_r, state_r = read_march_state(resume_dir / f"march_b24_resumed_{len(b24['doses'])}.state")
+    report.add(declared(cmp.Check(
+        "B24: the march resumed from its first snapshot's checkpoint reproduces the whole march", "bit for bit",
+        state_w.tobytes() == state_r.tobytes() and np.array_equal(keys_w, keys_r)
+        and [s["means"].tobytes() for s in W["snapshots"][1:]] == [s["means"].tobytes() for s in Rs["snapshots"]],
+        f"final nodal states {'equal' if state_w.tobytes() == state_r.tobytes() else 'differ'}; resumed at snapshot "
+        f"{Rs.get('resumed_from', {}).get('snapshot')}, counter {Rs.get('resumed_from', {}).get('counter')}",
+        "equal to the last bit", "B24"), "b24_restart"))
+    cadence = [f for interval in W["substeps"] for _, f in interval]
+    report.add(declared(cmp.Check(
+        "B24: the cadence over the restart (n_sub 2, n_fast 2: a fast step every other substep, the counter carried)",
+        "exact", cadence == [True, False] * len(b24["doses"]) and W["substeps"][1:] == Rs["substeps"]
+        and W["counters"] == Rs["counters"], f"whole {W['substeps']}, resumed {Rs['substeps']}",
+        "the resumed substeps the whole march's last two intervals", "B24"), "b24_cadence"))
+    for name, needle in (("b24_other_parameters", "identity"), ("b24_not_a_snapshot", "not a snapshot")):
+        r = runs[name]
+        report.add(declared(cmp.Check(f"B24: a restart {'with another parameter set' if 'other' in name else 'at a time that is no snapshot'} is refused",
+                                      "refused", bool(r["failed"]) and needle in r["failed"], r["failed"] or "not refused",
+                                      "refused", "B24"), name))
+
+    # --- V1: B25, the closed crystal against the point
+    P, Q = runs["b25_march"], runs["b25_point"]
+    differences = []
+    for k in range(1, len(b25["doses"]) + 1):
+        _, march_state = read_march_state(run_dir / f"march_b25_march_{k}.state")
+        _, point_state = read_march_state(run_dir / f"march_b25_point_{k}.state")
+        differences.append(relative_difference(march_state[0], point_state[0], b25["compared_above"]))
+        spread = float(np.max(np.abs(march_state - march_state[0])))
+    report.add(declared(cmp.Check(
+        "B25: the uniform closed crystal with k^2_gb reproduces the material point (node 0 at each snapshot)",
+        f"<= {b25['gate']:g} relative, entries above {b25['compared_above']:g}", max(differences) <= b25["gate"],
+        ", ".join(f"{d:.3g}" for d in differences), f"{b25['gate']:g}", "B25",
+        f"CVODE at rtol {b25['rtol']:g}; the nodes' largest spread {spread:.3g}; one case per slow step: "
+        f"{all(int(x) == 1 for x in P['slow_integrated'])}"), "b25"))
+    report.add(declared(cmp.Check("B25: the closed crystal stays uniform (one case per slow step)", "exact",
+                                  all(int(x) == 1 for x in P["slow_integrated"]),
+                                  str([int(x) for x in P["slow_integrated"]]), "1 each", "B25"), "b25_uniform"))
+
+    # --- V1: B26, the warm start
+    warm, cold, closed_warm = runs["b26_absorbing_warm"], runs["b26_absorbing_cold"], runs["b26_closed_warm"]
+    for title, r, compare in (("absorbing", warm, cold), ("closed", closed_warm, None)):
+        newton = np.array(r["fast_newton"])
+        ok = newton.mean() <= b26["mean_newton"]
+        if compare is not None:
+            ok = ok and newton.mean() < np.mean(compare["fast_newton"]) and newton[1:].mean() < np.mean(compare["fast_newton"][1:])
+        report.add(declared(cmp.Check(
+            f"B26 ({title}): the warm start's mean Newton iterations per fast solve",
+            f"<= {b26['mean_newton']}" + (" and fewer than cold" if compare is not None else ""), ok,
+            f"warm {newton.mean():.3g} ({[int(x) for x in newton]})"
+            + (f"; cold {np.mean(compare['fast_newton']):.3g} ({[int(x) for x in compare['fast_newton']]})" if compare else ""),
+            f"<= {b26['mean_newton']}", "B26", "a closed crystal has no pure-diffusion start, so no cold baseline"
+            if compare is None else ""), f"b26_{title}"))
+
+    # --- V1: B27, the splitting order in n_fast at n_sub fixed
+    band = (2.0 ** (1 - b27["order_band"]), 2.0 ** (1 + b27["order_band"]))
+    for outer in ("reflecting", "absorbing"):
+        def states(n_sub: int, n_fast: int) -> np.ndarray:
+            return np.array([read_march_state(run_dir / f"march_b27_{outer}_{n_sub}_{n_fast}_{k}.state")[1]
+                             for k in range(1, len(b27["doses"]) + 1)])
+        u = {n: states(b27["n_sub"], n) for n in b27["n_fast"]}
+        coarse, middle, fine = (u[n] for n in b27["n_fast"])
+        ratios = [relative_difference(coarse[k], middle[k], b27["compared_above"])
+                  / relative_difference(middle[k], fine[k], b27["compared_above"]) for k in range(len(b27["doses"]))]
+        s = {n: (states(n, 1) if n != b27["n_sub"] else u[1]) for n in b27["substeps"]}
+        sa, sb, sc = (s[n] for n in b27["substeps"])
+        against = [relative_difference(sa[k], sc[k], b27["compared_above"])
+                   / relative_difference(sb[k], sc[k], b27["compared_above"]) for k in range(len(b27["doses"]))]
+        gated = outer == "reflecting"
+        check = cmp.Check(
+            f"B27 ({'closed' if gated else 'absorbing, recorded'} crystal): the splitting error's ratio between the "
+            f"cadences n_fast = {b27['n_fast']} at n_sub = {b27['n_sub']}, per snapshot",
+            f"2^p within [{band[0]:.2f}, {band[1]:.2f}] (order 1 +- {b27['order_band']})" if gated else "reported",
+            all(band[0] <= r <= band[1] for r in ratios) if gated else True,
+            "ratios " + ", ".join(f"{r:.3f}" for r in ratios) + "; orders " + ", ".join(f"{np.log2(r):.3f}" for r in ratios),
+            "2", "B27", f"CVODE at rtol {b27['rtol']:g}, entries above {b27['compared_above']:g}; in the substep count "
+            f"(n_sub {b27['substeps']} at n_fast 1) |u(2) - u(8)| / |u(4) - u(8)| = " + ", ".join(f"{r:.3f}" for r in against))
+        report.add(declared(check, f"b27_{outer}"))
+
+    # --- V1: B28, mesh convergence
+    finest = [runs[f"b28_{n}"]["snapshots"][-1]["habits"] for n in b28["divisions"][-2:]]
+    change = np.abs(finest[1] - finest[0]) / np.abs(finest[1])
+    report.add(declared(cmp.Check(
+        f"B28: the a-loop and c-loop densities and diameters of the two finest cubes ({b28['divisions'][-2:]} boxes an "
+        f"edge) at {b28['doses'][-1]:g} dpa", f"within {b28['bound']:g} relative", bool(np.all(change <= b28["bound"])),
+        "N_a, d_a, N_c, d_c: " + ", ".join(f"{c:.3g}" for c in change), f"{b28['bound']:g}", "B28",
+        "the volume means' families (AIMMS's habit_totals), every loop; nodes " +
+        ", ".join(str(runs[f'b28_{n}']['nodes']) for n in b28["divisions"])), "b28"))
+
+    # --- V2: the 100 nm trajectory against AIMMS's rerun and the run's record
+    if level == "full":
+        Mt = runs["cube_100nm_tight"]
+        m = np.array([s["means"] for s in M["snapshots"]])
+        mt = np.array([s["means"] for s in Mt["snapshots"]])
+        vis = np.array([s["visible"] for s in M["snapshots"][1:]])
+        vist = np.array([s["visible"] for s in Mt["snapshots"][1:]])
+
+        n_nodes = int(M["nodes"])
+        rounding = 2.0 * (n_nodes - 1) * 2.0 ** -53      # two codes' sums over the nodes, each within (n - 1) u sum |terms|
+        magnitudes = np.array([s["mean_magnitudes"] for s in M["snapshots"]])
+
+        def v2(name: str, tag: str, q_m, q_mt, q_a, q_rerun, q_tight, floor, note: str, d_p=None) -> None:
+            """Per quantity, its largest difference over the doses against its largest sensitivities (PR 8's rule for a
+            field, decision of 2026-12-09: the largest difference), with the rounding of the sums over the nodes."""
+            q_m, q_mt, q_a, q_rerun, q_tight = (np.asarray(x, dtype=float) for x in (q_m, q_mt, q_a, q_rerun, q_tight))
+            difference = np.abs(q_m - q_a).max(axis=0)
+            bound = np.abs(q_rerun - q_tight).max(axis=0) + np.abs(q_m - q_mt).max(axis=0) + np.asarray(floor).max(axis=0)
+            rule, symbol = "V2: max |q_M - q_A| <= max s_A + max s_M + r, per quantity", "(s_A + s_M + r)"
+            if d_p is not None:
+                bound = bound + np.abs(np.asarray(d_p, dtype=float)).max(axis=0)
+                rule = "V2: max |q_M - q_A| <= max d_P + max s_A + max s_M + r, per quantity (decision:platform-tolerance)"
+                symbol = "(d_P + s_A + s_M + r)"
+            ratio = np.where(bound > 0.0, difference / np.where(bound > 0.0, bound, 1.0),
+                             np.where(difference > 0.0, np.inf, 0.0))
+            worst = int(np.argmax(ratio))
+            full = np.abs(q_m - q_a)
+            relative = float(np.max(np.where(np.abs(q_a) > 0.0, full / np.where(np.abs(q_a) > 0.0, np.abs(q_a), 1.0), 0.0)))
+            report.add(declared(cmp.Check(
+                name, rule, bool(np.all(difference <= bound)),
+                f"max |M-A| / {symbol} = {float(ratio.max()):.3g} (quantity {worst}), {int(np.sum(difference > bound))} of "
+                f"{difference.size} quantities above; max |M-A| / |A| over every value = {relative:.3g}",
+                "<= 1", "sec:split", note + f"; r = 2 (n - 1) u times the sum's magnitude, n = {n_nodes} nodes, u = 2^-53"),
+                tag))
+
+        v2("V2: the visible entries N_a, d_a, N_c, d_c at the 18 doses, against AIMMS's rerun", "v2_visible_rerun",
+           vis, vist, A["rerun_visible"][1:], A["rerun_visible"][1:], A["tight_visible"][1:], 2.0 * rounding * np.abs(vis),
+           "q_A AIMMS's rerun of the reported run at 908940e on the bundle's machine")
+        v2("V2: the visible entries at the 18 doses, against the run's record", "v2_visible_recorded", vis, vist,
+           A["recorded_visible"], A["rerun_visible"][1:], A["tight_visible"][1:], 2.0 * rounding * np.abs(vis),
+           "q_A the run's checkpoints (macOS arm64); d_P = |q_A - q_A'| with q_A' AIMMS's rerun; AIMMS's refined record "
+           "at 14.5 dpa: " + ", ".join(f"{x:.4g}" for x in A["refined_recorded_visible"][13]),
+           d_p=A["recorded_visible"] - A["rerun_visible"][1:])
+        # the volume means: the entries a march carries, the accumulators (reset each interval) and the ledgers included
+        v2("V2: the volume means (43 entries) at the 19 doses, against AIMMS's rerun", "v2_means_rerun", m, mt,
+           A["rerun_means"], A["rerun_means"], A["tight_means"], rounding * magnitudes,
+           "the means by the shape functions' exact integrals")
+        v2("V2: the volume means at the 19 doses, against the run's record", "v2_means_recorded", m, mt,
+           A["recorded_means"], A["rerun_means"], A["tight_means"], rounding * magnitudes,
+           "d_P = |q_A - q_A'| with q_A' AIMMS's rerun",
+           d_p=A["recorded_means"] - A["rerun_means"])
+    else:
+        cmp.not_evaluated(report, "V2: the 100 nm trajectory against AIMMS's rerun and record", "sec:split",
+                          "full level (the tightened march, s_M, takes some ten minutes)")
+
+    from run_srcd import machine, modelib_state
+    record = json.loads((run_dir / "record.json").read_text(encoding="utf-8"))
+    record.update({"modelib": modelib_state(), "machine": machine(), "level": level,
+                   "platform": {"system": platform.system(), "machine": platform.machine()}})
+    (run_dir / "record.json").write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8", newline="\n")
+    for finding in case.get("findings", []) or []:
+        cmp.not_evaluated(report, "finding", "", " ".join(finding.split()))
+    for key in expected:
+        if not any(c.expected_failure for c in report.checks):
+            raise RuntimeError(f"the expected failure {key} names no check")
+    report.manifest = manifest
+    return report
+
+
 VALIDATIONS = {1: validate_pr01, 2: validate_pr02, 3: validate_pr03, 4: validate_pr04, 5: validate_pr05,
-               6: validate_pr06, 7: validate_pr07, 8: validate_pr08}
+               6: validate_pr06, 7: validate_pr07, 8: validate_pr08, 9: validate_pr09}
 
 
 def main() -> int:

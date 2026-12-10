@@ -1,0 +1,61 @@
+{
+ "aimms_commit": "908940e",
+ "case": "pr09_march",
+ "files": {
+  "arrays.npz": "b3d93571bfee3d6d93926804e992620545d10c8858f2408143ba57dfd5cb638a",
+  "values.json": "63348f9c668ef688c4da0aaed2362b48cea886e8d71bf2bd51d9922e1fbfd049"
+ },
+ "numpy": "2.3.5",
+ "python": "3.14.3",
+ "sources": {
+  "checkpoints": {
+   "checkpoint_00001.arrows": "b6b9e744c30750a32c4fb154dcfcd34ea783038cc92aa2c999e91a399b5e537d",
+   "checkpoint_00002.arrows": "75bcb115e0e6526665600465b9268389ebf08bb465815dcd81ff000c4c2b3b41",
+   "checkpoint_00003.arrows": "198a8ac713d64e1cd7399d7e4c09a5737c8ffc0b5157e0ef2b935b32136ad3f3",
+   "checkpoint_00004.arrows": "2ae90886fc5b5e32fbca6d59fc448ede4a20cc4911e022fe1ba4dc3972f82fe9",
+   "checkpoint_00005.arrows": "61fe4196216d7103d5599cf09db5ead1487c8e29c36cef828c58d14810d3e601",
+   "checkpoint_00006.arrows": "88d9bfbdb38a466ae2364f67ab8fe807d312c0bbfcb3a32fe7f2ad53c1a38582",
+   "checkpoint_00007.arrows": "86ded05b8c6e64544c9dcdc47b728ce720d1515b2e11313f1661b6070dcf2007",
+   "checkpoint_00008.arrows": "546cee2860494e1be31ede4d40da86e69ddf4ecb6715a363f4ae99a4d34f3f48",
+   "checkpoint_00009.arrows": "b97bcc4218f05c183acad2f1dc1c57b9760b97bf62fc920cebe60ee39a13bca1",
+   "checkpoint_00010.arrows": "3627c0d42ed6c3068ffa48f832e0ea7e897d7ae5419664d8003395bc1a1f2cad",
+   "checkpoint_00011.arrows": "2ecce75e521d845769125e35f49beb56af07add2b7541f7609f04234e0e2e4ac",
+   "checkpoint_00012.arrows": "169a3fd6fde3e35fdc0d48ea1e9a8cda62a9f2c7b92083d1e162a3457799ce56",
+   "checkpoint_00013.arrows": "d1d5ad2c02a362a56232d35bf4edb664cd9dd8a7545a4c9395953aab078e701d",
+   "checkpoint_00014.arrows": "7d88c485dbad59a0cab346d9fcc3fd7f51d302691d3431564bd0f9627c61b3e2",
+   "checkpoint_00015.arrows": "0feb5c4d408d2f783b40a1bf03c0cd4f1e7a871dc4969ef3e506736fea3b2126",
+   "checkpoint_00016.arrows": "84b5799f956cc9a4b79ada206b7cf0e68ca5fc4597756453bd3f2a05dd02f3ce",
+   "checkpoint_00017.arrows": "1eb49474e99548e758ec7f97551b62d27e1f26cd325ba0e327f530bbcb01b2d0",
+   "checkpoint_00018.arrows": "a2e7051f9f45eddced36f744f42ab44323676cac61493d934dc46903d65f4584"
+  },
+  "parameters_used.json": "ee443a46e889525f4e5e032c66b4225722bc84130a7a1bc23356daec6eada524",
+  "provenance.json": "fbebb2c88ff4135795484bce5db9679ff4e5b95b2b07460ef377365dda762629",
+  "refined_run": {
+   "checkpoints": {
+    "checkpoint_00001.arrows": "c1194fb5716f1bd4260ec1f183962c5ecfc4aa3e475796e630a9962462f25d99",
+    "checkpoint_00002.arrows": "48286dc16aa65057db75f75979964815901676c6a654b524fc9755b6227b023e",
+    "checkpoint_00003.arrows": "c561d12842cd2e4aaff85b356781a2e9c0d9e858663a776526424dfdc8d0e4c1",
+    "checkpoint_00004.arrows": "91e0f19b724a0ccbb9f6bebe90922db9d9326b809a811433eaf00171f2d8bea7",
+    "checkpoint_00005.arrows": "886bfed14565bbde9a95f8394e0d8222568954ceed8b51686f64f9189bc03b31",
+    "checkpoint_00006.arrows": "b98b2f9b1d0b485987f4c5f5ce1c1a7120cae5d1d80fd4ce057ec294d1a652a3",
+    "checkpoint_00007.arrows": "f941b10d5e2bbbacb5c6d9b2c4125a8c5d31f91ce21b749ea26d38be59d64e3f",
+    "checkpoint_00008.arrows": "72b6207dc624647b044d484a4cd0b2a652affc61101133d8472d25cbab50c9bb",
+    "checkpoint_00009.arrows": "016ffa96360a669e924c536baaadda9d59df14ed0776fa23f2d214496d021ba8",
+    "checkpoint_00010.arrows": "c31b26cdccc67f6ddd91315afbf65881dfc1c3513cda34b301662ce813bf0c94",
+    "checkpoint_00011.arrows": "28c3298de03d0bbfe719027b692c4cc1424b742b9ab5169c5d80064d21144cbf",
+    "checkpoint_00012.arrows": "b7aeb7891223f984f2be28526cc7ca0f8fef89788d603362204f2b0c3b7ac448",
+    "checkpoint_00013.arrows": "551b86caec4513a9e7861f698f218f29e22e6e1fe467de7b0dccc595fcee6be2",
+    "checkpoint_00014.arrows": "ff91124c5e0affb2b3631667d22536dbc668939704b583cfd17fd76df7b51ea9",
+    "checkpoint_00015.arrows": "f689a16a979e584a83b8d99055ea258e6e5a824ccbbd3218757269cdb47c0985",
+    "checkpoint_00016.arrows": "d1cb731de817bb350868d66e5271fb6d56834028002a278a262f084371864f97",
+    "checkpoint_00017.arrows": "82c6f4dd534d6063f90ecd4b0cdd927c3d9cc95782efd4aa8b0b3a1cff0f98bc",
+    "checkpoint_00018.arrows": "5bd13ea9a09fc867237fd01999723727b16c55ba1d11b6d236871719a3f31caf"
+   },
+   "run": "20261202_000105_65d257a_zry2_573K_cube_100nm_to_30dpa",
+   "trajectory.npz": "c0322e3e20a67da7c43554cdedc526f92825c2e3e6dd1d821e37e45583fa81d5"
+  },
+  "run": "20261202_002010_65d257a_zry2_573K_cube_100nm_to_30dpa_compact_nsub2",
+  "trajectory.npz": "ba132b7e4ccb97de67ba4221ad67f6f462b21e5f88b805f64cf76f7fb681f8b9"
+ },
+ "written_by": "python/srcd/validation/export_aimms_references.py"
+}

@@ -33,6 +33,21 @@ get_property(SRCD_MEAN_FIELD GLOBAL PROPERTY SRCD_MEAN_FIELD)   # src/SRCD sets 
 if(SRCD_MEAN_FIELD)
     add_executable(SRCDMeanField SRCDMeanField.cpp)
     target_link_libraries(SRCDMeanField PRIVATE MoDELibSRCD)
+    # PR 9: the march (include/SRCD/SRCDMarch.h): the fast step on the mesh and the slow step per node on CVODE, the
+    # nodes over OpenMP threads where OpenMP is found (one thread otherwise); the mesh is read as SRCDFastStep reads it.
+    add_executable(SRCDMarch SRCDMarch.cpp)
+    target_link_libraries(SRCDMarch PRIVATE MoDELibSRCD)
+    find_package(OpenMP COMPONENTS CXX)
+    if(OpenMP_CXX_FOUND)
+        target_link_libraries(SRCDMarch PRIVATE OpenMP::OpenMP_CXX)
+    else()
+        message(WARNING "SRCD: OpenMP not found, so the march's slow step runs on one thread")
+    endif()
+    if(MSVC)
+        target_link_options(SRCDMarch PRIVATE /STACK:268435456)
+    elseif(APPLE)
+        target_link_options(SRCDMarch PRIVATE -Wl,-stack_size,0x10000000)
+    endif()
 endif()
 
 find_package(Python3 COMPONENTS Interpreter)
@@ -74,8 +89,14 @@ if(Python3_Interpreter_FOUND)
                          --out ${CMAKE_CURRENT_BINARY_DIR}/validation_pr06)
         set_property(TEST srcd_pr06_mean_field APPEND PROPERTY LABELS "srcd;numerical")
         set_tests_properties(srcd_pr06_mean_field PROPERTIES TIMEOUT 600)
+        add_test(NAME srcd_pr09_march
+                 COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/python/srcd/validation/validate_pr.py
+                         --pr 9 --level quick --build ${CMAKE_BINARY_DIR}
+                         --out ${CMAKE_CURRENT_BINARY_DIR}/validation_pr09)
+        set_property(TEST srcd_pr09_march APPEND PROPERTY LABELS "srcd;numerical")
+        set_tests_properties(srcd_pr09_march PROPERTIES TIMEOUT 3600)
     else()
-        message(WARNING "BUILD_SRCD: without SUNDIALS the mean field's validation (PR 6) is not registered")
+        message(WARNING "BUILD_SRCD: without SUNDIALS the validations of the mean field and the march (PR 6, PR 9) are not registered")
     endif()
     add_test(NAME srcd_pr07_meshes
              COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/python/srcd/validation/validate_pr.py

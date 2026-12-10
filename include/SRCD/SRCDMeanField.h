@@ -74,6 +74,12 @@ namespace model
      *    move keeps both ledgers and the host inventory (content and monomer carry the same weight).
      *  A right-hand side that is not finite is CVODE's recoverable error. CVODE enforces no positivity.
      *
+     *  The same integrator is the slow step of the march (sec:slow, PR 9): the options' mobileBlockFrozen holds the
+     *  mobile four (their derivatives reported as zero), the conditions carry the node's boundary distance and
+     *  gradients, the integration starts at the substep's start time, and restart() takes the next case on the same
+     *  CVODE memory (reinitialized: no BDF history, every counter at zero, the Jacobian formed anew at the first step,
+     *  as a fresh instance integrates).
+     *
      *  Built with SUNDIALS (USE_SUNDIALS, _MODEL_SUNDIALS_).
      */
     class SRCDMeanField
@@ -121,23 +127,24 @@ namespace model
 
         SRCDMeanField(const SRCDKineticInputs& inputs,const SRCDKineticConditions& conditions,
                       const SRCDKineticOptions& options,const SRCDDoseSchedule& schedule,
-                      const std::array<double,N>& initialState,const SRCDMeanFieldSettings& settings)
+                      const std::array<double,N>& initialState,const SRCDMeanFieldSettings& settings,
+                      const double& startTime=0.0)
         : in(inputs), cond(conditions), opt(options), sched(schedule), set(settings)
         {
             if(!(set.rtol>0.0) || !(set.atol>=0.0)) throw std::invalid_argument("SRCDMeanField: rtol > 0, atol >= 0");
             if(set.maxSteps<1) throw std::invalid_argument("SRCDMeanField: maxSteps >= 1");
             if(set.maxOrder<0 || set.maxOrder>5) throw std::invalid_argument("SRCDMeanField: maxOrder 0 to 5");
-            if(opt.mobileBlockFrozen) throw std::invalid_argument("sec:surrogate: the mean field integrates the mobile block");
+            checkStart(startTime);
             cond.check(in);
             if(SUNContext_Create(SUN_COMM_NULL,&context)!=0) throw std::runtime_error("SUNContext_Create failed");
             y=N_VNew_Serial(N,context);
             double* data(N_VGetArrayPointer_Serial(y));
             for(int k=0;k<N;++k) data[k]=initialState[k];
-            segment=sched.segmentAt(0.0);
+            segment=sched.segmentAt(startTime);
             cond.displacementRate=sched.segments[segment].displacementRate;
             memory=CVodeCreate(CV_BDF,context);
             if(!memory) throw std::runtime_error("CVodeCreate failed");
-            check(CVodeInit(memory,&SRCDMeanField::rhs,0.0,y),"CVodeInit");
+            check(CVodeInit(memory,&SRCDMeanField::rhs,startTime,y),"CVodeInit");
             check(CVodeSStolerances(memory,set.rtol,set.atol),"CVodeSStolerances");
             check(CVodeSetUserData(memory,this),"CVodeSetUserData");
             check(CVodeSetMaxNumSteps(memory,set.maxSteps),"CVodeSetMaxNumSteps");
@@ -147,7 +154,26 @@ namespace model
             solver=SUNLinSol_Dense(y,matrix,context);
             check(CVodeSetLinearSolver(memory,solver,matrix),"CVodeSetLinearSolver");
             check(CVodeSetJacFn(memory,&SRCDMeanField::jacobian),"CVodeSetJacFn");
-            t=0.0;
+            t=startTime;
+        }
+
+        /*! The same integrator on a new case (the march's slow step keeps one per thread): the case's conditions, the
+         *  counters and totals at zero, the dose rate of the segment holding startTime, and CVODE reinitialized at
+         *  (startTime, state). The parameters, options, schedule and settings are the constructor's.
+         */
+        void restart(const SRCDKineticConditions& conditions,const double* state,const double& startTime)
+        {
+            checkStart(startTime);
+            cond=conditions;
+            cond.check(in);
+            totals=SRCDMeanFieldStatistics();
+            rhsCalls=rejectedCalls=inadmissibleFamilies=jacobianCalls=0;
+            segment=sched.segmentAt(startTime);
+            cond.displacementRate=sched.segments[segment].displacementRate;
+            double* data(N_VGetArrayPointer_Serial(y));
+            for(int k=0;k<N;++k) data[k]=state[k];
+            t=startTime;
+            check(CVodeReInit(memory,t,y),"CVodeReInit");
         }
 
         SRCDMeanField(const SRCDMeanField&)=delete;
@@ -193,6 +219,12 @@ namespace model
         }
 
     private:
+        void checkStart(const double& startTime) const
+        {
+            if(!(startTime>=0.0) || !(startTime<sched.endTime()))
+                throw std::invalid_argument("SRCDMeanField: the start time lies outside the schedule");
+        }
+
         static void check(const int& flag,const char* what)
         {
             if(flag<0) throw std::runtime_error(std::string("SRCDMeanField: ")+what+" failed with flag "+std::to_string(flag));

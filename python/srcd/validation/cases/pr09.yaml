@@ -1,0 +1,112 @@
+# PR 9: the march (migration plan, PR 9: sec:split, sec:splitting-idea, sec:slow, sec:S-average, eq:neighbor-average,
+# eq:boundary-traffic, sec:S-robust; the 100 nm column of tab:zry2-crystal-size). The manuscript is Zr_SRCD_v7.tex at
+# Overleaf commit ea6fe45.
+#
+# MoDELib side: include/SRCD/SRCDMarch.h (the Lie split over each interval: a fast step every n_fast-th substep, the
+# slow step of every node on CVODE with the mobile block frozen, the nodes over OpenMP threads, nodes whose rows agree
+# integrated once, a failed node integrated again on the fitted boundary profile and the refusal past a limit, the
+# neighbor averaging, checkpoints with exact restart), include/SRCD/SRCDFaceDistance.h (P14's distance to the nearest
+# absorbing face, copied from AIMMS) and tests/srcd/SRCDMarch.
+#
+# V1: the 100 nm cube's entries of tab:zry2-crystal-size at 14.5, 15.8, 16.2 and 24.5 dpa at the printed digits; the
+#     refined calculation of the text (12,549 nodes, four substeps) within 1 % of the 100 nm one at the measurement
+#     doses and at 30 dpa (full level); AIMMS's acceptance gates of the march, B24 to B28, run on MoDELib's march with
+#     the Harte parameter file on Kuhn unit cubes (AIMMS ran them with its provisional set on Gmsh cubes: the gates
+#     are statements about the method, not numbers of one parameter set).
+# V2: the 100 nm run's trajectory at its 18 doses: the volume means (43 entries) and the four visible entries against
+#     AIMMS's rerun on the bundle's machine by |q_M - q_A| <= s_A + s_M, and against the run's record (macOS arm64) by
+#     |q_M - q_A| <= d_P + s_A + s_M (decision:platform-tolerance), s the change of each code when the slow and fast
+#     tolerances are divided by ten (full level, about 27 minutes on 20 threads); at the quick level (about 12 minutes) the
+#     table's digits and the march's record against AIMMS's are checked, and V2 is not evaluated.
+pr: 9
+title: The march (the Lie split, the slow step per node, neighbor averaging, checkpoints) and the 100 nm cube
+manuscript_commit: ea6fe45
+bundle: pr09_march
+executable: tests/srcd/SRCDMarch
+parameter_file: Library/SRCD/Zircaloy2_Harte_573K.txt
+mesh: tests/srcd/meshes/crystal_cube_100nm_f10_n1_far28_d33_k0.25_seed0.msh
+refined_mesh: tests/srcd/meshes/crystal_cube_100nm_f10_n2_far20_d33_k1_seed0.msh
+mesh_scale_m: 1.0e-9
+tight_factor: 10.0
+# OpenMP threads of the slow step (0: the machine's default); the results do not depend on it (B24's note)
+threads: 0
+
+# the 100 nm column of tab:zry2-crystal-size: (N_a in 1e22 m^-3, d_a in nm), (N_c in 1e20 m^-3, d_c in nm), as printed
+table:
+  "14.5": [["1.76", "8.48"], ["19.7", "27.7"]]
+  "15.8": [["1.76", "8.48"], ["19.7", "27.7"]]
+  "16.2": [["1.76", "8.46"], ["19.8", "27.7"]]
+  "24.5": [["1.76", "8.48"], ["19.7", "27.7"]]
+refined:
+  n_sub: 4
+  doses: [14.5, 15.8, 16.2, 24.5, 30.0]
+  bound: 0.01           # "changes the densities and mean diameters by less than 1 %"
+
+# AIMMS's gates (validation/tests/radiation_damage/spatially_resolved_cluster_dynamics at 908940e), on the unit cube
+# with 4 boxes an edge (Kuhn's six tetrahedra a box) scaled to 200 nm, 573 K at 1e-7 dpa/s
+unit_cube:
+  divisions: 4
+  edge_m: 2.0e-7
+b24:                    # test_march_restart.py: restart from the first snapshot bit for bit
+  doses: [1.0e-5, 2.0e-5, 3.0e-5]
+  n_sub: 2
+  n_fast: 2
+  variant: {epsilon: 0.5}       # another parameter set (the cascade efficiency), which a restart refuses
+b25:                    # test_march_uniform_surrogate.py: the closed crystal with k^2_gb reproduces the point
+  doses: [1.0e-5, 3.0e-5, 1.0e-4]
+  n_sub: 2
+  sink_m2: 1.0e+12
+  rtol: 1.0e-9
+  gate: 1.0e-6
+  compared_above: 1.0e-16
+b26:                    # test_march_warm_start.py: warm start, mean Newton per fast solve <= 3.5 and fewer than cold
+  doses: [1.0e-5, 1.0e-4, 1.0e-3]
+  n_sub: 2
+  n_fast: 1
+  mean_newton: 3.5
+b27:                    # test_march_splitting_order.py: order 1 +- 0.15 in n_fast at n_sub 8 on the closed crystal
+  doses: [1.0e-5, 3.0e-5, 1.0e-4]
+  rtol: 1.0e-9
+  n_sub: 8
+  n_fast: [4, 2, 1]
+  substeps: [2, 4, 8]
+  order_band: 0.15
+  compared_above: 1.0e-13
+b28:                    # test_march_mesh_convergence.py: the two finest cubes within 1 %
+  divisions: [4, 8, 16]
+  doses: [1.0e-5, 1.0e-4, 1.0e-3]
+  n_sub: 4
+  n_fast: 1
+  bound: 0.01
+
+expected_failures: {}
+
+findings:
+  - >-
+    P14's gate on a crystal with no absorbing face (d = infinity, as AIMMS's march gives it) made MoDELib's dual-number
+    quotient in the log-normal gate infinity times zero, a non-finite Jacobian, and CVODE's corrector failed in the
+    first microsecond of the slow step. The gates now return their exact limits at an infinite threshold (0 above, 1
+    below); no value at a finite threshold changes (PRs 1 to 8 pass again on the rebuilt tree).
+  - >-
+    V2 compares each quantity's largest difference over the doses with its largest sensitivities (PR 8's rule for a
+    field, applied to a trajectory), plus the rounding of the sums over the nodes, 2 (n - 1) u sum |w_i y_i| / sum w_i
+    (each code's sum within (n - 1) u sum |terms| whatever its order). Without that term five quantities whose
+    tightening moves nothing (s = 0: the sfbp family's n, c and q, two production ledgers, rho_N at the seed) differ by
+    1e-15 to 4e-15 relative, the order of the two codes' sums. Accepted by the author on 2026-12-09.
+  - >-
+    AIMMS's locked smoke march (its provisional parameter set, which MoDELib has no parameter file for) is not ported:
+    left out by the author's decision of 2026-12-09; the gates B24 to B28 run on the Harte parameter file.
+  - >-
+    The first slow step deduplicates one node fewer than AIMMS's rerun (5,634 cases against 5,633): a pair of rows at
+    the deduplication's relative tolerance 1e-8 falls on the other side of it; from the second step every node is its
+    own case in both codes.
+  - >-
+    MoDELib's checkpoint is a binary file of its own (the rows as their bits, the counters, an identity of the
+    parameter file's and the mesh's hashes and the controls), not AIMMS's Arrow IPC: a restart is held within MoDELib
+    (B24), as the plan states.
+  - >-
+    B26 on the closed crystal has no cold baseline (no pure-diffusion start exists without absorbing faces); the warm
+    mean is gated alone, as AIMMS's test does. B27 on the absorbing crystal is recorded, not gated, as in AIMMS.
+  - >-
+    The table's citation of PR 3 in SRCDLogNormalClosure.h named a label the manuscript does not have
+    (sec:moment-reduction); it is sec:moments.

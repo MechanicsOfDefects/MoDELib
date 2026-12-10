@@ -1,0 +1,272 @@
+{
+ "name": "crystal_cube_100nm_f10_n2_far20_d33_k1_seed0",
+ "shape": "cube",
+ "unit": "nm",
+ "origin": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "lengths": [
+  100.0,
+  100.0,
+  100.0
+ ],
+ "description": "a graded single crystal (cube) by geometry/mesh/generation/crystal_meshes.py",
+ "generator": "geometry/mesh/generation/crystal_meshes.py",
+ "spec": {
+  "shape": "cube",
+  "size_nm": 100,
+  "height_nm": null,
+  "grading": "plateau_saturation",
+  "face_size_nm": 10.0,
+  "layer_elements": 2,
+  "far_size_nm": 20.0,
+  "boundary_layer_nm": 33.0,
+  "lambda_multiple": 1.0,
+  "polyhedron_name": "",
+  "algorithm": "delaunay",
+  "mesh_seed": 0
+ },
+ "lambda_nm": 33.0,
+ "plateau_nm": 20.0,
+ "size_law": {
+  "equation": "eq:mesh-size",
+  "grading": "plateau_saturation",
+  "attempts": [
+   {
+    "ratio_asked": 1.32,
+    "face_delivered_nm": 9.062923111792067,
+    "vertices": 2401,
+    "tetrahedra": 10563,
+    "wall_s": 0.11
+   },
+   {
+    "ratio_asked": 1.196305850756553,
+    "face_delivered_nm": 9.899444359139133,
+    "vertices": 1821,
+    "tetrahedra": 7876,
+    "wall_s": 0.08
+   }
+  ],
+  "face_size_tolerance": 0.03
+ },
+ "polygons": [
+  [
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    100.0,
+    0.0
+   ],
+   [
+    100.0,
+    100.0,
+    0.0
+   ],
+   [
+    100.0,
+    0.0,
+    0.0
+   ]
+  ],
+  [
+   [
+    0.0,
+    0.0,
+    100.0
+   ],
+   [
+    100.0,
+    0.0,
+    100.0
+   ],
+   [
+    100.0,
+    100.0,
+    100.0
+   ],
+   [
+    0.0,
+    100.0,
+    100.0
+   ]
+  ],
+  [
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    100.0,
+    0.0,
+    0.0
+   ],
+   [
+    100.0,
+    0.0,
+    100.0
+   ],
+   [
+    0.0,
+    0.0,
+    100.0
+   ]
+  ],
+  [
+   [
+    100.0,
+    100.0,
+    0.0
+   ],
+   [
+    0.0,
+    100.0,
+    0.0
+   ],
+   [
+    0.0,
+    100.0,
+    100.0
+   ],
+   [
+    100.0,
+    100.0,
+    100.0
+   ]
+  ],
+  [
+   [
+    100.0,
+    0.0,
+    0.0
+   ],
+   [
+    100.0,
+    100.0,
+    0.0
+   ],
+   [
+    100.0,
+    100.0,
+    100.0
+   ],
+   [
+    100.0,
+    0.0,
+    100.0
+   ]
+  ],
+  [
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    100.0
+   ],
+   [
+    0.0,
+    100.0,
+    100.0
+   ],
+   [
+    0.0,
+    100.0,
+    0.0
+   ]
+  ]
+ ],
+ "measures": {
+  "vertices": 1821,
+  "tetrahedra": 7876,
+  "nodes_quadratic": 12549,
+  "volume_nm3": 999999.9999999999,
+  "volume_exact_nm3": 1000000.0,
+  "faces": 6,
+  "min_sicn": 0.3011314644630806,
+  "face_size_delivered_nm": 9.899444359139133,
+  "elements_across_plateau": 2.020315411090327,
+  "elements_across_boundary_layer_law": 3.1150838711230153,
+  "largest_distance_nm": 49.99120166881051,
+  "size_profile": {
+   "bin_nm": 5.0,
+   "columns": [
+    "distance_nm",
+    "delivered_nm",
+    "law_nm",
+    "tetrahedra"
+   ],
+   "rows": [
+    [
+     2.5,
+     9.899444359139133,
+     10.0,
+     2971
+    ],
+    [
+     7.5,
+     11.561007717852492,
+     10.0,
+     1533
+    ],
+    [
+     12.5,
+     10.912987427910801,
+     10.0,
+     1359
+    ],
+    [
+     17.5,
+     11.683592942947621,
+     10.0,
+     875
+    ],
+    [
+     22.5,
+     11.555960036771523,
+     10.729590834874065,
+     556
+    ],
+    [
+     27.5,
+     12.598855233020787,
+     12.032965301065385,
+     331
+    ],
+    [
+     32.5,
+     13.840167173662172,
+     13.15309165286817,
+     171
+    ],
+    [
+     37.5,
+     14.234758458769477,
+     14.115733684416796,
+     51
+    ],
+    [
+     42.5,
+     15.348556805318113,
+     14.943032925625275,
+     29
+    ]
+   ],
+   "face_delivered_nm": 9.899444359139133
+  }
+ },
+ "gmsh_version": "4.15.2",
+ "algorithm": "delaunay",
+ "mesh_seed": 0,
+ "sha256": "3e1a56afee85cc2d2fa147f1141386dbc1d1a20aef1e765394d20f4d8bcbe86d",
+ "source_polygons_sha256": null
+}
