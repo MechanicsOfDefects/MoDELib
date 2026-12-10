@@ -1,0 +1,97 @@
+# PR 6: the mean field (migration plan, PR 6: sec:surrogate; CVODE as sec:slow states it, BDF with a dense linear
+# solver and the exact Jacobian; the dose schedule; the loop populations and the visible observables of
+# eq:visible-observables at the 2 nm cut). The manuscript is Zr_SRCD_v7.tex at Overleaf commit ea6fe45 (its later
+# commits change the affiliation only).
+#
+# V1: the "Mean field" column of tab:zry2-crystal-size at its four doses; B15 (the point-defect limit against the
+# analytic recombination-sink solution) and B16 (halving the tolerances moves the loop populations by at most 1e-4), as
+# AIMMS's tests state them.
+# V2: the trajectory of run 20261202_001907_65d257a_zry2_573K_mean_field_to_30dpa (made on macOS arm64) at its 18
+# doses, for every state entry and every observable. Against AIMMS's rerun on the platform of the comparison (the
+# author's Windows machine, carried in the bundle): |q_M - q_A| <= s_A + s_M, each code's change when its tolerances are
+# tightened tenfold. Against the record, made on another platform: |q_M - q_A| <= d_P + s_A + s_M, d_P = |q_A(record) -
+# q_A'(rerun)| per quantity the measured difference between the platforms (the plan's decision:platform-tolerance, the
+# author's decision of 9 December 2026, Overleaf e53e6dc; the same-platform terms added in 915565e, because MoDELib's
+# visible loops differ from AIMMS's rerun by round-off, 4e-16 relative, which d_P alone would refuse).
+pr: 6
+title: The mean field (CVODE, the dose schedule, the visible observables)
+manuscript_commit: ea6fe45
+parameter_file: Library/SRCD/Zircaloy2_Harte_573K.txt
+bundle: pr06_mean_field
+executable: tests/srcd/SRCDMeanField
+kinetics_executable: tests/srcd/SRCDKineticsKernels
+
+options: "010111"       # the mean field: mobile block integrated, P13 on, P14 off, thermal emission on, basal chain on, smooth closure
+tight_factor: 10.0      # V2: each code's sensitivity is the change when rtol and atol are divided by it
+ledger: 1.0e-12         # the per-polarity ledger at every snapshot, relative to the sum of its absolute terms
+
+v1:
+  # tab:zry2-crystal-size, "Mean field": (N_a in 1e22 m^-3, d_a in nm) and (N_c in 1e20 m^-3, d_c in nm)
+  doses: [14.5, 15.8, 16.2, 24.5]
+  prismatic: ["1.44", "4.79"]
+  basal: ["7.98", "106"]
+
+b15:
+  # AIMMS's test_surrogate_point_defect_limit.py: the Zircaloy-2 file reduced to production, recombination and the
+  # grain-boundary sink through its own inputs (a variant file the validator writes; the kernels untouched)
+  overrides:
+    cascade_share_v: 1.0
+    cascade_share_i: 1.0
+    cascade_share_2i: 0.0
+    cascade_share_3i: 0.0
+    partition_reference_a: 0.0
+    partition_reference_c: 0.0
+    prismatic_cascade_partition: 0.0
+    cascade_partition_a1: 0.0
+    cascade_partition_a2: 0.0
+    cascade_partition_a3: 0.0
+    cascade_partition_a1v: 0.0
+    cascade_partition_a2v: 0.0
+    cascade_partition_a3v: 0.0
+    cascade_partition_sfp: 0.0
+    cascade_partition_sfbp: 0.0
+    cascade_partition_cf: 0.0
+    cascade_partition_cp: 0.0
+    a_v_2i: 0.0
+    a_v_3i: 0.0
+    a_i_i: 0.0
+    a_i_2i: 0.0
+    a_i_3i: 0.0
+    a_2i_2i: 0.0
+    a_2i_3i: 0.0
+    rho_n_0: 0.0
+    k_rec_rho_n: 0.0
+  options: "010001"     # thermal emission off, basal chain off
+  temperature: 573.0
+  displacement_rate: 1.0e-7
+  sink_strength: 1.0e+12
+  end_time: 1.0e+8
+  outputs: 41           # logarithmic from 1 s to the end
+  rtol: 1.0e-10
+  atol: 1.0e-30
+  identity: 1.0e-12     # (1) the right-hand side at the analytic steady state, relative to G epsilon
+  tolerance: 1.0e-8     # (2) the integrated steady state
+  transient: 1.0e-6     # (3) against SciPy's Radau at rtol 1e-12, recorded in AIMMS (held here to AIMMS's assert)
+
+b16:
+  # AIMMS's test_surrogate_tolerance_independence.py, on the Zircaloy-2 file with the mean field's conditions
+  final_dose: 10.0
+  first_snapshot: 1.0e-6
+  per_decade: 4
+  manuscript: [1.0e-6, 1.0e-20]
+  halved: [5.0e-7, 5.0e-21]
+  density_floor: 1.0e+18
+  tolerance: 1.0e-4
+
+findings:
+  - >-
+    Finding 1, settled by the author (decision:platform-tolerance, 9 December 2026): s_A + s_M measured on one platform
+    does not bound the difference between two once the trajectory reaches its plateau (past 5 dpa the tenfold tightening
+    moves the Windows runs by 1e-9 to 1e-10 relative while the macOS record differs by 1e-6 to 1e-8; at most 1.2e-4
+    relative in an entry and 1.1e-5 in a visible density or diameter, at 0.4 dpa). A comparison with a record from
+    another platform is therefore held to d_P + s_A + s_M, the platforms' measured difference plus the same-platform
+    bound; MoDELib's states equal AIMMS's Windows rerun bit for bit, so |q_M - q_A| = d_P there.
+  - >-
+    The run of tab:zry2-crystal-size was made at AIMMS 65d257a, before the pinned 908940e; the exporter accepts it
+    (RUN_EXCEPTIONS) because the model's folder differs by one line the surrogate does not read and the 162 kernel
+    inputs are equal bit for bit.

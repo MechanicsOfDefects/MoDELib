@@ -1521,7 +1521,327 @@ def validate_pr05(case: dict, build: Path, references: Path, out: Path) -> cmp.R
     return report
 
 
-VALIDATIONS = {1: validate_pr01, 2: validate_pr02, 3: validate_pr03, 4: validate_pr04, 5: validate_pr05}
+def mean_field_block(name: str, word: str, conditions, schedule, settings, initial, outputs, cut_nm: float) -> list[str]:
+    """One run of the mean-field driver's case file (SRCDMeanField): ``conditions`` is (T, k2gb, s, cp, qcp, mnuc),
+    ``schedule`` [(G, end time)], ``settings`` (rtol, atol, max steps, max order), ``initial`` "pristine" or 43 entries."""
+    init = initial if isinstance(initial, str) else " ".join(repr(float(x)) for x in initial)
+    return [f"run {name}", f"options {word}", "conditions " + " ".join(repr(float(x)) for x in conditions),
+            "schedule " + " ".join(f"{float(G)!r} {float(end)!r}" for G, end in schedule),
+            f"settings {float(settings[0])!r} {float(settings[1])!r} {int(settings[2])} {int(settings[3])}",
+            f"initial {init}", "outputs " + " ".join(repr(float(t)) for t in outputs), f"cut {float(cut_nm)!r}", "end"]
+
+
+def parse_mean_field(path: Path) -> dict:
+    """The driver's output: per run its times, doses, states (rows of 43), habits (N_pris, d_pris, N_bas, d_bas),
+    family densities, diameters and widths (rows of 10), statistics, and the failure message if any."""
+    runs, run = {}, None
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        word, _, rest = raw.partition(" ")
+        if word == "run":
+            run = runs[rest] = {"t": [], "dose": [], "state": [], "habits": [], "density": [], "diameter": [],
+                                "width": [], "statistics": {}, "failed": ""}
+        elif word == "state":
+            x = [float(v) for v in rest.split()]
+            run["t"].append(x[0])
+            run["dose"].append(x[1])
+            run["state"].append(x[2:])
+        elif word == "habits":
+            run["habits"].append([float(v) for v in rest.split()[1:]])
+        elif word == "families":
+            x = [float(v) for v in rest.split()[1:]]
+            run["density"].append(x[:10])
+            run["diameter"].append(x[10:20])
+            run["width"].append(x[20:30])
+        elif word == "statistics":
+            tokens = rest.split()
+            run["statistics"] = {tokens[k]: float(tokens[k + 1]) for k in range(0, len(tokens), 2)}
+        elif word == "failed":
+            run["failed"] = rest
+    for run in runs.values():
+        for key in ("t", "dose", "state", "habits", "density", "diameter", "width"):
+            run[key] = np.array(run[key], dtype=float)
+    return runs
+
+
+def write_variant_file(source: Path, target: Path, overrides: dict) -> None:
+    """A copy of a parameter file with the named entries replaced (every name must be an entry of the file)."""
+    lines, seen = [], set()
+    for raw in source.read_text(encoding="utf-8").splitlines():
+        key = raw.split("=", 1)[0].strip() if "=" in raw and not raw.lstrip().startswith("#") else None
+        if key in overrides:
+            raw = f"{key}={float(overrides[key])!r};"
+            seen.add(key)
+        lines.append(raw)
+    missing = set(overrides) - seen
+    if missing:
+        raise KeyError(f"{source.name} has no entries {sorted(missing)}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+
+
+def ledger_residual(states: np.ndarray, weights: np.ndarray) -> np.ndarray:
+    """|W_s(t) - W_s(0)| / sum |terms| per snapshot and polarity (the running ledger identity of sec:ledger)."""
+    total = states @ weights.T
+    scale = np.abs(states[:, :, None] * weights.T[None, :, :]).sum(axis=1)
+    return np.abs(total - total[0]) / np.where(scale > 0.0, scale, 1.0)
+
+
+def validate_pr06(case: dict, build: Path, references: Path, out: Path) -> cmp.Report:
+    import kinetics_requests as kr
+
+    report = cmp.Report(pr=6)
+    manifest, A, values = load_bundle(references / case["bundle"])
+    parameter_file = ROOT / case["parameter_file"]
+    f = read_parameter_file(parameter_file)
+    expected = case.get("expected_failures", {}) or {}
+    executable = build / case["executable"]
+    word, factor = case["options"], float(case["tight_factor"])
+    weights = ledger_weights()
+    KB = 8.617333262e-5
+
+    def declared(check: cmp.Check, tag: str) -> cmp.Check:
+        if tag in expected:
+            cmp.expect_failure(check, expected[tag])
+        return check
+
+    # --- the run's conditions, from the file and the bundle
+    specimen, options = values["specimen"], values["options"]
+    T, G, k2 = values["temperature_k"], values["dose_rate_dpa_s"], values["grain_boundary_sink_strength_m2"]
+    same = (f["network_density_multiplier"] == specimen["network_density_multiplier"]
+            and f["prismatic_cascade_partition"] == specimen["prismatic_cascade_partition"]
+            and f["m_nuc_a"] == specimen["prismatic_nucleus_size"] and options["mobile_block"] == "integrated"
+            and options["grain_boundary_sink"] == "on" and options["boundary_loop_removal"] == "off"
+            and options["thermal_emission"] == "on" and options["basal_chain"] == "on"
+            and options["closure"] == "smooth" and word == "010111")
+    report.add(cmp.Check("the run's specimen and options are the file's and the case's", "exact", same,
+                         f"s = {specimen['network_density_multiplier']!r}, cp = {specimen['prismatic_cascade_partition']!r}, "
+                         f"m_nuc = {specimen['prismatic_nucleus_size']!r}", "the file's", "sec:surrogate"))
+    conditions = (T, k2, f["network_density_multiplier"], f["prismatic_cascade_partition"], -1.0,
+                  specimen["prismatic_nucleus_size"])
+    times = A["time_s"][1:]
+    schedule = [(G, values["final_dose_dpa"] / G)]
+    rtol, atol = values["settings"]["rerun"]["rtol"], values["settings"]["rerun"]["atol"]
+    max_steps = int(values["settings"]["rerun"]["max_steps"])
+    b16 = case["b16"]
+    final16 = float(b16["final_dose"])
+    count16 = int(round(b16["per_decade"] * math.log10(final16 / b16["first_snapshot"])))
+    doses16 = [10.0 ** (math.log10(b16["first_snapshot"]) + k / b16["per_decade"]) for k in range(count16 + 1)]
+    doses16 = [d for d in doses16 if d < final16 * (1.0 - 1e-12)] + [final16]
+    times16 = [d / G for d in doses16]
+
+    lines = (mean_field_block("default", word, conditions, schedule, (rtol, atol, max_steps, 0), "pristine", times, 2.0)
+             + mean_field_block("tight", word, conditions, schedule, (rtol / factor, atol / factor, max_steps, 0),
+                                "pristine", times, 2.0)
+             + mean_field_block("b16_manuscript", word, conditions, [(G, final16 / G)],
+                                (*b16["manuscript"], max_steps, 0), "pristine", times16, 0.0)
+             + mean_field_block("b16_halved", word, conditions, [(G, final16 / G)], (*b16["halved"], max_steps, 0),
+                                "pristine", times16, 0.0))
+    run_dir = out / "run"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    case_file, answer_file = run_dir / "case.txt", run_dir / "mean_field.txt"
+    case_file.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    run_case([executable, parameter_file, case_file, answer_file], run_dir,
+             {"case": case_file, "parameter_file": parameter_file})
+    runs = parse_mean_field(answer_file)
+    for name, run in runs.items():
+        report.add(cmp.Check(f"{name}: CVODE reaches every output time", "the run completes", not run["failed"],
+                             run["failed"] or f"{len(run['t'])} states, {int(run['statistics'].get('steps', 0))} steps",
+                             "completed", "sec:slow"))
+    M, Mt = runs["default"], runs["tight"]
+
+    # --- the pristine state and the output times
+    report.add(cmp.Check("the pristine state equals the run's initial state (rho_N = s rho_N^0(T))", "exact",
+                         np.array_equal(M["state"][0], A["recorded_state"][0]),
+                         f"rho_N = {float(M['state'][0][34])!r}", f"{float(A['recorded_state'][0][34])!r}",
+                         "eq:rhoN0-group"))
+    report.add(cmp.Check("output times and doses equal the run's", "exact",
+                         np.array_equal(M["t"], A["time_s"]) and np.array_equal(M["dose"], A["dose_dpa"]),
+                         f"{len(M['t'])} times", f"{len(A['time_s'])} times", "sec:surrogate"))
+
+    # --- V1: tab:zry2-crystal-size, "Mean field"
+    v1 = case["v1"]
+    for dose in v1["doses"]:
+        k = int(np.flatnonzero(np.isclose(M["dose"], dose, rtol=0.0, atol=1e-12))[0])
+        Na, da, Nc, dc = M["habits"][k]
+        cmp.v1_printed(report, f"N_a at {dose:g} dpa (1e22 m^-3)", Na / 1e22, v1["prismatic"][0], "tab:zry2-crystal-size")
+        cmp.v1_printed(report, f"d_a at {dose:g} dpa (nm)", da * 1e9, v1["prismatic"][1], "tab:zry2-crystal-size")
+        cmp.v1_printed(report, f"N_c at {dose:g} dpa (1e20 m^-3)", Nc / 1e20, v1["basal"][0], "tab:zry2-crystal-size")
+        cmp.v1_printed(report, f"d_c at {dose:g} dpa (nm)", dc * 1e9, v1["basal"][1], "tab:zry2-crystal-size")
+
+    # --- the ledger and the resets along the trajectory
+    for name in ("default", "tight"):
+        residual = ledger_residual(runs[name]["state"], weights)
+        report.add(cmp.Check(f"{name}: the per-polarity ledger at every snapshot", f"<= {case['ledger']:g}",
+                             float(residual.max()) <= case["ledger"], f"{float(residual.max()):.3g}",
+                             f"<= {case['ledger']:g}", "sec:ledger, eq:inventories"))
+    s = M["statistics"]
+    report.add(cmp.Check("the empty-family rule along the run", "recorded", True,
+                         f"{int(s['family_resets'])} resets (content {s['reset_content']:.3g}), "
+                         f"{int(s['inadmissible_families'])} inadmissible evaluations, "
+                         f"{int(s['rejected_calls'])} rejected right-hand sides, "
+                         f"{int((M['state'] < 0.0).sum())} negative entries",
+                         "AIMMS: " + ", ".join(f"{int(values['statistics']['rerun'][k])} {k}" for k in
+                                               ("family_resets", "inadmissible_families", "rejected_calls")),
+                         "sec:surrogate"))
+
+    # --- V2 (the plan's decision:platform-tolerance, Overleaf e53e6dc, the author's decision of 9 December 2026):
+    # against AIMMS's rerun on the platform of the comparison (manifest: Windows AMD64), |q_M - q_A| <= s_A + s_M, s_A
+    # from the bundle and s_M measured here; against the recorded trajectory (macOS arm64), made on another platform,
+    # |q_M - q_A| <= d_P + s_A + s_M, d_P = |q_A(record) - q_A'(rerun)| per quantity the measured difference between the
+    # platforms (Overleaf e53e6dc, 915565e)
+    def v2_solve(name: str, tag: str, m, m_tight, a, a_rerun, a_tight, label: str, note: str,
+                 platform_difference=None) -> cmp.Check:
+        m, m_tight, a, a_rerun, a_tight = (np.asarray(x, dtype=float) for x in (m, m_tight, a, a_rerun, a_tight))
+        if platform_difference is None:
+            bound = np.abs(a_rerun - a_tight) + np.abs(m - m_tight)
+            rule, symbol = "V2: |q_M - q_A| <= s_A + s_M", "(s_A + s_M)"
+        else:
+            bound = (np.abs(np.asarray(platform_difference, dtype=float))
+                     + np.abs(a_rerun - a_tight) + np.abs(m - m_tight))
+            rule, symbol = "V2: |q_M - q_A| <= d_P + s_A + s_M (decision:platform-tolerance)", "(d_P + s_A + s_M)"
+        difference = np.abs(m - a)
+        passed = bool(np.all(difference <= bound))
+        ratio = np.where(bound > 0.0, difference / np.where(bound > 0.0, bound, 1.0),
+                         np.where(difference > 0.0, np.inf, 0.0))
+        worst = np.unravel_index(int(np.argmax(ratio)), ratio.shape)
+        relative = float(np.max(difference / np.maximum(np.abs(a), 1e-300)))
+        return report.add(declared(cmp.Check(
+            name, rule, passed,
+            f"max |M-A| / {symbol} = {float(ratio.max()):.3g} at {tuple(int(i) for i in worst)}, "
+            f"{int(np.sum(difference > bound))} of {difference.size} values above; max |M-A| / |A| = {relative:.3g}",
+            "<= 1", label, note), tag))
+
+    quantities = (("the 43 entries at the 19 states", "states", "state", "state", "sec:surrogate"),
+                  ("the visible loops by habit (N, d at 2 nm)", "habits", "habits", "habits", "eq:visible-observables"),
+                  ("the families' number densities", "density", "density", "family_density", "eq:lognormal"),
+                  ("the families' mean diameters", "diameter", "diameter", "family_diameter", "eq:radius"))
+    for title, tag, mine, theirs, label in quantities:
+        v2_solve(f"V2: {title}, against the recorded trajectory", f"v2_recorded_{tag}", M[mine], Mt[mine],
+                 A[f"recorded_{theirs}"], A[f"rerun_{theirs}"], A[f"tight_{theirs}"], label,
+                 "q_A the run's trajectory.npz (macOS arm64); d_P = |q_A - q_A'| with q_A' AIMMS's rerun on the "
+                 "bundle's machine (Windows AMD64)",
+                 platform_difference=np.asarray(A[f"recorded_{theirs}"], dtype=float)
+                 - np.asarray(A[f"rerun_{theirs}"], dtype=float))
+        v2_solve(f"V2: {title}, against AIMMS's rerun", f"v2_rerun_{tag}", M[mine], Mt[mine],
+                 A[f"rerun_{theirs}"], A[f"rerun_{theirs}"], A[f"tight_{theirs}"], label,
+                 "q_A AIMMS's rerun at the run's tolerances on the bundle's machine"
+                 + ("; MoDELib equal to it bit for bit" if np.array_equal(M[mine], A[f"rerun_{theirs}"]) else ""))
+    a_stats = values["statistics"]["rerun"]
+    keys = ("steps", "rhs_evaluations", "jacobian_evaluations", "error_test_failures")
+    report.add(cmp.Check("CVODE's statistics against AIMMS's rerun", "recorded", True,
+                         ", ".join(f"{k} {int(s[k])}" for k in keys), ", ".join(f"{k} {int(a_stats[k])}" for k in keys),
+                         "sec:slow"))
+
+    # --- B15: the point-defect limit
+    b15 = case["b15"]
+    variant = out / "b15" / "point_defect_limit.txt"
+    write_variant_file(parameter_file, variant, b15["overrides"])
+    v = read_parameter_file(variant)
+    kt = KB * b15["temperature"]
+    d_v = v["d0"] * math.exp(-v["migration_energy_v"] / kt)
+    d_i = v["d0"] * math.exp(-v["migration_energy_i"] / kt)
+    r = (3.0 * v["omega"] / (4.0 * math.pi)) ** (1.0 / 3.0)
+    beta = 4.0 * math.pi * v["a_v_i"] / v["omega"] * (d_v + d_i) * (2.0 * r)
+    production = b15["displacement_rate"] * v["epsilon"]
+    qa, qb = beta * d_v / d_i, d_v * b15["sink_strength"]
+    c_v = (-qb + math.sqrt(qb * qb + 4.0 * qa * production)) / (2.0 * qa)
+    c_i = d_v * c_v / d_i
+    steady = np.zeros(PR05_STATE)
+    steady[0], steady[1] = c_v, c_i
+    row = kr.conditions_row(b15["temperature"], b15["displacement_rate"], 0.0, b15["sink_strength"], 1.0, False,
+                            [0.0] * 4, -1.0, -1.0, -1.0)
+    answer = run_lines(build / case["kinetics_executable"], variant, [kr.line("rhs", b15["options"], row, steady)],
+                       out / "b15" / "rhs", {})
+    derivative = np.array([float(x) for x in answer[0].split()[:PR05_STATE]])
+    identity = max(abs(derivative[0]), abs(derivative[1])) / production
+    report.add(cmp.Check("B15 (1): |dc_v/dt|, |dc_i/dt| at the analytic steady state, relative to G epsilon",
+                         f"< {b15['identity']:g}", identity < b15["identity"], f"{identity:.3g}",
+                         f"< {b15['identity']:g}", "B15, sec:surrogate"))
+    others = np.delete(derivative, [0, 1, *range(35, PR05_STATE)])
+    report.add(cmp.Check("B15 (1): no family, cluster or network term fires in the limit", "exact zeros",
+                         bool(np.all(others == 0.0)), f"{int(np.sum(others != 0.0))} nonzero", "0", "B15"))
+    outputs15 = np.logspace(0.0, math.log10(b15["end_time"]), b15["outputs"])
+    lines15 = mean_field_block("b15", b15["options"], (b15["temperature"], b15["sink_strength"], 1.0, -1.0, -1.0, -1.0),
+                               [(b15["displacement_rate"], b15["end_time"])], (b15["rtol"], b15["atol"], max_steps, 0),
+                               [0.0] * PR05_STATE, outputs15, 0.0)
+    case15, answer15 = out / "b15" / "case.txt", out / "b15" / "mean_field.txt"
+    case15.write_text("\n".join(lines15) + "\n", encoding="utf-8", newline="\n")
+    run_case([executable, variant, case15, answer15], out / "b15" / "run", {"case": case15, "parameter_file": variant})
+    run15 = parse_mean_field(answer15)["b15"]
+    if run15["failed"]:
+        report.add(cmp.Check("B15 (2): the integration completes", "completed", False, run15["failed"], "completed",
+                             "B15"))
+    else:
+        final = run15["state"][-1]
+        error = max(abs(final[0] / c_v - 1.0), abs(final[1] / c_i - 1.0))
+        report.add(cmp.Check("B15 (2): the steady c_v, c_i against the analytic recombination-sink solution",
+                             f"< {b15['tolerance']:g}", error < b15["tolerance"], f"{error:.3g}",
+                             f"< {b15['tolerance']:g} (c_v = {c_v:.6e}, c_i = {c_i:.6e})", "B15"))
+        report.add(cmp.Check("B15 (2): the clusters, families and network stay empty", "exact zeros",
+                             bool(np.all(run15["state"][:, 2:35] == 0.0)),
+                             f"{int(np.sum(run15['state'][:, 2:35] != 0.0))} nonzero", "0", "B15"))
+        worst = 0.0
+        for species, (p, rec, sink) in ((0, (35, 36, 37)), (1, (38, 39, 40))):
+            worst = max(worst, abs(final[species] + final[rec] + final[sink] - final[p]) / final[p])
+        report.add(cmp.Check("B15 (2): production = content + recombination + sink, per polarity", "< 1e-12",
+                             worst < 1e-12, f"{worst:.3g}", "< 1e-12", "B15, sec:ledger"))
+        from scipy.integrate import solve_ivp
+
+        def two_species(t, y):
+            recombination = beta * y[0] * y[1]
+            return [production - recombination - qb * y[0],
+                    production - recombination - d_i * b15["sink_strength"] * y[1]]
+
+        radau = solve_ivp(two_species, (0.0, b15["end_time"]), [0.0, 0.0], method="Radau", t_eval=outputs15,
+                          rtol=1e-12, atol=1e-40)
+        transient = float(np.max(np.abs(run15["state"][1:, :2] / radau.y.T - 1.0))) if radau.success else math.inf
+        report.add(cmp.Check("B15 (3): the transient c_v(t), c_i(t) against Radau at rtol 1e-12 (41 times)",
+                             f"< {b15['transient']:g}", transient < b15["transient"], f"{transient:.3g}",
+                             f"< {b15['transient']:g}", "B15",
+                             f"CVODE: {int(run15['statistics']['steps'])} steps, "
+                             f"{int(run15['statistics']['jacobian_evaluations'])} Jacobians"))
+
+    # --- B16: halving the tolerances
+    a16, h16 = runs["b16_manuscript"], runs["b16_halved"]
+    if not (a16["failed"] or h16["failed"]):
+        floor, tol = b16["density_floor"], b16["tolerance"]
+        compared = (a16["density"] >= floor) & (h16["density"] >= floor)
+        density_change = np.abs(h16["density"][compared] / a16["density"][compared] - 1.0)
+        diameter_change = np.abs(h16["diameter"][compared] / a16["diameter"][compared] - 1.0)
+        total_change = 0.0
+        for families in ([0, 1, 2, 3, 4, 5], [8, 9]):
+            Na, Nh = a16["density"][:, families].sum(axis=1), h16["density"][:, families].sum(axis=1)
+            da = (a16["density"][:, families] * a16["diameter"][:, families]).sum(axis=1) / np.where(Na > 0.0, Na, 1.0)
+            dh = (h16["density"][:, families] * h16["diameter"][:, families]).sum(axis=1) / np.where(Nh > 0.0, Nh, 1.0)
+            if (Na >= floor).any():
+                total_change = max(total_change, float(np.abs(Nh[Na >= floor] / Na[Na >= floor] - 1.0).max()))
+            keep = (Na >= floor) & (Nh >= floor)
+            if keep.any():
+                total_change = max(total_change, float(np.abs(dh[keep] / da[keep] - 1.0).max()))
+        report.add(cmp.Check(f"B16: a family's number density over {int(compared.sum())} (snapshot, family) pairs",
+                             f"<= {tol:g}", density_change.max() <= tol, f"{density_change.max():.3g}", f"<= {tol:g}",
+                             "B16"))
+        report.add(cmp.Check("B16: a family's mean diameter or base edge", f"<= {tol:g}", diameter_change.max() <= tol,
+                             f"{diameter_change.max():.3g}", f"<= {tol:g}", "B16"))
+        report.add(cmp.Check("B16: the prismatic and basal totals", f"<= {tol:g}", total_change <= tol,
+                             f"{total_change:.3g}", f"<= {tol:g}", "B16"))
+        mobile = float(np.abs(h16["state"][1:, :4] / a16["state"][1:, :4] - 1.0).max())
+        network = float(np.abs(h16["state"][:, 34] / a16["state"][:, 34] - 1.0).max())
+        steps = (int(a16["statistics"]["steps"]), int(h16["statistics"]["steps"]))
+        report.add(cmp.Check("B16: the halved tolerances take at least the manuscript's steps", "halved >= manuscript",
+                             steps[1] >= steps[0], f"{steps}", "halved >= manuscript", "B16",
+                             f"recorded: mobile {mobile:.3g}, network {network:.3g}"))
+    for finding in case.get("findings", []) or []:
+        cmp.not_evaluated(report, "finding", "", " ".join(finding.split()))
+    for key, label in expected.items():
+        if not any(c.expected_failure and c.expected_failure == " ".join(label.split()) for c in report.checks):
+            raise RuntimeError(f"the expected failure {key} names no check")
+    report.manifest = manifest
+    return report
+
+
+VALIDATIONS = {1: validate_pr01, 2: validate_pr02, 3: validate_pr03, 4: validate_pr04, 5: validate_pr05,
+               6: validate_pr06}
 
 
 def main() -> int:

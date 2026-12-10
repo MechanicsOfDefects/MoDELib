@@ -50,12 +50,22 @@ Cases so far:
     (``KINETICS_IGNORED_INPUTS`` are AIMMS's terms beyond the manuscript, which MoDELib refuses unless off) moved by one
     ulp in turn. The request set is kept in the bundle.
 
+``pr06_mean_field``
+    The mean field (PR 6): AIMMS's compiled module ``zircaloy_surrogate_kernels`` (built from the export by AIMMS's own
+    bridge into ``AIMMS_CACHE``, named by ``--surrogate-module``) driven by the driver's own ``run_surrogate`` with the
+    run's configuration, at the run's tolerances and at tolerances ten times tighter (AIMMS's sensitivity s_A of the
+    plan's V2); the run's recorded trajectory (``trajectory.npz``, made on macOS arm64) beside them; at every state the
+    visible loops of eq:visible-observables at the 2 nm cut by habit and the families' densities, diameters and widths
+    (``visible_observables``, ``loop_populations``); CVODE's statistics. The run was made at 65d257a, before the pinned
+    commit (``RUN_EXCEPTIONS``).
+
 Usage::
 
     python3 -I export_aimms_references.py --aimms-export DIR --run RUN_DIR --case pr01_derived_quantities --out DIR
     python3 -I export_aimms_references.py ... --case pr03_closure --closure-module PATH_TO_PYD --out DIR
     python3 -I export_aimms_references.py ... --case pr04_basal --kinetics-module PATH_TO_PYD --out DIR
     python3 -I export_aimms_references.py ... --case pr05_kinetics --kinetics-module PATH_TO_PYD --requests FILE --out DIR
+    python3 -I export_aimms_references.py ... --case pr06_mean_field --surrogate-module PATH_TO_PYD --out DIR
 """
 from __future__ import annotations
 
@@ -660,8 +670,86 @@ def pr05_kinetics(modules, record: dict) -> tuple[dict, dict]:
     return arrays, values
 
 
+#: Runs made before the pinned commit that a case may read, each with the reason it stands for the pinned commit. The
+#: case checks what can be checked from the export: the kernel inputs resolved again equal the record's bit for bit.
+RUN_EXCEPTIONS = {
+    "20261202_001907_65d257a_zry2_573K_mean_field_to_30dpa":
+        "the mean-field run of tab:zry2-crystal-size, made at 65d257a, an ancestor of 908940e; between the two the "
+        "model's folder differs by one line of march_driver.py (CRYSTAL_PARAMETERS gains growth_factor, which the "
+        "surrogate does not read), and the run's 162 kernel inputs equal those of the 908940e runs bit for bit",
+}
+
+MEAN_FIELD_CUT_NM = 2.0
+MEAN_FIELD_HABITS = ("prismatic", "basal")
+
+
+def mean_field_observables(vo, lp, states: np.ndarray, values: dict) -> dict:
+    """At every state: the visible loops by habit at the 2 nm cut (density m^-3, diameter m; eq:visible-observables)
+    and the families' number densities, mean diameters and widths (loop_populations.populations)."""
+    habits = []
+    for habit in MEAN_FIELD_HABITS:
+        p = vo.habit_visible_observables(states, values, MEAN_FIELD_CUT_NM, habit)
+        habits += [p["density_m3"], p["diameter_m"]]
+    pop = lp.populations(states, values)
+    return {"habits": np.stack(habits, axis=1), "family_density": pop["number_density_m3"],
+            "family_diameter": pop["mean_diameter_m"], "family_width": pop["width"]}
+
+
+def pr06_mean_field(modules, record: dict) -> tuple[dict, dict]:
+    sd, vo, lp = modules["__driver__"], modules["__visible__"], modules["__populations__"]
+    resolved = resolve_kernel_inputs(modules, record)
+    names = list(modules["kinetic_parameters"].PARAMETER_NAMES)
+    if any(float(resolved[n]) != float(record["kernel_inputs_si"][n]) for n in names):
+        raise RuntimeError("the kernel inputs differ from the record's kernel_inputs_si")
+    c = modules["__configuration__"]
+    trajectory = modules["__trajectory__"]
+
+    def configure(rtol: float, atol: float):
+        return sd.configure("surrogate_reference", RUN=c["RUN"], PARAMETERS=c["PARAMETERS"],
+                            PARAMETER_OVERRIDES=c["PARAMETER_OVERRIDES"], MODEL_CONTROLS=c["MODEL_CONTROLS"],
+                            SPECIMEN=c["SPECIMEN"], IRRADIATION=c["IRRADIATION"], INITIAL=c["INITIAL"],
+                            ANNEAL=c["ANNEAL"], SOLVER={**c["SOLVER"], "rtol": rtol, "atol": atol},
+                            OUTPUT={"snapshot_doses": c["OUTPUT"]["snapshot_doses"], "figures": False, "results": False})
+
+    rtol, atol = float(c["SOLVER"]["rtol"]), float(c["SOLVER"]["atol"])
+    runs = {"rerun": sd.run_surrogate(configure(rtol, atol), None, verbose=False),
+            "tight": sd.run_surrogate(configure(rtol / 10.0, atol / 10.0), None, verbose=False)}
+    for name, run in runs.items():
+        if not np.array_equal(run["times"], trajectory["time_s"]):
+            raise RuntimeError(f"the {name} run's output times differ from the record's")
+    values = runs["rerun"]["values"]
+    arrays = {"time_s": trajectory["time_s"], "dose_dpa": trajectory["dose_dpa"],
+              "recorded_state": trajectory["state"]}
+    for name, states in (("recorded", trajectory["state"]), ("rerun", runs["rerun"]["states"]),
+                         ("tight", runs["tight"]["states"])):
+        if name != "recorded":
+            arrays[f"{name}_state"] = states
+        for key, value in mean_field_observables(vo, lp, states, values).items():
+            arrays[f"{name}_{key}"] = value
+    irradiation, specimen, controls = c["IRRADIATION"], c["SPECIMEN"], c["MODEL_CONTROLS"]
+    statistics = {name: {k: float(v) for k, v in run["statistics"].items()} for name, run in runs.items()}
+    out = {"run_exception": RUN_EXCEPTIONS[modules["__run_name__"]],
+           "temperature_k": float(irradiation["temperature_K"]),
+           "dose_rate_dpa_s": float(irradiation["dose_rate_dpa_s"]),
+           "final_dose_dpa": float(irradiation["final_dose_dpa"]),
+           "grain_boundary_sink_strength_m2": float(irradiation["grain_boundary_sink_strength_m2"]),
+           "specimen": {k: (None if v is None else float(v)) for k, v in specimen.items()},
+           "model_controls": controls, "options": {k: str(v) for k, v in runs["rerun"]["options"].items()},
+           "settings": {"rerun": dict(runs["rerun"]["settings"]), "tight": dict(runs["tight"]["settings"])},
+           "snapshot_doses": [float(d) for d in c["OUTPUT"]["snapshot_doses"]],
+           "cut_nm": MEAN_FIELD_CUT_NM, "habits": list(MEAN_FIELD_HABITS),
+           "habit_columns": ["prismatic_density_m3", "prismatic_diameter_m", "basal_density_m3", "basal_diameter_m"],
+           "families": list(modules["__families__"]), "entry_names": [str(x) for x in trajectory["entry_names"]],
+           "statistics": statistics,
+           "surrogate_module_sha256": modules["__surrogate_sha256__"],
+           "surrogate_module_source": modules["__surrogate_source__"],
+           "trajectory_npz_sha256": modules["__trajectory_sha256__"]}
+    return arrays, out
+
+
 CASES = {"pr01_derived_quantities": pr01_derived_quantities, "pr02_reaction_graph": pr02_reaction_graph,
-         "pr03_closure": pr03_closure, "pr04_basal": pr04_basal, "pr05_kinetics": pr05_kinetics}
+         "pr03_closure": pr03_closure, "pr04_basal": pr04_basal, "pr05_kinetics": pr05_kinetics,
+         "pr06_mean_field": pr06_mean_field}
 
 
 def write_bundle(out: Path, case: str, arrays: dict, values: dict, sources: dict) -> None:
@@ -689,9 +777,12 @@ def main() -> None:
                         help="pr04_basal, pr05_kinetics: AIMMS's zircaloy_kinetics_kernels built from the export by its "
                              "bridge")
     parser.add_argument("--requests", type=Path, help="pr05_kinetics: the request set kinetics_requests.py wrote")
+    parser.add_argument("--surrogate-module", type=Path,
+                        help="pr06_mean_field: AIMMS's zircaloy_surrogate_kernels built from the export by its bridge "
+                             "(the file compiled_surrogate loads from AIMMS_CACHE)")
     arguments = parser.parse_args()
 
-    if AIMMS_COMMIT not in arguments.run.name:
+    if AIMMS_COMMIT not in arguments.run.name and arguments.run.name not in RUN_EXCEPTIONS:
         raise SystemExit(f"the run {arguments.run.name} was not made at the pinned commit {AIMMS_COMMIT}")
     modules = import_export(arguments.aimms_export)
     if arguments.case == "pr03_closure":
@@ -726,6 +817,35 @@ def main() -> None:
                                                                           "closure_activation_number",
                                                                           "closure_activation_width")}
 
+    if arguments.case == "pr06_mean_field":
+        if arguments.surrogate_module is None:
+            raise SystemExit("pr06_mean_field needs --surrogate-module")
+        if arguments.run.name not in RUN_EXCEPTIONS:
+            raise SystemExit("pr06_mean_field reads the mean-field run of tab:zry2-crystal-size")
+        # a multi-configuration generator puts the module under Release/, beside which the bridge writes no record
+        record_file = next(folder / "aimms_build_source.json" for folder in (arguments.surrogate_module.parent,
+                                                                            arguments.surrogate_module.parent.parent)
+                           if (folder / "aimms_build_source.json").exists())
+        source = json.loads(record_file.read_text(encoding="utf-8"))
+        surrogate_folder = (arguments.aimms_export / MODEL.replace(".", "/") / "surrogate").resolve()
+        if Path(source["source_dir"]).resolve() != surrogate_folder:
+            raise SystemExit(f"the surrogate module was not built from the export's {surrogate_folder}")
+        cs = importlib.import_module(f"{MODEL}.surrogate.compiled_surrogate")
+        if cs.module_file() is None or cs.module_file().resolve() != arguments.surrogate_module.resolve():
+            raise SystemExit(f"compiled_surrogate loads {cs.module_file()}, not {arguments.surrogate_module} "
+                             "(set AIMMS_CACHE to the cache that holds it)")
+        modules["__surrogate_sha256__"] = sha256(arguments.surrogate_module)
+        modules["__surrogate_source__"] = {"source_fingerprint": source["source_fingerprint"]}
+        modules["__driver__"] = importlib.import_module(f"{MODEL}.simulation_driver")
+        modules["__visible__"] = importlib.import_module(f"{MODEL}.visible_observables")
+        modules["__populations__"] = importlib.import_module(f"{MODEL}.loop_populations")
+        modules["__families__"] = importlib.import_module(f"{MODEL}.state_layout").FAMILIES
+        provenance = json.loads((arguments.run / "provenance.json").read_text(encoding="utf-8"))
+        modules["__configuration__"] = provenance["configuration"]
+        modules["__trajectory__"] = dict(np.load(arguments.run / "trajectory.npz"))
+        modules["__trajectory_sha256__"] = sha256(arguments.run / "trajectory.npz")
+        modules["__run_name__"] = arguments.run.name
+
     first = CASES[arguments.case](modules, record)
     second = CASES[arguments.case](modules, record)
     for name in first[0]:
@@ -735,6 +855,9 @@ def main() -> None:
         raise RuntimeError("the case's values do not recompute bit for bit")
 
     sources = {"run": arguments.run.name, "parameters_used.json": sha256(record_path)}
+    if arguments.case == "pr06_mean_field":
+        sources.update({"provenance.json": sha256(arguments.run / "provenance.json"),
+                        "trajectory.npz": sha256(arguments.run / "trajectory.npz")})
     write_bundle(arguments.out, arguments.case, *first, sources)
 
 

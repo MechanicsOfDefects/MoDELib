@@ -1,0 +1,17 @@
+{
+ "aimms_commit": "908940e",
+ "case": "pr06_mean_field",
+ "files": {
+  "arrays.npz": "b1ae9fe72cbab32a36df12e3f31587aa1e5e49d4ef2c3ef56b30438f7be0cf69",
+  "values.json": "57440e67a6339dd346a03b1004cd32bf2636fa2c18ec7d65b2c6775afa689c3b"
+ },
+ "numpy": "2.3.5",
+ "python": "3.14.3",
+ "sources": {
+  "parameters_used.json": "ee443a46e889525f4e5e032c66b4225722bc84130a7a1bc23356daec6eada524",
+  "provenance.json": "85acf86e2330cffcf20abc2cf92e416ac82f81314ece8f1f80897a9f2158bb40",
+  "run": "20261202_001907_65d257a_zry2_573K_mean_field_to_30dpa",
+  "trajectory.npz": "3013eb551c7046e355ebc9734f7b7454cc2c0ab90f8fa4fa9adc22d43e2732e2"
+ },
+ "written_by": "python/srcd/validation/export_aimms_references.py"
+}

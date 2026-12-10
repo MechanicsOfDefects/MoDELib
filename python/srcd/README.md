@@ -69,6 +69,11 @@ For `pr05_kinetics` add `--kinetics-module PATH` and `--requests FILE`, the requ
 `kinetics_requests.py --parameters Library/SRCD/Zircaloy2_Harte_573K.txt --run-states STATES --out FILE` from the
 states of `extract_run_states.py`; the smooth closure's numbers are read from the run's provenance. The bundle is
 compressed and kept under 1 MB, which sets the request count (520).
+For `pr06_mean_field` add `--surrogate-module PATH`: AIMMS's compiled `zircaloy_surrogate_kernels`, built from the same
+export into `AIMMS_CACHE` (the script refuses a module built from another source folder, or one that AIMMS's
+`compiled_surrogate` would not load); `--run` names the mean-field run of `tab:zry2-crystal-size`
+(`20261202_001907_65d257a_zry2_573K_mean_field_to_30dpa`), made at 65d257a and accepted by `RUN_EXCEPTIONS`. The case
+reruns it with the driver's own `run_surrogate` at the run's tolerances and at tolerances ten times tighter (s_A).
 
 A one-ulp change is measured by moving each input of a request that is not zero (one ulp from zero turns an empty family
 into a nonempty one, another branch); a result on such a state is held to its own ulp.
