@@ -122,9 +122,13 @@ namespace model
         }
 
         //! Per node of a box crystal: the axis of its nearest face (0, 1: a prism face; 2: the basal face) and its
-        //! distance to the nearest face of the two other axes [m] (AIMMS's face_profiles: from the nodes' extent).
+        //! distance to the nearest face of the two other axes (AIMMS's face_profiles: from the nodes' extent), in the
+        //! positions' unit times `scale`. The distances are scaled before they are compared, as the study scales them
+        //! to nm (np.minimum(nodes - min, max - nodes) * 1e9), so that a node equidistant from two faces, or at a
+        //! shell's edge, falls where it falls in the study.
         template <class Point>
-        static void faceAxes(const std::vector<Point>& x,std::vector<int>& axis,std::vector<double>& otherFaces)
+        static void faceAxes(const std::vector<Point>& x,std::vector<int>& axis,std::vector<double>& otherFaces,
+                             const double& scale=1.0)
         {
             std::array<double,3> low, high;
             low.fill(std::numeric_limits<double>::infinity());
@@ -135,7 +139,7 @@ namespace model
             for(size_t i=0;i<x.size();++i)
             {
                 std::array<double,3> d;
-                for(int k=0;k<3;++k) d[k]=std::min(double(x[i][k])-low[k],high[k]-double(x[i][k]));
+                for(int k=0;k<3;++k) d[k]=std::min(double(x[i][k])-low[k],high[k]-double(x[i][k]))*scale;
                 // numpy's argmin and np.partition(d, 1)[1]: the first smallest, then the second smallest value
                 int a(0);
                 for(int k=1;k<3;++k) if(d[k]<d[a]) a=k;

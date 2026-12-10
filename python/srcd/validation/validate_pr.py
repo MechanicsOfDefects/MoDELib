@@ -2828,6 +2828,8 @@ def validate_pr10(case: dict, build: Path, references: Path, out: Path, level: s
 
     report = cmp.Report(pr=10)
     manifest, A, values = load_bundle(references / case["bundle"])
+    # the measured platform difference of the runs whose records were made on another platform (decision:platform-tolerance)
+    _, P, platform_values = load_bundle(references / case["platform_bundle"])
     seed = json.loads((references / "pr08_fast_step" / "values.json").read_text(encoding="utf-8"))
     nine = np.load(references / "pr09_march" / "arrays.npz")
     parameter_file = ROOT / case["parameter_file"]
@@ -3047,18 +3049,42 @@ def validate_pr10(case: dict, build: Path, references: Path, out: Path, level: s
         r = values["runs"][tag]
         m = np.array([s["means"] for s in M["snapshots"]])
         v = np.array([s["visible"] for s in M["snapshots"][1:]])
-        for title, q_m, q_a, tol in (("the volume means (43 entries) at the 19 doses", m, A[f"{tag}_means"], tol_m),
-                                     ("the visible entries at the 18 doses", v, A[f"{tag}_visible"], tol_v)):
+        # PR 9's rounding term of the sums over the nodes, for this run's node count: r = 2 (n - 1) u times the sum's
+        # magnitude (the volume means' magnitudes the march prints; 2 r |q| for a visible entry, a quotient of two sums)
+        rounding = 2.0 * (int(M["nodes"]) - 1) * 2.0 ** -53
+        magnitudes = np.array([s["mean_magnitudes"] for s in M["snapshots"]])
+        rerun_measured = tag in platform_values["runs"]
+        if rerun_measured and not (np.array_equal(P[f"{tag}_recorded_means"], A[f"{tag}_means"])
+                             and np.allclose(P[f"{tag}_recorded_visible"], A[f"{tag}_visible"], rtol=4 * 2.0 ** -52,
+                                             atol=0.0)):
+            # the means are the record's numbers; the visible entries are computed from it (the platform bundle from
+            # the checkpoints, the size bundle from the run's summary), so they agree to round-off (measured 5.0e-16)
+            raise RuntimeError(f"the platform bundle's record of the {tag} nm run is not the size study's")
+        for kind, title, q_m, q_a, tol, floor in (
+                ("means", "the volume means (43 entries) at the 19 doses", m, A[f"{tag}_means"], tol_m,
+                 rounding * magnitudes),
+                ("visible", "the visible entries at the 18 doses", v, A[f"{tag}_visible"], tol_v,
+                 2.0 * rounding * np.abs(v))):
             keep = np.abs(q_a) > 0.0
             rel = np.where(keep, np.abs(q_m - q_a) / np.where(keep, np.abs(q_a), 1.0), np.where(q_m == 0, 0.0, np.inf))
-            ratio = rel.max(axis=0) / tol
+            difference = np.abs(q_m - q_a).max(axis=0)
+            bound = (tol * np.abs(q_a)).max(axis=0) + np.asarray(floor).max(axis=0)
+            d_p = (np.abs(P[f"{tag}_recorded_{kind}"] - P[f"{tag}_rerun_{kind}"]).max(axis=0) if rerun_measured
+                   else np.zeros_like(bound))
+            bound = bound + d_p
+            ratio = np.where(bound > 0.0, difference / np.where(bound > 0.0, bound, 1.0),
+                             np.where(difference > 0.0, np.inf, 0.0))
             report.add(declared(cmp.Check(
-                f"V2: the {tag} nm run, {title}, against AIMMS's record", "V2: max |q_M - q_A| / |q_A| <= PR 9's measured "
-                "tolerance, per quantity", bool(np.all(ratio <= 1.0)) and q_m.shape == q_a.shape,
+                f"V2: the {tag} nm run, {title}, against AIMMS's record", "V2: max |q_M - q_A| <= max PR 9's measured "
+                "tolerance x |q_A| + max r" + (" + max d_P (decision:platform-tolerance)" if rerun_measured else "")
+                + ", per quantity", bool(np.all(ratio <= 1.0)) and q_m.shape == q_a.shape,
                 f"max ratio {float(ratio.max()):.3g} (quantity {int(np.argmax(ratio))}), {int(np.sum(ratio > 1))} of "
                 f"{ratio.size} above; max relative difference {float(rel.max()):.3g}", "<= 1", "sec:split",
-                f"AIMMS's run {r['run']} ({r['made_on']['system']} {r['made_on']['machine']}, {r['threads']} threads)"),
-                f"v2_{tag}_{'means' if 'means' in title else 'visible'}"))
+                f"AIMMS's run {r['run']} ({r['made_on']['system']} {r['made_on']['machine']}, {r['threads']} threads); "
+                f"r = 2 (n - 1) u times the sum's magnitude, n = {int(M['nodes'])} nodes, u = 2^-53"
+                + (f"; d_P = |q_A - q_A'| with q_A' AIMMS's march rerun on {platform_values['platform']['system']} "
+                   f"{platform_values['platform']['machine']} (bundle {case['platform_bundle']})" if rerun_measured else "")),
+                f"v2_{tag}_{kind}"))
         Q = at(measured[tag]["snapshots"], states[-1])
         rows = [("interior", Q["interior"], A[f"{tag}_interior"][-1])]
         aimms_shells = A[f"{tag}_shells_30"]
@@ -3088,14 +3114,14 @@ def validate_pr10(case: dict, build: Path, references: Path, out: Path, level: s
             bins = A[f"{tag}_mixture_{region}_{family}"]
             if bins.shape[1] != e["density"].size:
                 d = math.inf
-            else:
-                keep = np.abs(bins[2]) > 1e-12 * np.abs(bins[2]).max()
-                d = max(d, relative_difference(e["density"][keep], bins[2][keep], 0.0))
+            else:     # the largest difference over the bins, on the distribution's largest bin (decision of 2026-12-09)
+                d = max(d, float(np.abs(e["density"] - bins[2]).max() / np.abs(bins[2]).max()))
             if d > worst:
                 worst, where = d, f"{region}/{family}"
         report.add(declared(cmp.Check(
-            f"V2: the {tag} nm run's eq:mixture at 30 dpa against AIMMS's", f"the same bins; totals and bins within "
-            f"{float(tol_m.max()):.3g} relative (PR 9's largest volume-mean tolerance)", worst <= float(tol_m.max()),
+            f"V2: the {tag} nm run's eq:mixture at 30 dpa against AIMMS's", f"the same bins; the total and the largest "
+            f"difference over the bins (on the largest bin) within {float(tol_m.max()):.3g} (PR 9's largest volume-mean "
+            "tolerance)", worst <= float(tol_m.max()),
             f"max {worst:.3g} ({where})", "<= 1", "eq:mixture"), f"v2_{tag}_mixture"))
     if level != "full":
         cmp.not_evaluated(report, "V2: the four runs' trajectories and measures against AIMMS's records", "sec:split",
