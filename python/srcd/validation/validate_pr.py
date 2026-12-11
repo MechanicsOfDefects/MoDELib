@@ -2842,8 +2842,11 @@ def validate_pr10(case: dict, build: Path, references: Path, out: Path, level: s
     layer, shells = float(case["layer_nm"]), [float(x) for x in case["shells_nm"]]
     text = case["text"]
 
+    used: set[str] = set()     # the expected failures that named a check (V2's run only at the full level)
+
     def declared(check: cmp.Check, tag: str) -> cmp.Check:
         if tag in expected:
+            used.add(tag)
             cmp.expect_failure(check, expected[tag])
         return check
 
@@ -3139,8 +3142,8 @@ def validate_pr10(case: dict, build: Path, references: Path, out: Path, level: s
     (run_dir / "record.json").write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8", newline="\n")
     for finding in case.get("findings", []) or []:
         cmp.not_evaluated(report, "finding", "", " ".join(finding.split()))
-    for key in expected:
-        if not any(c.expected_failure for c in report.checks):
+    for key in expected:     # V2's checks exist only at the full level, so a quick run names none of them
+        if level == "full" and key not in used:
             raise RuntimeError(f"the expected failure {key} names no check")
     report.manifest = manifest
     return report
