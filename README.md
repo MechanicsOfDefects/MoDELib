@@ -306,6 +306,17 @@ A simulation folder holds `inputFiles/`, `config/` and `F/`. Configuration and a
 
 Mesh nodes $\mathbf{X}$ are mapped to $\mathbf{x} = \mathbf{F}(\mathbf{X} - \mathbf{X}_0)$, so one unit mesh serves domains of any size and shape.
 
+### 3.9 Spatially resolved cluster dynamics of zircaloy (SRCD)
+
+The SRCD module (`include/SRCD/`, built with `-DBUILD_SRCD=ON`, off by default; it needs SUNDIALS' CVODE) is a second, independent cluster-dynamics model: the rebuild, on MoDELib's infrastructure, of the model of the zircaloy SRCD manuscript, whose equations its code cites by label. It does not enter `DDomp`; it is driven by its own executables in `tests/srcd/`.
+
+- **State.** 43 entries per node: the mobile vacancies, self-interstitials and di-interstitials; the immobile loop families of the hcp lattice (interstitial and vacancy $\langle a\rangle$ loops on the three prismatic habits, faulted and perfect basal loops, stacking-fault pyramids), each a log-normal family given by its density and mean size; the network density and the point-defect ledgers. The reactions are a reduced reaction graph of 142 edges.
+- **March.** A Lie split over each interval: the fast step (the mobile species by reaction and anisotropic diffusion on quadratic tetrahedra, an inexact Newton with GMRES and a two-level preconditioner), then the slow step (every node's immobile state on CVODE, nodes over OpenMP threads), then an averaging of each free node toward its element patch. Checkpoints restart bit for bit. Outer faces are absorbing or reflecting; in a polycrystal each grain's diffusion tensor is rotated into the sample frame and every grain boundary is absorbing.
+- **Outputs.** Per snapshot: the volume means, the visible loop densities and diameters, the interior means and boundary profiles. From written states: the size distributions of each family over regions and shells, and realizations of the loops as discrete objects, written also as MoDELib microstructure inputs (`PrismaticLoop`, `FrankLoops`).
+- **Inputs.** `Library/SRCD/Zircaloy2_Harte_573K.txt` (read by `TextFileParser`) and a case file whose grammar is the header of `tests/srcd/SRCDMarch.cpp`. The meshes are written by `python/srcd/meshes/`.
+- **Validation.** `python/srcd/validation/validate_pr.py --pr N [--level quick|full]` (CTest label `srcd`) compares with the manuscript's printed values and with AIMMS's reference bundles (`tests/srcd/reference/`); see [python/srcd/README.md](python/srcd/README.md).
+- **Running and reviewing.** `python/srcd/run_cases.py` (or the notebook `python/srcd/run_cases.ipynb`) runs every validated case and the tutorial; the manual's SRCD chapter (`manual_beta/tex/srcdZirconium.tex`) explains how to approve each pull request against the manuscript's equations and printed values, and how to merge the series.
+
 ## 4. Repository structure
 
 The active DD helpers use dimension-based APIs, for example
@@ -327,6 +338,7 @@ MoDELib/
 │   ├── PolycrystallineMaterials/ # crystals, slip systems, grains, grain boundaries, gamma surfaces
 │   ├── GlidePlanes/              # glide planes, periodic glide planes, noise
 │   ├── ClusterDynamics/          # mobile and immobile species on the FEM mesh, reactions, sink rates
+│   ├── SRCD/                     # spatially resolved cluster dynamics of zircaloy (section 3.9)
 │   ├── ElasticDeformation/  InclusionMicrostructure/  DiscreteCrackMechanics/
 │   ├── LoopNetwork/              # the generic loop-network topology
 │   ├── FEM/  Mesh/  Quadrature/  # finite elements, simplicial meshes (Gmsh), Gauss–Legendre rules
@@ -350,12 +362,13 @@ MoDELib/
 │   ├── DislocationDynamics/      # DD.txt
 │   ├── ElasticDeformation/       # ElasticDeformation.txt
 │   ├── ClusterDynamics/          # ClusterDynamics.txt
+│   ├── SRCD/                     # Zircaloy2_Harte_573K.txt, the SRCD module's parameter file
 │   ├── Materials/                # Al, AlMg5, AlMg10, AlMg15, Co, Cu, Ni (FCC); W, FeCrAl_Fe (BCC);
 │   │                             # Zr, Zr_CD2, Zr_CD4, Zr_BMD19, Zr_CD3_BMD19, Zr4_Fitted (HEX); UO2 (fluorite)
 │   ├── Meshes/                   # Gmsh meshes: unit cubes, cylinders, a disk, bicrystal, polycrystals
 │   ├── Microstructures/          # one template per defect family
 │   └── GlidePlaneNoise/          # noise templates and MD correlation data
-├── tutorials/                    # annealing, dipoleNoise, dipoles, spatialCDtest, uniformLoadController
+├── tutorials/                    # annealing, dipoleNoise, dipoles, spatialCDtest, srcdZirconium, uniformLoadController
 ├── testsPy/                      # verification scripts (section 10)
 ├── manual_beta/                  # the theory manual (tex, pdf)
 ├── doxygen/                      # Doxyfile and pages of the API documentation
@@ -573,11 +586,13 @@ Each tutorial is a folder with one `generateInputFiles.py`.
 | `dipoles` | dislocations, elastic deformation | W, BCC, `a/2<111>{110}` | 500 × 100 × 500 nm box, periodic, 300 K | one periodic dipole | the `edgeScrew` law with a kink-pair screw under a stress ramp; elastic energy output |
 | `uniformLoadController` | dislocations, elastic deformation | W, BCC, `a/2<111>{110}` | 1 µm box, periodic, 300 K | prismatic loops and interstitial Frank loops, $10^{13}$ m$^{-2}$ each | the uniform load controller under a constant stress of $0.01\,\mu$ |
 | `spatialCDtest` | cluster dynamics | Zr (`Zr4_Fitted.txt`), HEX | 1 µm box, not periodic, 553 K | none: the loop populations are fields | four mobile and eight immobile species under $10^{-7}$ dpa/s; growth strain against dose |
+| `srcdZirconium` | SRCD (section 3.9) | Zircaloy-2 (`Library/SRCD/Zircaloy2_Harte_573K.txt`), HEX | graded 100 nm cube, every face absorbing, 573 K | none: the loop families are fields | the march to 30 dpa under $10^{-7}$ dpa/s; size distributions; one realization of the loops |
 | `annealing` | dislocations, cluster dynamics, elastic deformation | Zr (`Zr_BMD19.txt`), HEX | 1 µm box, not periodic, 700 K | vacancy and interstitial Frank loops, $10^{13}$ m$^{-2}$, radius 50 nm | loop annealing by climb coupled to vacancy diffusion, with the finite-element elastic and diffusion solutions |
 
 Notes:
 
 - **`spatialCDtest`** takes 120 steps of $3.4\times10^{18}$ time units, that is 5.7 days or 0.049 dpa per step, and 5.9 dpa in all. Each step takes about one minute on two cores. `plotGrowthSwellingDensity.py` plots the three strain components against dose, with the measurements of Carpenter and Rogerson for comparison; it needs Matplotlib.
+- **`srcdZirconium`** needs `-DBUILD_SRCD=ON`. It has `generateInputFiles.py`, `runSimulation.py` (runs `tests/srcd/SRCDMarch`) and `plotResults.py`; the march takes about ten minutes on 20 threads.
 - **`annealing`** needs a build with one mobile species and no immobile species ([section 5](#5-installation)). `plotLoops.py` plots the loop radii and the dislocation density against time; it needs `pyMoDELib` and Matplotlib.
 - The simulation time of the dislocation tutorials is set by `Nsteps` in the script.
 
@@ -668,6 +683,7 @@ Additional verification resources:
 
   The plots use Matplotlib, several of them with LaTeX labels.
 - **The tutorials:** five complete simulations ([section 7](#7-tutorials)).
+- **The SRCD module's validations** (`-DBUILD_SRCD=ON`; CTest label `srcd`): one per pull request of the module, `python/srcd/validation/validate_pr.py --pr N [--level quick|full]`, against the manuscript's printed values and AIMMS's reference bundles; see [python/srcd/README.md](python/srcd/README.md).
 - **Continuous integration:** `.github/workflows/workflow.yml` builds the Doxygen pages on each push to `master` and publishes them. `.github/workflows/container.yml` builds the container image when a release is published; that build compiles the library and the two command-line tools, and runs two steps of the `dipoleNoise` and `spatialCDtest` tutorials.
 
 ## 11. Status and known issues

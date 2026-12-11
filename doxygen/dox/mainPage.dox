@@ -11,6 +11,7 @@ MODEL contains the following modules:
 - \ref FEM_intro 
 - \ref Mesh_intro
 - \ref Quadrature_intro 
+- \ref SRCD_intro
 
 \section installation Installation
 MODEL is a header-only library, therefore you just need to have MODEL in your include path.

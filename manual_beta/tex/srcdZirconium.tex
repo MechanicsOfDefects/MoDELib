@@ -1,0 +1,247 @@
+\chapter{Spatially resolved cluster dynamics of zircaloy}\label{chap:srcd}
+The SRCD module marches the cluster dynamics of irradiated Zircaloy-2 on a finite-element mesh. It is the rebuild, on
+MoDELib's infrastructure, of the model of the zircaloy SRCD manuscript, and it is independent of the
+\code{ClusterDynamics} microstructure of Chapter~\ref{chap:cd}: it does not implement \code{MicrostructureBase} and is
+driven by its own executables. The code cites the manuscript's equations by their labels (for example
+\code{eq:mixture}, \code{sec:split}); this chapter describes the module's structure and its use, not the physics, which
+the manuscript holds.
+
+\section{The model in brief}
+The state of a node has 43 entries: the mobile vacancies, self-interstitials and di-interstitials, the immobile loop
+families of the hcp lattice (interstitial and vacancy \(\langle a\rangle\) loops on the three prismatic habits, faulted
+and perfect basal loops, the stacking-fault pyramids), each a log-normal family described by its density and its mean
+size, the network's density and the ledgers of the point defects. The reactions are a reduced reaction graph of 142
+edges. The march is a Lie split: over each interval between snapshots, \(n_\mathrm{sub}\) substeps, each a fast step (the
+mobile species by reaction and anisotropic diffusion on the mesh, the immobile state held) and a slow step (every node's
+immobile state on CVODE with the mobile block frozen), then an averaging of each free node toward its element patch.
+Outer faces are absorbing or reflecting; in a polycrystal every grain boundary is absorbing and each grain's diffusion
+tensor is rotated into the sample frame.
+
+\section{Building}
+The module is off by default:
+\begin{lstlisting}
+cmake -S . -B build -DBUILD_SRCD=ON
+cmake --build build -j
+ctest --test-dir build -L srcd
+\end{lstlisting}
+It needs Eigen and SUNDIALS' CVODE; the validations need Python~3 with NumPy, SciPy and PyYAML. On Windows MSVC is used
+and the executables are linked with a 256~MB stack. The slow step runs on OpenMP threads (\code{OMP_NUM_THREADS} or the
+case file's \code{march} line); the results do not depend on the thread count.
+\sourcefile{include/SRCD/}
+
+\section{The executables}
+\begin{description}
+\item[\code{SRCDMarch}] the march, the measures of written states, the realization of the loops and the node dump.
+\item[\code{SRCDFastStep}] the fast step alone (its benchmarks).
+\item[\code{SRCDMeanField}] one material point marched on CVODE (the mean field).
+\item[\code{SRCDMeshes}] a Gmsh mesh read into the quadratic space, its face sets and free nodes.
+\end{description}
+Each reads the parameter file (\code{Library/SRCD/Zircaloy2_Harte_573K.txt}, read by \code{TextFileParser}) and a case
+file of blocks of lines. The grammar of \code{SRCDMarch}'s case file is the header of \code{tests/srcd/SRCDMarch.cpp}; a
+march reads
+\begin{lstlisting}
+run cube_100nm
+kind march
+mesh inputFiles/cube_100nm.msh 1e-09 absorbing
+conditions 573.0 1e-07 S CP MNUC 0.0
+switches 1 1
+march 2 1 0.1 1e-08 0 warm
+slow 1e-06 1e-20 20000
+fast 1e-05 1e-06 0.001 1e-12
+snapshots 0.001 0.01 0.1 1.0 10.0 30.0
+checkpoints yes
+states 30.0
+layer 50.0
+end
+\end{lstlisting}
+where \code{conditions} gives the temperature (K), the dose rate (dpa/s), the specimen's network multiplier, the prismatic
+cascade partition, the nucleus size and \(k^2_\mathrm{gb}\); \code{march} the substeps, the fast step's cadence,
+\(\theta\) of the averaging, the tolerance under which nodes with equal rows are integrated once, the threads and the
+fast step's start. Per snapshot the output holds the volume means, the visible densities and diameters of the
+\(\langle a\rangle\) and \(\langle c\rangle\) loops (the nodal mixture over the crystal at the 2~nm cut) and, with
+\code{layer}, the means of the interior. A checkpoint at every snapshot lets a run resume bit for bit. A run of kind
+\code{measures} reads the written states and gives the measures of the interior and of shells of the distance to the
+absorbing faces and the size distributions of each family (\code{mixtures}); a run of kind \code{realize} draws one
+realization of the loops of a state as discrete objects (\code{PREFIX_NAME_loops.csv}: family, center, radius, size,
+node), which can seed a dislocation-dynamics microstructure.
+\sourcefile{tests/srcd/SRCDMarch.cpp}
+
+\section{Meshes}
+The graded cubes and the grown polycrystal are written by \code{python/srcd/meshes/crystal_meshes.py} and
+\code{polycrystal_meshes.py} with Gmsh's Python wheel (run as a script, never linked); the 100~nm cube is committed in
+\code{tests/srcd/meshes/}. A polycrystal's rotations are given per region by a file (\code{rotations}).
+
+\section{Validation}
+Each of the module's pull requests has its validation, \lstinline!python/srcd/validation/validate_pr.py --pr N [--level quick|full]!,
+registered with CTest under the label \code{srcd}. V1 compares with the manuscript's printed
+values, V2 with AIMMS's reference bundles in \code{tests/srcd/reference/} (discrete outcomes exactly, floats to
+tolerances measured on AIMMS). \code{python/srcd/README.md} lists each validation, its inputs and its run time. What
+the validations found the manuscript does not give, or gives otherwise, is gathered from the case files into
+\code{python/srcd/validation/findings_for_the_manuscript.md} by \code{gather_findings.py}.
+
+\paragraph{The acceptance criterion.} A pull request is accepted when its V1 checks reproduce the values printed in
+the manuscript (author's decision of 10 December 2026: agreement with the published results is enough). The V2 checks
+hold MoDELib to AIMMS's raw records far more tightly, to the round-off of the arithmetic. They found real differences
+(an ulp in the position of a quadratic element's mid-edge nodes, which moved nodes across a shell's edge and changed
+which nodes the slow step integrates once), and they are kept. In the longest marches, past about 10~dpa, round-off grows
+in the march itself: AIMMS's own march differs between macOS and Windows by up to \(8\times10^{-7}\), and MoDELib from
+AIMMS by a few parts per million. Those V2 checks are declared expected failures in the case files, each with its
+measured difference and that decision.
+
+\section{The tutorial}
+\code{tutorials/srcdZirconium/} marches the 100~nm cube at 573~K and \(10^{-7}\)~dpa/s to 30~dpa (about ten minutes on
+20 threads), measures its size distributions and realizes its loops:
+\begin{lstlisting}
+cd tutorials/srcdZirconium
+python3 generateInputFiles.py
+python3 runSimulation.py
+python3 plotResults.py
+\end{lstlisting}
+\code{plotResults.py} draws the visible densities and diameters against the dose, the size distributions of each family
+at the final dose, and the realized loops in the cube.
+
+\section{Approving the pull requests}\label{sec:srcd-approval}
+The module arrives as a series of stacked pull requests on \code{MechanicsOfDefects/MoDELib}: each is based on the
+branch of the one before it, so each shows only its own changes. Table~\ref{tab:srcd-series} lists them with the
+manuscript's labels their checks cite. PR~0 holds the exporter of AIMMS's reference records and the parameter file;
+PR~13 this documentation, the tutorial and the drivers.
+
+\begin{longtable}{@{}r l >{\raggedright\arraybackslash}p{0.36\textwidth} >{\raggedright\arraybackslash}p{0.40\textwidth}@{}}
+\caption{The pull requests of the SRCD module, the manuscript's labels their checks are held to, and the run times of
+their validations (quick / full, 24 threads).}\label{tab:srcd-series}\\
+\toprule
+PR & GitHub & Subject & Manuscript labels\\
+\midrule\endfirsthead
+\toprule PR & GitHub & Subject & Manuscript labels\\\midrule\endhead
+0 & \#6 & the AIMMS reference exporter, the parameter file & \texttt{sec:mig-sources}\\
+1 & \#7 & the module, the parameters, the derived quantities (\(<\)1 min) & \texttt{tab:S-mobile}, \texttt{tab:cd-families}, \texttt{eq:bc}, \texttt{eq:pinned-pm}\\
+2 & \#8 & the reaction graph and the state (\(<\)1 min) & \texttt{tab:S-state}, \texttt{tab:rag-processes}, \texttt{tab:reduced-walk}, \texttt{eq:inventories}, \texttt{eq:walker}\\
+3 & \#9 & the log-normal closure, family geometry, capture efficiencies (\(<\)1 min) & \texttt{eq:lognormal}, \texttt{eq:smooth-width}, \texttt{eq:Zsk}, \texttt{eq:Csfbp}, \texttt{eq:KL}\\
+4 & \#10 & the basal chain and emission (\(<\)1 min) & \texttt{eq:Ebasal}, \texttt{eq:basal-chain}, \texttt{eq:basal-transfer}, \texttt{eq:S-em-moments}, \texttt{tab:gates}\\
+5 & \#11 & the kinetics: rate kernels, right-hand side, Jacobian (\(<\)1 min) & \texttt{tab:rag-processes}, \texttt{sec:kernels}, \texttt{sec:mobile-block}, \texttt{eq:Neq}\\
+6 & \#12 & the mean field: CVODE, dose schedule, visible observables (\(<\)1 min) & \texttt{sec:surrogate}, \texttt{eq:visible-observables}, \texttt{tab:zry2-crystal-size}\\
+7 & \#13 & the meshes (1 min / 6 min) & \texttt{sec:S-mesh}, \texttt{eq:mesh-size}\\
+8 & \#14 & the fast step (4 min) & \texttt{sec:fem}, \texttt{eq:fe-residual}, \texttt{eq:fe-tangent}, \texttt{eq:forcing}, \texttt{eq:balance-space}\\
+9 & \#15 & the march, slow step, checkpoints, the 100~nm cube (12 min / 30 min) & \texttt{sec:split}, \texttt{eq:neighbor-average}, \texttt{eq:boundary-traffic}, \texttt{sec:S-robust}\\
+10 & \#16 & the single-crystal size study (35 min / 13 h) & \texttt{sec:results-single-crystal}, \texttt{tab:zry2-crystal-size}, \texttt{eq:mixture}\\
+11 & \#17 & the loop realization (5 min / 30 min) & \texttt{sec:loop-realization}, \texttt{app:loop-realization}\\
+12 & & the polycrystal (20 min / 16 h) & \texttt{sec:results-polycrystal}, \texttt{fig:pc-gb-1}, \texttt{fig:pc-loops}, \texttt{fig:pc-sizedist}\\
+13 & & documentation, tutorial, drivers & ---\\
+\bottomrule
+\end{longtable}
+
+To review a pull request:
+\begin{enumerate}
+\item \textbf{Check out its branch and build.}
+\begin{lstlisting}
+git fetch origin
+git switch ghoniem_zr-09-march          # the PR's branch, as GitHub shows it
+cmake -S . -B build -DBUILD_SRCD=ON && cmake --build build -j
+\end{lstlisting}
+\item \textbf{Run its validation} (Section~\ref{sec:srcd-running}), or read the report attached to the pull request;
+both are the same file, \code{validation_report.md}, with the commit, machine and wall time at its head.
+\item \textbf{Hold every V1 row to the manuscript.} Each row names a label of the manuscript (column \emph{Label}).
+Open the manuscript at that label and check that the \emph{Expected} column is the value printed there, and that the
+\emph{Measured} value rounds to it at the printed figures (the rule column says how many). The printed values were
+transcribed once into \code{python/srcd/validation/cases/prNN.yaml}, each with its label, so the same check can also be
+made on that file.
+\item \textbf{Hold the code to the equations.} Each source file the pull request adds (\code{include/SRCD/}, the
+\emph{Implementation} lines of this chapter, the table in \code{python/srcd/README.md}) cites, beside each function, the
+label of the equation it implements. Open the equation and compare it with the code term by term: the symbols, the
+units (the code is in SI), the signs, and the conditions under which a branch applies. Copies of AIMMS's code are listed
+in \code{include/SRCD/COPIED_FROM_AIMMS.md}.
+\item \textbf{Read the expected failures and the checks not evaluated.} Each has its reason in the report's
+\emph{Note} column. A reason is either a finding for the manuscript (a printed value the authors' own record does not
+give; all of them are gathered in \code{python/srcd/validation/findings_for_the_manuscript.md}), or a dated decision of
+the author. A check passes the report only if it is met or declared; an expected failure that starts to pass fails the
+report, so that a declaration never hides a change.
+\item \textbf{Approve on GitHub} (\emph{Files changed}, \emph{Review changes}, \emph{Approve}), naming the report you
+read. Ask in a review comment about anything a label does not explain.
+\end{enumerate}
+
+\section{Merging the series}\label{sec:srcd-merging}
+Once every pull request is approved, merge them in order, from PR~0 up, each with \emph{Create a merge commit}. Do
+not squash or rebase: each branch above contains the commits of the ones below it, and rewriting them would make every
+later pull request conflict.
+\begin{enumerate}
+\item Turn on \emph{Automatically delete head branches} in the repository's settings (\emph{General}). When a pull
+request merges and its branch is deleted, GitHub retargets the next pull request to \code{ghoniem_zr}, and its diff
+still shows only its own changes. Without the setting, change the next pull request's base to \code{ghoniem_zr} by
+hand (\emph{Edit} beside its title).
+\item Merge \#6 into \code{ghoniem_zr}; then \#7, \#8, \ldots, up to PR~13, each after its base has become
+\code{ghoniem_zr}.
+\item On the merged \code{ghoniem_zr}, build and run the quick validations of every pull request:
+\begin{lstlisting}
+git switch ghoniem_zr && git pull
+cmake -S . -B build -DBUILD_SRCD=ON && cmake --build build -j
+python3 python/srcd/run_cases.py --all --level quick --build build --out srcd_runs
+ctest --test-dir build -L srcd
+\end{lstlisting}
+\item Merge the last pull request, \code{ghoniem_zr} into \code{main}, again with a merge commit.
+\end{enumerate}
+The same can be done from the command line by a maintainer: \lstinline|git switch ghoniem_zr|, then
+\lstinline|git merge --no-ff origin/<branch>| for each branch in order, and \lstinline|git push|; GitHub then marks each pull
+request merged.
+
+\section{Running the validated cases}\label{sec:srcd-running}
+Every case of the pull requests' reports is run by one driver, \code{python/srcd/run_cases.py}, or by the notebook
+\code{python/srcd/run_cases.ipynb}, which calls the same functions. The driver runs a pull request's validation
+(\code{validate_pr.py}) in a process of its own, writes its report into \code{OUT/prNN_LEVEL/}, and prints its verdicts:
+\begin{lstlisting}
+python3 python/srcd/run_cases.py --list                       # the cases, labels and run times
+python3 python/srcd/run_cases.py --pr 9 --level quick --build build --out srcd_runs
+python3 python/srcd/run_cases.py --all --level quick --build build --out srcd_runs
+python3 python/srcd/run_cases.py --tutorial --build build
+\end{lstlisting}
+In the notebook, set \code{BUILD} and \code{OUT} in its first cell, then run one pull request
+(\lstinline|rc.run(PR, LEVEL, BUILD, OUT, env)|), all of them, or the tutorial; the report is shown in the notebook.
+
+The quick levels of PR~1 to PR~6, PR~9 and PR~11 run from the repository alone: the reported 100~nm cube is
+committed, and AIMMS's reference records are the bundles of \code{tests/srcd/reference/}. The quick levels of PR~7,
+PR~8, PR~10 and PR~12 also read the reported meshes (PR~12 AIMMS's polycrystal state as well), and every full level reads
+large files that are not in the repository; give their folders as options or set the environment variables of
+Table~\ref{tab:srcd-environment} (\lstinline|run_cases.py --list| says which each level reads). The meshes and AIMMS's
+states are available from the author.
+
+\begin{table}[ht]\centering
+\caption{The files the full levels read.}\label{tab:srcd-environment}
+\begin{tabular}{@{}l l l@{}}
+\toprule
+Option & Variable & Holds\\
+\midrule
+\code{--meshes} & \code{SRCD_REPORTED_MESHES} & the reported meshes (\code{.msh} with its \code{.json}), PR 7 to 12\\
+\code{--reuse-10} & \code{SRCD_PR10_RUNS} & PR 10's marches already made (a folder per run)\\
+\code{--aimms-state-11} & \code{SRCD_PR11_AIMMS_STATE} & AIMMS's 600~nm state at 30~dpa\\
+\code{--aimms-state-12} & \code{SRCD_PR12_AIMMS_STATE} & AIMMS's polycrystal state at 30~dpa\\
+\code{--reuse-12} & \code{SRCD_PR12_RUN} & PR 12's march already made\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A march already made is reused only when its case block is the one the validation would write, so a report made with
+a reused march states the folder it came from. The reports attached to the pull requests were made on Windows (AMD64,
+24 threads, MSVC).
+
+The quick levels were also run on Linux (WSL Ubuntu, GCC, \code{-march=native}, the SRCD module with
+\code{-ffp-contract=off}). Every V1 check passes there. Twelve checks of PRs 3 to 6 miss by round-off, because Python's
+\code{math} and the kernels' \code{std::exp} and \code{std::log} come from glibc's libm, which differs by one ulp in some
+values from the libraries the bundles and tolerances were made with. Two kinds of check miss:
+\begin{itemize}
+\item the request hashes of PRs 4 and 5 (in PR 5, 13 of 29\,120 values differ, by at most $6.7\times10^{-16}$ relative);
+\item the kernels' comparisons in PRs 3 and 5, at 2 and 3.3 times AIMMS's one-ulp tolerance, and PR 6's mean-field
+trajectories, which CVODE's adaptive steps carry to at most $1.3\times10^{-4}$ relative.
+\end{itemize}
+By the decision that agreement with the published results is enough, these are strict expected failures on Linux only
+(\code{expected_failures_by_platform} in the case files, each with its measured value); every other platform holds them.
+
+Two notes for Linux:
+\begin{itemize}
+\item PR 7 needs Gmsh's Python module, version 4.15.2, with its system libraries (\code{libGLU}, \code{libXft},
+\code{libOpenGL}).
+\item Run the SRCD tests one at a time (\lstinline{ctest --test-dir build -L srcd -LE long -j 1}): beside the other tests on many
+threads, PR 9's march exceeds its 3600~s limit, while alone it passes in 704~s.
+\end{itemize}
+
+MoDELib's own \code{spatialCDtest} times out after 1650~s on Linux both with and without the SRCD module. The other
+non-SRCD tests that fail on Linux (\code{polycrystalEnclosedBoundary}, \code{polycrystalClosedBoundary}, and some under
+load) fail the same way on the base branch \code{ghoniem_zr}.

@@ -107,6 +107,10 @@ if(Python3_Interpreter_FOUND)
     else()
         message(WARNING "BUILD_SRCD: without SUNDIALS the validations of the mean field and the march (PR 6, PR 9) are not registered")
     endif()
+    # PR 13: the findings for the manuscript, held to the case files they are gathered from
+    add_test(NAME srcd_findings
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/python/srcd/validation/gather_findings.py --check)
+    set_property(TEST srcd_findings APPEND PROPERTY LABELS "srcd")
     add_test(NAME srcd_pr07_meshes
              COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/python/srcd/validation/validate_pr.py
                      --pr 7 --level quick --build ${CMAKE_BINARY_DIR}

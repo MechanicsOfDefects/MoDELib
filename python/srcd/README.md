@@ -5,6 +5,7 @@ project of the zircaloy SRCD manuscript, `srcd_migration_plan/srcd_migration_pla
 
 | Path | What it does |
 |---|---|
+| `run_cases.py`, `run_cases.ipynb` | Run the validated cases: a pull request's validation at the quick or full level (`--pr N`, `--all`), the tutorial (`--tutorial`), and `--list` the cases with their manuscript labels and run times; the notebook calls the same functions. The manual's chapter on the SRCD module explains how to read a report against the manuscript and how to merge the series. |
 | `run_srcd.py` | Runs one case and writes its record (`record.json`: MoDELib commit and dirty flag, input hashes, machine, command, wall time). |
 | `validation/validate_pr.py` | Runs a pull request's validation: `--pr N [--level quick\|full] [--build DIR] [--references DIR] [--out DIR]`; writes `validation_report.md` and `.json`; exits 1 on a failed check. |
 | `validation/cases/prNN.yaml` | A pull request's cases: the manuscript's values with their labels and printed digits (transcribed once from Overleaf `ea6fe45`), the benchmarks, and what is not evaluated with its reason. |
@@ -24,6 +25,7 @@ project of the zircaloy SRCD manuscript, `srcd_migration_plan/srcd_migration_pla
 | `meshes/crystal_meshes.py` | The meshes of a single crystal (`sec:S-mesh`, `eq:mesh-size`): the graded cube by Gmsh's Python wheel (run as a script, never linked; Delaunay, seed 0, one thread) with the delivered face size held to 3 %, and the tensor cube (Kuhn's six tetrahedra a box). `python3 crystal_meshes.py graded|tensor ... --out DIR`. |
 | `meshes/polycrystal_meshes.py` | The grown polycrystal's mesh from its record (the periodic power diagram of its seeds and weights, regularized, the grains' polyhedra, Gmsh's size fields). `python3 polycrystal_meshes.py --record JSON --out DIR`. |
 | `figures/polycrystal_figures.py` | The seven figures of `sec:results-polycrystal` drawn from MoDELib's polycrystal run (matplotlib's Agg canvas); called by PR 12's full validation. |
+| `validation/gather_findings.py` | Gathers the findings for the manuscript and the printed values held as expected failures from the case files into `validation/findings_for_the_manuscript.md`, for the author; `--check` holds the document to the case files (CTest `srcd_findings`). |
 | `validation/export_aimms_references.py` | Writes the AIMMS reference bundles from an export of AIMMS at the pinned commit and the run records. Used by the author, who has AIMMS; run it with an interpreter on which AIMMS is not installed (`python3 -I`). |
 
 ## Building and validating

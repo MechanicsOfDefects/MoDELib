@@ -51,32 +51,17 @@
 \begin{document}
 \begin{titlepage}
 \thispagestyle{empty}
-\begin{tikzpicture}[remember picture,overlay]
-\node[inner sep=0pt] at (current page.center)
- {\includegraphics[height=\paperheight]{cover1.png}};
-\fill[black,opacity=0.7]
- ([yshift=5cm]current page.south west) rectangle
- ([yshift=15cm]current page.south east);
-\node[anchor=north west,text=white,inner sep=0pt]
- at ([xshift=0.8in,yshift=14cm]current page.south west)
- {\Huge\bfseries MoDELib};
-\node[anchor=north west,text=white,inner sep=0pt]
- at ([xshift=0.8in,yshift=13cm]current page.south west)
- {\fontsize{22}{26}\selectfont Mechanics of Defects Evolution Library};
-\node[anchor=north west,text=white,inner sep=0pt,align=left]
- at ([xshift=0.8in,yshift=11cm]current page.south west)
- {\LARGE Architecture, Theory and User Guide};
-\node[anchor=north west,text=white,inner sep=0pt]
- at ([xshift=0.8in,yshift=10cm]current page.south west)
- {\large Code version 2.0.0 --- commit \texttt{eeaa727} + local changes};
-\draw[very thick,orange]
- ([yshift=9cm]current page.south west) --
- ([yshift=9cm]current page.south east);
-\node[anchor=north west,text=white,inner sep=0pt]
- at ([xshift=0.8in,yshift=8cm]current page.south west)
- {\Large 21 October 2026};
-\end{tikzpicture}
-\null
+\centering
+\vspace*{0.3\textheight}
+{\Huge\bfseries MoDELib\par}
+\vspace{1em}
+{\LARGE Mechanics of Defects Evolution Library\par}
+\vspace{2em}
+{\Large Architecture, Theory and User Guide\par}
+\vfill
+{\large Code version 2.0.0\par}
+\vspace{0.5em}
+{\large \today\par}
 \end{titlepage}
 \pagenumbering{roman}
 \input{tex/preface}
@@ -110,6 +95,7 @@ The retained DDD derivations are a research reference. Editorial reorganization 
 \input{tex/math}
 \input{tex/dddSupplement}
 \input{tex/clusterDynamics}
+\input{tex/srcdZirconium}
 \bibliographystyle{plainnat}
 \bibliography{manual_cited}
 \end{document}

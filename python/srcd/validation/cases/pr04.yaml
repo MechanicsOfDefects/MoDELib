@@ -143,3 +143,10 @@ findings:
     written in the manuscript."
   - "sec:A-emission: a TODO comment of the manuscript source (after eq:eps-sfp) says the values of gamma_b, gamma_pi,
     b_b, b_pi, K_b, K_pi are not yet set, while sec:S-basal-data sets them."
+
+# Checks that miss by round-off on one platform only, measured there (the author's decision of 2026-12-10:
+# agreement with the published results is enough). Applied by validate_pr.py on that platform alone, by the
+# check's exact name; strict there, held everywhere else.
+expected_failures_by_platform:
+  Linux:
+    "requests equal to the bundle's": "Python's math and the kernels' std::exp and std::log come from glibc's libm on Linux, which differs from the Windows and macOS libraries the bundle and the tolerances were made on by one ulp in some values; the request lines are made in Python on this machine, so their SHA-256 differs (2020 requests, as the bundle's). Measured on WSL Ubuntu; the same cause measured in PR 5 is one ulp. Every V1 check passes."

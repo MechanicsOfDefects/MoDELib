@@ -96,3 +96,11 @@ findings:
   - "On the Zircaloy-2 file (kappa_p = 0.6197) the bipyramid's collapse gate is at the floor of the vacancy ladder
     (PR 4), so every bipyramid made by cascade nucleation collapses at nu_bcol, 1.9e9 1/s at 573 K: the stiffest mode of
     the right-hand side whenever production is on. AIMMS's B04 and B12 were sized for its trial set, where m*_bcol = 891."
+
+# Checks that miss by round-off on one platform only, measured there (the author's decision of 2026-12-10:
+# agreement with the published results is enough). Applied by validate_pr.py on that platform alone, by the
+# check's exact name; strict there, held everywhere else.
+expected_failures_by_platform:
+  Linux:
+    "requests equal to the bundle's (made from the file and the bundle's run states)": "Python's math and the kernels' std::exp and std::log come from glibc's libm on Linux, which differs from the Windows and macOS libraries the bundle and the tolerances were made on by one ulp in some values; measured on WSL Ubuntu: 13 of 29120 floating-point request values differ from the bundle's, by at most 6.7e-16 relative (one ulp); words, groups, Jacobian flags and processes equal."
+    "Jacobian (43 x 35, dual numbers) vs AIMMS at 14 requests": "Python's math and the kernels' std::exp and std::log come from glibc's libm on Linux, which differs from the Windows and macOS libraries the bundle and the tolerances were made on by one ulp in some values; measured on WSL Ubuntu (GCC, -ffp-contract=off): max |M-A| / tolerance = 3.27 over 21070 values, where the tolerance is AIMMS's own one-ulp change."
