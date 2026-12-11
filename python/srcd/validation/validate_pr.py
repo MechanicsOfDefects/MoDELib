@@ -3842,6 +3842,17 @@ def main() -> int:
     validation = VALIDATIONS[arguments.pr]
     extra = {"level": arguments.level} if "level" in inspect.signature(validation).parameters else {}
     report = validation(case, arguments.build, arguments.references, arguments.out, **extra)
+    # Checks that miss by round-off on one platform only (that platform's math library, measured there): strict
+    # expected failures on that platform, keyed by the check's exact name; every other platform holds them.
+    import platform
+    by_platform = (case.get("expected_failures_by_platform") or {}).get(platform.system(), {}) or {}
+    for name, reason in by_platform.items():
+        named = [c for c in report.checks if c.name == name]
+        if not named:
+            raise RuntimeError(f"the expected failure on {platform.system()} names no check: {name}")
+        for check in named:
+            if not check.expected_failure:
+                cmp.expect_failure(check, f"on {platform.system()} only: {reason}")
 
     record_file = arguments.out / "run" / "record.json"
     if not record_file.exists():  # the validation stopped before its runs (a missing input): record what is known

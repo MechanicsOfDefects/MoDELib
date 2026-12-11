@@ -61,3 +61,10 @@ findings:
   - "eq:Zsk, eq:KL: Z0 and Z_N of 2i and 3i are taken as those of i (not stated in the manuscript)."
   - "eq:lognormal: the degenerate cases (empty family, Delta < 1 with eps = 0, the monodisperse gate, the underflow of
     c^2 below 1e-308) are choices of the code the manuscript does not state."
+
+# Checks that miss by round-off on one platform only, measured there (the author's decision of 2026-12-10:
+# agreement with the published results is enough). Applied by validate_pr.py on that platform alone, by the
+# check's exact name; strict there, held everywhere else.
+expected_failures_by_platform:
+  Linux:
+    "gate vs AIMMS": "Python's math and the kernels' std::exp and std::log come from glibc's libm on Linux, which differs from the Windows and macOS libraries the bundle and the tolerances were made on by one ulp in some values; measured on WSL Ubuntu (GCC, -ffp-contract=off): max |M-A| / tolerance = 2 over 20880 values, where the tolerance is AIMMS's own one-ulp change. Every V1 check passes."

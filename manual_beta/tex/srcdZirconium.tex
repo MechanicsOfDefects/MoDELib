@@ -220,4 +220,28 @@ Option & Variable & Holds\\
 
 A march already made is reused only when its case block is the one the validation would write, so a report made with
 a reused march states the folder it came from. The reports attached to the pull requests were made on Windows (AMD64,
-24 threads, MSVC); the quick levels were also run on Linux (WSL Ubuntu).
+24 threads, MSVC).
+
+The quick levels were also run on Linux (WSL Ubuntu, GCC, \code{-march=native}, the SRCD module with
+\code{-ffp-contract=off}). Every V1 check passes there. Twelve checks of PRs 3 to 6 miss by round-off, because Python's
+\code{math} and the kernels' \code{std::exp} and \code{std::log} come from glibc's libm, which differs by one ulp in some
+values from the libraries the bundles and tolerances were made with. Two kinds of check miss:
+\begin{itemize}
+\item the request hashes of PRs 4 and 5 (in PR 5, 13 of 29\,120 values differ, by at most $6.7\times10^{-16}$ relative);
+\item the kernels' comparisons in PRs 3 and 5, at 2 and 3.3 times AIMMS's one-ulp tolerance, and PR 6's mean-field
+trajectories, which CVODE's adaptive steps carry to at most $1.3\times10^{-4}$ relative.
+\end{itemize}
+By the decision that agreement with the published results is enough, these are strict expected failures on Linux only
+(\code{expected_failures_by_platform} in the case files, each with its measured value); every other platform holds them.
+
+Two notes for Linux:
+\begin{itemize}
+\item PR 7 needs Gmsh's Python module, version 4.15.2, with its system libraries (\code{libGLU}, \code{libXft},
+\code{libOpenGL}).
+\item Run the SRCD tests one at a time (\lstinline{ctest --test-dir build -L srcd -LE long -j 1}): beside the other tests on many
+threads, PR 9's march exceeds its 3600~s limit, while alone it passes in 704~s.
+\end{itemize}
+
+MoDELib's own \code{spatialCDtest} times out after 1650~s on Linux both with and without the SRCD module. The other
+non-SRCD tests that fail on Linux (\code{polycrystalEnclosedBoundary}, \code{polycrystalClosedBoundary}, and some under
+load) fail the same way on the base branch \code{ghoniem_zr}.
