@@ -1,0 +1,85 @@
+# PR 12: the polycrystal (migration plan, PR 12: sec:results-polycrystal, fig:pc-mesh, fig:pc-cut-ci, fig:pc-cut-a,
+# fig:pc-gb-1, fig:pc-gb-2, fig:pc-sizedist, fig:pc-loops). The manuscript is Zr_SRCD_v7.tex at Overleaf commit 915565e.
+#
+# MoDELib side: SRCDMarch with `rotations` (the diffusion tensors and the loops' frames rotated per grain from the mesh
+# record's crystal-to-sample rotations, D_grain = R D R^T), every grain boundary absorbing (SRCDMeshes.h), `layer` and
+# `profiles` (interior means and 40-bin profiles against the distance to the nearest grain boundary,
+# include/SRCD/SRCDSizeMeasures.h), and the kinds `measures` (eq:mixture) and `realize` (sec:loop-realization) of PRs 10
+# and 11. The numbers are formed by validate_pr.polycrystal_numbers with the arithmetic of AIMMS's
+# manuscript_results_figures.py and boundary_profiles.py; the figures by python/srcd/figures/polycrystal_figures.py.
+#
+# AIMMS's record: 20261202_171251_af2cef4_stage_m_harte_0p5um_16g_to30dpa (the migration plan's sec:mig-sources lists
+# it as not found; it was found on 9 December 2026 in the projects folder's zirconium/zircaloy_polycrystal_periodic
+# project). Made at af2cef4, a sibling of the pinned 908940e whose model folder differs by one mesh-generator key;
+# the exporter reads its 18 checkpoints (the run kept no states.npz) with the figure scripts' arithmetic.
+#
+# V1: the section's numbers (`printed` below), each read twice: from AIMMS's record (the reading of the text is held to
+#     what AIMMS computed) and, at the full level, from MoDELib's own run. The realized counts are checked on AIMMS's
+#     state at 30 dpa at both levels (the counts K = round(sum w_e) are deterministic) and on MoDELib's own at full.
+# V2: the interior means (43 entries) and the profiles (raw and clipped, 40 bins, 43 entries) per snapshot against AIMMS's
+#     record, to PR 9's measured tolerance per quantity (the migration plan's PR 12; the same list as PR 10's); eq:mixture
+#     at the four size doses; on AIMMS's 30 dpa state the loop counts per family exactly and the positions and radii by a
+#     two-sample Kolmogorov-Smirnov test at 5 % family-wise (Bonferroni over 16 tests).
+#
+# Levels: quick marches the polycrystal to its first snapshot (1e-6 dpa: the interior fraction, the first network
+# density, V2 at that dose) and realizes AIMMS's 30 dpa state; full marches to 30 dpa (AIMMS took 6.4 h on 20 threads)
+# with the states of the field and size doses, measures and realizes them and draws the seven figures. A full run may
+# reuse a march already made by this case's block (the environment variable below names its folder, holding case.txt,
+# march.txt and the states; the block must equal the case's but for the thread count, the mesh's folder and the
+# rotation file's path).
+pr: 12
+title: The polycrystal (rotated tensors, absorbing grain boundaries, the 16-grain periodic cell)
+manuscript_commit: 915565e
+bundle: pr12_polycrystal
+executable: tests/srcd/SRCDMarch
+parameter_file: Library/SRCD/Zircaloy2_Harte_573K.txt
+mesh_scale_m: 1.0e-09
+meshes_environment: SRCD_REPORTED_MESHES
+reuse_environment: SRCD_PR12_RUN
+aimms_state_environment: SRCD_PR12_AIMMS_STATE
+threads: 0
+mesh: polycrystal_grown_16g_L500nm_t1_ratio8_f5nm_f10nm_l4_far50_d33_k2_seed0_periodic_plateau_saturation
+layer_nm: 50
+profile_bins: 40
+field_doses: [0.0001, 0.01, 1.0, 30.0]
+size_doses: [0.01, 0.1, 1.0, 30.0]
+seed: [20261107, 18]
+position_tolerance_m: 1.0e-15
+significance: 0.05
+printed: {interior_percent: '21', c_v 0.0001: '3.0e-6', c_v 1: '2.3e-6', c_v 30: '2.3e-6', c_i 0.0001: '1.3e-14', c_i 1: '1.1e-14',
+  c_i 30: '1.1e-14', rho_N first: 5.5e14, rho_N 0.01: 4.6e14, rho_N from 0.1: 5.2e14, interstitial prismatic loops: '555',
+  vacancy prismatic loops: '1212', faulted basal loops: '153', perfect basal expected: '0.3', a1 peak density: 3.0e21, a1 peak at: '5.6',
+  a1 peak over the bins beyond 50 nm: '5.0', a1 diameter at the boundary: '3', a1 interior diameter 30: '14.0', a1v interior diameter 1: '9.9',
+  cf diameter at the boundary: '6', cf bin at 43 nm: '43', cf diameter at 43 nm: '73', cf bin at 148 nm: '148', cf diameter at 148 nm: 1.3e2,
+  sfp first bin upper edge: '4', sfp density first bin: 7.1e20, sfp second bin: '5.6', sfp density second bin: 2.0e19, sfp mean of the bins beyond 50 nm: 2.1e18,
+  sfp density first bin 1: 6.8e20, a1 peak 0.01: '3', a1 peak 0.1: '11', a1 peak 1: '11', a1 peak 30: '11', a1v peak 0.1: '8',
+  a1v peak 1: '8', a1v peak 30: '8', cf peak 1: '52', cf peak 30: '52', cp peak 1: '72', cp peak 30: '72', cf interior diameter 30: '96',
+  cp interior diameter 30: '116'}
+v2_relative_tolerance:
+  means: [5.55e-08, 4.6e-08, 4.66e-08, 4.58e-08, 8.38e-07, 8.38e-07, 8.38e-07, 1.5e-07, 1.5e-07, 1.5e-07, 5.33e-06, 9.46e-16,
+    6.3e-07, 3.1e-07, 7.95e-07, 7.95e-07, 7.95e-07, 8.43e-07, 8.43e-07, 8.43e-07, 6.51e-06, 1.82e-15, 1.04e-06, 6.73e-07,
+    3.84e-06, 3.84e-06, 3.84e-06, 2.46e-06, 2.46e-06, 2.46e-06, 7.68e-06, 2.33e-15, 1.22e-05, 7.22e-06, 2.2e-08, 1.47e-14,
+    2.86e-07, 4.31e-08, 1.15e-14, 2.86e-07, 4.17e-08, 4.17e-05, 3.46e-05]
+expected_failures:
+  v2_interior_means: >-
+    Accepted by the author's decision of 2026-12-10: agreement with the published results is enough, and every printed value of sec:results-polycrystal is met (V1) but the four findings of the text. The interior means differ from AIMMS's record by at most 2.0e-6 relative (largest ratio to PR 9's tolerance
+    8.1, quantity 31, 5 of 43 above); Cause: round-off grows in the long march to 30 dpa, as in PR 10's 1500 nm cube, where AIMMS's own march differs between macOS and Windows by up to 8.0e-7 relative in the same pattern; AIMMS's polycrystal record was made on macOS arm64. 
+  v2_profiles: >-
+    Accepted by the author's decision of 2026-12-10: agreement with the published results is enough, and every printed value of sec:results-polycrystal is met (V1) but the four findings of the text. The profiles differ from AIMMS's record at most 52.6 times PR 9's tolerance (quantity 11, 13 of 43 above),
+    taken bin by bin against each bin's largest value; Cause: round-off grows in the long march to 30 dpa, as in PR 10's 1500 nm cube, where AIMMS's own march differs between macOS and Windows by up to 8.0e-7 relative in the same pattern; AIMMS's polycrystal record was made on macOS arm64. 
+  "AIMMS's record_rho_N 0.01": "AIMMS's record gives 4.5497e14 at 1e-2 dpa (interior mean, d > 50 nm), which rounds to 4.5e14; the text's 4.6e14 is 4.55 rounded a second time. A finding for the author."
+  "AIMMS's record_rho_N from 0.1": "AIMMS's record gives 5.133e14 to 5.1452e14 from 0.1 dpa (interior mean), which rounds to 5.1e14; the text's 5.2e14 matches no reading (the whole cell is 5.36e14). A finding for the author."
+  "AIMMS's record_perfect basal expected": "AIMMS's realization gives an expected perfect basal count of 0.3838 in the cell (0.0623 in the interior); the text's 0.3 truncates it. A finding for the author."
+  "AIMMS's record_cf interior diameter 30": "AIMMS's record gives 96.93 nm (96.6 to 97.9 nm from 0.1 dpa); the text's 96 truncates it. A finding for the author."
+  "MoDELib_rho_N 0.01": "AIMMS's record gives 4.5497e14 at 1e-2 dpa (interior mean, d > 50 nm), which rounds to 4.5e14; the text's 4.6e14 is 4.55 rounded a second time. A finding for the author."
+  "MoDELib_rho_N from 0.1": "AIMMS's record gives 5.133e14 to 5.1452e14 from 0.1 dpa (interior mean), which rounds to 5.1e14; the text's 5.2e14 matches no reading (the whole cell is 5.36e14). A finding for the author."
+  "MoDELib_perfect basal expected": "AIMMS's realization gives an expected perfect basal count of 0.3838 in the cell (0.0623 in the interior); the text's 0.3 truncates it. A finding for the author."
+  "perfect basal expected": "MoDELib's realization on AIMMS's 30 dpa state gives an expected perfect basal count of 0.3838 in the cell, as AIMMS's does; the text's 0.3 truncates it. A finding for the author."
+  "MoDELib_cf interior diameter 30": "AIMMS's record gives 96.93 nm (96.6 to 97.9 nm from 0.1 dpa); the text's 96 truncates it. A finding for the author."
+findings:
+  - "rho_N 0.01: AIMMS's record gives 4.5497e14 at 1e-2 dpa (interior mean, d > 50 nm), which rounds to 4.5e14; the text's 4.6e14 is 4.55 rounded a second time. A finding for the author."
+  - "rho_N from 0.1: AIMMS's record gives 5.133e14 to 5.1452e14 from 0.1 dpa (interior mean), which rounds to 5.1e14; the text's 5.2e14 matches no reading (the whole cell is 5.36e14). A finding for the author."
+  - "perfect basal expected: AIMMS's realization gives an expected perfect basal count of 0.3838 in the cell (0.0623 in the interior); the text's 0.3 truncates it. A finding for the author."
+  - "cf interior diameter 30: AIMMS's record gives 96.93 nm (96.6 to 97.9 nm from 0.1 dpa); the text's 96 truncates it. A finding for the author."
+  - "Two readings of the text are not the interior volume mean: the a-loop peak is 5.0 times, and the pyramids 2.1e18 m^-3, the unweighted mean of the profile bins beyond 50 nm (the drawn curve), 4.97 and 2.10e18; the interior volume means give 4.50 and 2.34e18. The vacancy a-loop interior diameter 9.9 nm is the value at 1 dpa (9.9495; 9.9501 at 30 dpa)."
+  - "The two-sample tests of the loops are held at 5 % family-wise (Bonferroni over 16 tests), as in PR 11, whose finding explains why: AIMMS's realization is one draw."

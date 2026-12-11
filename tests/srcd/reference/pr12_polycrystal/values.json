@@ -1,0 +1,364 @@
+{
+ "commit": "af2cef48f6ebc1bb2c976d64b3ff0ea5a42b2924",
+ "configuration": {
+  "FAST_STEP": {
+   "coarse_reuse": "per_solve",
+   "coarse_solver": null,
+   "floor": 1e-20,
+   "forcing_factor": 0.001,
+   "forcing_first": 1e-06,
+   "forcing_floor": 1e-12,
+   "gmres_tolerance_rule": "forcing",
+   "gmres_vector_arithmetic": "threaded",
+   "linear_solver": "two_level_gmres",
+   "quadrature": "four_point",
+   "tolerance": 1e-05
+  },
+  "MARCH": {
+   "deduplication": "within_tolerance",
+   "deduplication_tolerance": 1e-08,
+   "execution_space": null,
+   "failed_node_limit": 0,
+   "machine_load_note": "Stage M Harte Zircaloy-2, polycrystal",
+   "n_fast": 1,
+   "n_sub": 2,
+   "neighbor_averaging": 0.1,
+   "slow_step_backend": "cvode_host",
+   "slow_step_budget": 20000,
+   "slow_step_device_budget": 2000,
+   "start": "warm",
+   "threads": 20
+  },
+  "MESH": {
+   "crystal": null,
+   "faces": "dirichlet",
+   "generator": {
+    "boundary_layer_nm": 33.0,
+    "box_edge_nm": 500.0,
+    "element_size_nm": 10.0,
+    "far_size_nm": 50.0,
+    "grading": "plateau_saturation",
+    "grain_source": "grown",
+    "grains": 16,
+    "lambda_multiple": 2.0,
+    "layer_elements": 4,
+    "orientation_distribution": "uniform",
+    "orientation_seed": 0,
+    "outer_faces": "periodic"
+   },
+   "library": "zircaloy/cube_200nm",
+   "scale_nm": null
+  },
+  "SOLVER": {
+   "atol": 1e-20,
+   "jacobian": "kernel",
+   "max_steps": 500000,
+   "rtol": 1e-06
+  }
+ },
+ "elements": 887882,
+ "entry_names": [
+  "c_v",
+  "c_i",
+  "c_2i",
+  "c_3i",
+  "n_a1",
+  "n_a2",
+  "n_a3",
+  "n_a1v",
+  "n_a2v",
+  "n_a3v",
+  "n_sfp",
+  "n_sfbp",
+  "n_cf",
+  "n_cp",
+  "c_a1",
+  "c_a2",
+  "c_a3",
+  "c_a1v",
+  "c_a2v",
+  "c_a3v",
+  "c_sfp",
+  "c_sfbp",
+  "c_cf",
+  "c_cp",
+  "q_a1",
+  "q_a2",
+  "q_a3",
+  "q_a1v",
+  "q_a2v",
+  "q_a3v",
+  "q_sfp",
+  "q_sfbp",
+  "q_cf",
+  "q_cp",
+  "rho_N",
+  "production_v",
+  "recombination_v",
+  "sink_v",
+  "production_i",
+  "recombination_i",
+  "sink_i",
+  "boundary_loops_v",
+  "boundary_loops_i"
+ ],
+ "exception": "the polycrystal of sec:results-polycrystal, made at af2cef4, a sibling of 908940e: between the two the model's folder differs by one key of march_driver.CRYSTAL_PARAMETERS (growth_factor, a mesh generator's option this run does not use) and the deleted study that launched it; only its record is read",
+ "family_floor": 1e-100,
+ "fast_steps": 37,
+ "field_doses": [
+  0.0001,
+  0.01,
+  1.0,
+  30.0
+ ],
+ "interior_fraction": 0.2121986840423536,
+ "lambda": {
+  "a1": 1.51421708430022e-10,
+  "a1v": 1.51421708430022e-10,
+  "a2": 1.51421708430022e-10,
+  "a2v": 1.51421708430022e-10,
+  "a3": 1.51421708430022e-10,
+  "a3v": 1.51421708430022e-10,
+  "cf": 1.696921419466801e-10,
+  "cp": 1.199904642845677e-10,
+  "sfbp": 3.2320000000000003e-10,
+  "sfp": 4.570738233589844e-10
+ },
+ "layer_nm": 50.0,
+ "loops": {
+  "checkpoint": "checkpoint_00018.arrows",
+  "checkpoint_sha256": "e4ae18e27a810250995bfe1549ca526d8cba7e7c5df6372621ffe1a152f57655",
+  "families": {
+   "a1": {
+    "clipped_negative": 0.0372639344200536,
+    "count": 185,
+    "density_m3": 1.4799999999999992e+21,
+    "expected_count": 185.21247634874112,
+    "expected_interior_count": 17.821046773481307,
+    "interior_count": 20,
+    "mean_diameter_nm": 10.360821834217138,
+    "mixture_mean_diameter_nm": 10.335939332940352,
+    "size_scale": 0.9836440290690528,
+    "stored_defects": 280784.1799648327,
+    "volume_integral": 185.1752124143212,
+    "volume_mean_density_m3": 1.481401699314569e+21,
+    "volume_mean_diameter_nm": 11.49486129410147,
+    "volume_stored_defects": 266780.47820492764
+   },
+   "a1v": {
+    "clipped_negative": 0.006051383936892307,
+    "count": 404,
+    "density_m3": 3.2319999999999984e+21,
+    "expected_count": 404.27793217743886,
+    "expected_interior_count": 35.223726785867186,
+    "interior_count": 47,
+    "mean_diameter_nm": 6.8612614266806355,
+    "mixture_mean_diameter_nm": 6.923382577343494,
+    "size_scale": 1.0277777036126978,
+    "stored_defects": 262118.06876710494,
+    "volume_integral": 404.27188079350157,
+    "volume_mean_density_m3": 3.234175046348011e+21,
+    "volume_mean_diameter_nm": 7.699609200549525,
+    "volume_stored_defects": 261321.18897991243
+   },
+   "a2": {
+    "clipped_negative": 0.0372639344200536,
+    "count": 185,
+    "density_m3": 1.4799999999999992e+21,
+    "expected_count": 185.21247634874112,
+    "expected_interior_count": 17.821046773481307,
+    "interior_count": 25,
+    "mean_diameter_nm": 9.998555820030047,
+    "mixture_mean_diameter_nm": 10.335939332940354,
+    "size_scale": 1.0123787871381522,
+    "stored_defects": 254418.46514652247,
+    "volume_integral": 185.17521241432118,
+    "volume_mean_density_m3": 1.4814016993145688e+21,
+    "volume_mean_diameter_nm": 11.49486129410147,
+    "volume_stored_defects": 266780.47820492764
+   },
+   "a2v": {
+    "clipped_negative": 0.006051383936835464,
+    "count": 404,
+    "density_m3": 3.2319999999999984e+21,
+    "expected_count": 404.27793217743886,
+    "expected_interior_count": 35.223726785867186,
+    "interior_count": 32,
+    "mean_diameter_nm": 6.892825160231812,
+    "mixture_mean_diameter_nm": 6.923382577343494,
+    "size_scale": 1.0248734918177276,
+    "stored_defects": 266470.02544609207,
+    "volume_integral": 404.2718807935015,
+    "volume_mean_density_m3": 3.2341750463480107e+21,
+    "volume_mean_diameter_nm": 7.699609200549525,
+    "volume_stored_defects": 261321.1889799124
+   },
+   "a3": {
+    "clipped_negative": 0.0372639344200536,
+    "count": 185,
+    "density_m3": 1.4799999999999992e+21,
+    "expected_count": 185.21247634874112,
+    "expected_interior_count": 17.821046773481307,
+    "interior_count": 25,
+    "mean_diameter_nm": 10.126990146683035,
+    "mixture_mean_diameter_nm": 10.335939332940354,
+    "size_scale": 1.0232568328217078,
+    "stored_defects": 256975.36234304175,
+    "volume_integral": 185.17521241432118,
+    "volume_mean_density_m3": 1.4814016993145688e+21,
+    "volume_mean_diameter_nm": 11.49486129410147,
+    "volume_stored_defects": 266780.47820492764
+   },
+   "a3v": {
+    "clipped_negative": 0.006051383936835464,
+    "count": 404,
+    "density_m3": 3.2319999999999984e+21,
+    "expected_count": 404.27793217743886,
+    "expected_interior_count": 35.223726785867186,
+    "interior_count": 29,
+    "mean_diameter_nm": 6.87976044361061,
+    "mixture_mean_diameter_nm": 6.923382577343496,
+    "size_scale": 1.02431094474869,
+    "stored_defects": 263959.0297000945,
+    "volume_integral": 404.2718807935015,
+    "volume_mean_density_m3": 3.2341750463480107e+21,
+    "volume_mean_diameter_nm": 7.699609200549523,
+    "volume_stored_defects": 261321.1889799124
+   },
+   "cf": {
+    "clipped_negative": 0.39602132493206454,
+    "count": 153,
+    "density_m3": 1.2239999999999995e+21,
+    "expected_count": 153.17100834476793,
+    "expected_interior_count": 18.995840918731474,
+    "interior_count": 9,
+    "mean_diameter_nm": 41.201683854671586,
+    "mixture_mean_diameter_nm": 39.34426411179812,
+    "size_scale": 1.2711850792038972,
+    "stored_defects": 4394946.491297979,
+    "volume_integral": 152.7749870198359,
+    "volume_mean_density_m3": 1.2221998961586867e+21,
+    "volume_mean_diameter_nm": 53.18610407883432,
+    "volume_stored_defects": 3752020.12481258
+   },
+   "cp": {
+    "clipped_negative": 0.000922249681300169,
+    "count": 0,
+    "density_m3": 0.0,
+    "expected_count": 0.3838142311493335,
+    "expected_interior_count": 0.06229634520913951,
+    "interior_count": 0,
+    "mean_diameter_nm": 0.0,
+    "mixture_mean_diameter_nm": 50.993764981134646,
+    "size_scale": 1.0,
+    "stored_defects": 0.0,
+    "volume_integral": 0.38289198146803266,
+    "volume_mean_density_m3": 3.06313585174426e+18,
+    "volume_mean_diameter_nm": 67.67007732968462,
+    "volume_stored_defects": 30445.012598848258
+   }
+  },
+  "index": 18,
+  "seed": 20261107
+ },
+ "made_on": {
+  "machine": "AMD64",
+  "system": "Windows"
+ },
+ "mixtures": {
+  "0.01/a1": 3.039120286730538e+20,
+  "0.01/a1v": 2.9977491384486914e+20,
+  "0.01/cf": 2.2970246095403598e+20,
+  "0.01/cp": 2.307994989798994e+17,
+  "0.1/a1": 6.75423620279478e+20,
+  "0.1/a1v": 1.0813863535996404e+21,
+  "0.1/cf": 6.725115441975841e+20,
+  "0.1/cp": 1.9620596581414008e+18,
+  "1/a1": 6.718760801739992e+20,
+  "1/a1v": 1.3280363846802919e+21,
+  "1/cf": 7.161052673429986e+20,
+  "1/cp": 2.3481583466853857e+18,
+  "30/a1": 6.718626688532837e+20,
+  "30/a1v": 1.3279526947051838e+21,
+  "30/cf": 7.16153014971196e+20,
+  "30/cp": 2.348604393671188e+18
+ },
+ "mobile_index": {
+  "i": 1,
+  "v": 0
+ },
+ "moment_index": {
+  "a1": {
+   "c": 14,
+   "n": 4
+  },
+  "a1v": {
+   "c": 17,
+   "n": 7
+  },
+  "a2": {
+   "c": 15,
+   "n": 5
+  },
+  "a2v": {
+   "c": 18,
+   "n": 8
+  },
+  "a3": {
+   "c": 16,
+   "n": 6
+  },
+  "a3v": {
+   "c": 19,
+   "n": 9
+  },
+  "cf": {
+   "c": 22,
+   "n": 12
+  },
+  "cp": {
+   "c": 23,
+   "n": 13
+  },
+  "sfbp": {
+   "c": 21,
+   "n": 11
+  },
+  "sfp": {
+   "c": 20,
+   "n": 10
+  }
+ },
+ "n_sub": 2,
+ "nodes": 1240918,
+ "omega": 2.3280779016291356e-29,
+ "peak_rss_bytes": 10374443008,
+ "profile_bins": 40,
+ "pyramid_families": [
+  "sfp",
+  "sfbp"
+ ],
+ "rho_N_index": 34,
+ "run": "20261202_171251_af2cef4_stage_m_harte_0p5um_16g_to30dpa",
+ "size_doses": [
+  0.01,
+  0.1,
+  1.0,
+  30.0
+ ],
+ "slow_steps": 36,
+ "smallest_size": {
+  "a1": 4.0,
+  "a1v": 2.0,
+  "a2": 4.0,
+  "a2v": 2.0,
+  "a3": 4.0,
+  "a3v": 2.0,
+  "cf": 210.21614292785512,
+  "cp": 2.0,
+  "sfbp": 2.0,
+  "sfp": 2.0
+ },
+ "threads": 20,
+ "wall_s": 23122.165641899992
+}

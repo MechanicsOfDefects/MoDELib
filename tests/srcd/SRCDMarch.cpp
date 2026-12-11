@@ -4,9 +4,10 @@
  * GNU General Public License (GPL) v2 <http://www.gnu.org/licenses/>.
  */
 
-// SRCD PRs 9 to 11, the march (manuscript sec:split, sec:slow, sec:S-average; include/SRCD/SRCDMarch.h), the size
+// SRCD PRs 9 to 12, the march (manuscript sec:split, sec:slow, sec:S-average; include/SRCD/SRCDMarch.h), the size
 // study's measures (sec:results-single-crystal, eq:mixture; include/SRCD/SRCDSizeMeasures.h), the loop realization
-// (sec:loop-realization; include/SRCD/SRCDLoopRealization.h), for python/srcd/validation/validate_pr.py.
+// (sec:loop-realization; include/SRCD/SRCDLoopRealization.h) and the polycrystal's rotated tensors
+// (sec:results-polycrystal), for python/srcd/validation/validate_pr.py.
 //
 // Usage: SRCDMarch PARAMETER_FILE CASE_FILE OUTPUT_PREFIX
 //
@@ -34,6 +35,9 @@
 //   states D1 D2 ...                    the snapshot doses whose nodal states are written (optional)
 //   layer NM                            the interior's delta (d_A > delta): `interior_means` per snapshot (optional)
 //   profiles BINS                       the boundary profiles in BINS bins of d_A per snapshot (optional)
+//   rotations PATH                      per region its crystal-to-sample rotation (lines `REGION r11 ... r33`; a
+//                                       polycrystal's grains: the diffusion tensors rotated, D = R D_c R^T)
+//   distance_check no                   skip the brute-force check of the face-distance index (PR 9 holds it)
 //   nodes yes                           the node dump OUTPUT_PREFIX_NAME.nodes (two uint64 of topology, three float64)
 //   inputs PATH ...                     kind measures: one written state per snapshot; kind realize: the one state
 //   shells E0 E1 ...                    kind measures: the shells' edges [nm] of the distance to the absorbing faces
@@ -116,8 +120,10 @@ namespace
         std::vector<double> shells, mixtures;      // kind measures: shell edges [nm]; the doses of eq:mixture
         std::uint32_t seed=20261125, seedSnapshot=0;   // kind realize: the generator's seed and snapshot index
         bool writeNodes=false;
+        bool distanceCheck=true;            // `distance_check no`: skip the brute-force check of the face-distance index
         bool hasLayer=false;                       // a `layer` line: the march writes interior_means per snapshot
         int profileBins=0;                         // `profiles BINS`: the march and measures write the profiles
+        std::string rotations;                     // `rotations PATH`: C2G per region (a polycrystal's grains)
         std::string line;   // the controls, for the checkpoints' identity (not the snapshots: a resumed run may go on to other doses)
     };
 
@@ -169,10 +175,12 @@ namespace
             else if(key=="snapshots") r->snapshots=numbers(ss);
             else if(key=="states") r->states=numbers(ss);
             else if(key=="checkpoints") { std::string w; ss>>w; r->checkpoints=w=="yes"; }
+            else if(key=="distance_check") { std::string w; ss>>w; r->distanceCheck=w!="no"; }
             else if(key=="resume") ss>>r->resume;
             else if(key=="inputs") { std::string w; while(ss>>w) r->inputs.push_back(w); ss.clear(); }
             else if(key=="layer") { ss>>r->layer; r->hasLayer=true; }
             else if(key=="profiles") ss>>r->profileBins;
+            else if(key=="rotations") ss>>r->rotations;
             else if(key=="shells") r->shells=numbers(ss);
             else if(key=="mixtures") r->mixtures=numbers(ss);
             else if(key=="seed") ss>>r->seed>>r->seedSnapshot;
@@ -297,6 +305,25 @@ namespace
         }
     }
 
+    //! `rotations PATH`: lines `REGION r11 r12 r13 r21 ... r33`, C2G of each grain (D_grain = R D R^T).
+    std::map<int,Eigen::Matrix3d> readRotations(const std::string& path)
+    {
+        std::map<int,Eigen::Matrix3d> R;
+        if(path.empty()) return R;
+        std::ifstream in(path);
+        if(!in) throw std::runtime_error("cannot read the rotations "+path);
+        int region;
+        while(in>>region)
+        {
+            Eigen::Matrix3d m;
+            for(int i=0;i<3;++i) for(int j=0;j<3;++j) if(!(in>>m(i,j))) throw std::runtime_error(path+": a short line");
+            if((m*m.transpose()-Eigen::Matrix3d::Identity()).cwiseAbs().maxCoeff()>1e-12 || m.determinant()<0.0)
+                throw std::runtime_error(path+": region "+std::to_string(region)+" is not a rotation");
+            R[region]=m;
+        }
+        return R;
+    }
+
     void regionLine(std::ostream& out,const std::string& tag,const SRCDSizeMeasures::Region& r)
     {
         out<<tag<<" "<<number(r.volumeFraction)<<" "<<r.nodes<<list(r.visible)<<"\n";
@@ -384,7 +411,8 @@ namespace
         const std::vector<SRCDMarch::Row> y(readState(run.inputs[0],problem));
         std::map<int,SRCDLoopRealization::FamilyStatistics> stats;
         const std::vector<SRCDLoopRealization::Loop> loops(SRCDLoopRealization::realize(problem,y,march.nodeWeights(),inputs,
-                                                                                        run.seed,run.seedSnapshot,stats));
+                                                                                        run.seed,run.seedSnapshot,stats,
+                                                                                        readRotations(run.rotations)));
         out<<"seed "<<run.seed<<" "<<run.seedSnapshot<<"\n";
         for(const auto& pair : stats)
         {
@@ -513,7 +541,8 @@ int main(int argc,char** argv)
                 cond.displacementRate=run.G;
                 const std::array<double,4> fixedValues(SRCDMobileReaction::dirichletValues(inputs,cond,opt));
                 const std::array<double,4> production(SRCDMobileReaction::production(inputs,cond,opt));
-                SRCDReactionDiffusion problem(mesh,run.scale,SRCDMobileReaction::tensors(inputs,run.T),{},
+                const std::map<int,Eigen::Matrix3d> rotations(readRotations(run.rotations));
+                SRCDReactionDiffusion problem(mesh,run.scale,SRCDMobileReaction::tensors(inputs,run.T),rotations,
                                               std::vector<double>(production.begin(),production.end()),absorbing,
                                               [&](const int& s,const Eigen::Vector3d&){ return fixedValues[s]; });
                 std::vector<SRCDMarch::Row> state(problem.nodeCount,pristine);
@@ -556,7 +585,7 @@ int main(int argc,char** argv)
                     out<<"end\n";
                     continue;
                 }
-                if(!problem.absorbingFaces.empty())
+                if(!problem.absorbingFaces.empty() && run.distanceCheck)
                 {   // the face-distance index (copied from AIMMS) against the loop over every absorbing triangle
                     std::vector<std::array<double,3>> x(problem.nodeCount);
                     for(int i=0;i<problem.nodeCount;++i) for(int k=0;k<3;++k) x[i][k]=problem.nodePosition[i](k);
