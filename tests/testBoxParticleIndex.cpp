@@ -84,7 +84,7 @@ template<int dim> void check()
     {
         for(auto j=offsets(leaf);j<offsets(leaf+1);++j)
         {
-            Kokkos::atomic_increment(&visits(permutation(j)));
+            Kokkos::atomic_add(&visits(permutation(j)), 1);
         }
     });
     auto hostVisits=Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(),visits);

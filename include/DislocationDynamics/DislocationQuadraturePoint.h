@@ -23,6 +23,7 @@
 #include <CatmullRomSplineSegment.h>
 #include <ClusterDynamics/ClusterDynamicsParameters.h>
 #include <InclusionMicrostructure.h>
+#include <DispersedObstacles.h>
 
 //#include <DislocationSegment.h>
 
@@ -31,7 +32,6 @@ namespace model
 
     template <int dim>
     class DislocationSegment;
-
 
     template<int dim>
     struct DislocationQuadraturePoint
@@ -78,7 +78,11 @@ namespace model
         Eigen::Matrix<double,1,ClusterDynamicsParameters<dim>::mSize> cCD;
         Eigen::Matrix<double,1,ClusterDynamicsParameters<dim>::mSize> cDD;
 
-        
+        std::vector<const DispersedObstacleBase<dim>*> nearbyObstacles;
+
+        double obstacleDensity;   // N(r) = sum_i W_cgL(|P_i-r|), units 1/b^3
+        size_t obstacleCount;     // obstacles inside the support |P_i-r| < cgL
+
         DislocationQuadraturePoint(const LinkType& parentSegment,
                                    const int& q,const int& qOrder,
                                    const MatrixNcoeff& SFCH,
@@ -99,10 +103,21 @@ namespace model
                                            const int& inclusionID
                                            );
         
- 
         void updateForcesAndVelocities(const LinkType& parentSegment,const bool& isClimbStep);
         MatrixDim forceToStress(const VectorDim& force,const VectorDim& unitTangent,const LinkType& parentSegment) const;
         
+        void updateNearbyObstacles(const LinkType& parentSegment,const VectorDim& glideForce);
+
+        double localDensity(const LinkType& parentSegment) const;
+
+        static MatrixDim obstacleBackstressTensor(const MatrixDim& S,
+                                                  const VectorDim& b,
+                                                  const VectorDim& n,
+                                                  const double& tauObs);
+
+        MatrixDim obstacleBackstress(const LinkType& parentSegment,
+                                     const MatrixDim& S) const;
+
     };
     
     template<int dim>

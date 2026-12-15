@@ -67,6 +67,7 @@
 #include <DefectiveCrystal/MicrostructureBase.h>
 #include <DefectiveCrystal/MicrostructureContainer.h>
 #include <InclusionMicrostructure.h>
+#include <DispersedObstacles.h>
 
 #ifndef NDEBUG
 #define VerboseDislocationNetwork(N,x) if(verboseDislocationNetwork>=N){std::cout<<x;}
@@ -126,6 +127,7 @@ namespace model
         
         static std::set<int> getSubCyclingSet(const std::vector<int> &inpVector);
         std::shared_ptr<InclusionMicrostructure<dim>> _inclusions;
+        std::shared_ptr<DispersedObstacles<dim>> _dispersedObstacles;
 
     public:
 
@@ -205,6 +207,7 @@ namespace model
         std::vector<std::tuple<double,double,double,double>> networkLengthPerSlipSystem() const;
         bool isClimbStep() const;
         const std::shared_ptr<InclusionMicrostructure<dim>>&  inclusions() const;
+        const std::shared_ptr<DispersedObstacles<dim>>&  dispersedObstacles() const;
 
     };
     

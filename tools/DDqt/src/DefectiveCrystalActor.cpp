@@ -44,6 +44,7 @@ namespace model
         /* init */,segments(new NetworkLinkActor(renWin,ren,defectiveCrystal))
         /* init */,loops(new NetworkLoopActor(renWin,ren,defectiveCrystal))
         /* init */,inclusions(new InclusionActor(renWin,ren,defectiveCrystal))
+        /* init */,obstacles(new DispersedObstacleActor(renWin,ren,{ddBase.simulationParameters.traitsIO.configFolder,ddBase.simulationParameters.traitsIO.auxFolder}))
 //        /* init */,glidePlanes(new GlidePlaneActor(renWin,ren,ddBase.poly,ddBase.simulationParameters.traitsIO))
         /* init */,glidePlanes(new GlidePlaneActor(renWin,ren,defectiveCrystal))
         /* init */,quadrature(new QuadratureActor(renWin,ren,ddBase.poly,ddBase.simulationParameters.traitsIO))
@@ -90,6 +91,7 @@ namespace model
             tabWidget->addTab(segments, tr(std::string("Segments").c_str()));
             tabWidget->addTab(loops, tr(std::string("Loops").c_str()));
             tabWidget->addTab(inclusions, tr(std::string("Inclusions").c_str()));
+            tabWidget->addTab(obstacles, tr("Obstacles"));
             tabWidget->addTab(glidePlanes, tr(std::string("GlidePlanes").c_str()));
             tabWidget->addTab(quadrature, tr(std::string("Quadrature").c_str()));
             tabWidget->addTab(chartActor, tr(std::string("Chart").c_str()));
@@ -356,6 +358,7 @@ namespace model
             segments->updateConfiguration(nodes->nodePolyData, slipSystemTab->slipSystemColorMap);
             loops->updateConfiguration(slipSystemTab->slipSystemColorMap);
             inclusions->updateConfiguration();
+            obstacles->updateConfiguration(frameID);
             surfaceMesh->updateConfiguration();
             boxes->updateConfiguration();
             glidePlanes->updateConfiguration();

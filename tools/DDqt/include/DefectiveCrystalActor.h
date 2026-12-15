@@ -36,6 +36,7 @@
 #include <NetworkLinkActor.h>
 #include <NetworkLoopActor.h>
 #include <InclusionActor.h>
+#include <DispersedObstacleActor.h>
 #include <GlidePlaneActor.h>
 #include <QuadratureActor.h>
 #include <ChartActor.h>
@@ -65,6 +66,7 @@ namespace model
         NetworkLinkActor* segments;
         NetworkLoopActor* loops;
         InclusionActor* inclusions;
+        DispersedObstacleActor* obstacles;
         GlidePlaneActor* glidePlanes;
         QuadratureActor* quadrature;
         ChartActor* chartActor;

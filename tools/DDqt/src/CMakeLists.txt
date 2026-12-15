@@ -15,6 +15,8 @@ target_sources(DDqtActors PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/NetworkLinkActor.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/../include/InclusionActor.h
 	${CMAKE_CURRENT_SOURCE_DIR}/InclusionActor.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/../include/DispersedObstacleActor.h
+	${CMAKE_CURRENT_SOURCE_DIR}/DispersedObstacleActor.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/../include/NetworkLoopActor.h
 	${CMAKE_CURRENT_SOURCE_DIR}/NetworkLoopActor.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/../include/GlidePlaneActor.h

@@ -52,7 +52,7 @@ namespace model
                 {
                     continue;
                 }
-                if(name!="dislocationdynamics" && name!="clusterdynamics" && name!="elasticdeformation" && name!="inclusionmicrostructure")
+                if(name!="dislocationdynamics" && name!="clusterdynamics" && name!="elasticdeformation" && name!="inclusionmicrostructure" && name!="dispersedobstacles")
                 {
                     throw std::runtime_error("Unknown physics '"+name+"'.");
                 }

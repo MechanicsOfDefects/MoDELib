@@ -106,6 +106,7 @@ std::set<int> DislocationNetwork<dim>::getSubCyclingSet(const std::vector<int> &
         glideSolver=DislocationGlideSolverFactory<dim>::getGlideSolver(*this,TextFileParser(ddBase.simulationParameters.traitsIO.inputFilesFolder+"/DD.txt").readString("glideSolverType",false));
         climbSolver=DislocationClimbSolverFactory<dim>::getClimbSolver(*this,TextFileParser(ddBase.simulationParameters.traitsIO.inputFilesFolder+"/DD.txt").readString("climbSolverType",false));
         _inclusions=this->microstructures.template getUniqueTypedMicrostructure<InclusionMicrostructure<dim>>();
+        _dispersedObstacles=this->microstructures.template getUniqueTypedMicrostructure<DispersedObstacles<dim>>();
         
         setConfiguration(configIO);
     }
@@ -553,6 +554,12 @@ std::set<int> DislocationNetwork<dim>::getSubCyclingSet(const std::vector<int> &
     const std::shared_ptr<InclusionMicrostructure<dim>>& DislocationNetwork<dim>::inclusions() const
     {
         return _inclusions;
+    }
+
+    template <int dim>
+    const std::shared_ptr<DispersedObstacles<dim>>& DislocationNetwork<dim>::dispersedObstacles() const
+    {
+        return _dispersedObstacles;
     }
 
     template <int dim>

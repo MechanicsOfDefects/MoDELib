@@ -14,6 +14,7 @@
 #include <QVTKOpenGLNativeWidget.h>
 #include <DDqtMainWindow.h>
 #include <DDqtControls.h>
+#include <DispersedObstacles.h>                  
 
 
 int main(int argc, char *argv[])
@@ -25,6 +26,7 @@ int main(int argc, char *argv[])
     QApplication a(argc, argv);
     model::controls::WheelGuard wheelGuard;
     a.installEventFilter(&wheelGuard);
+    model::DispersedObstacles<3>::seedObstacles=false; 
     model::DDqtMainWindow window;
     window.show();
     return a.exec();

@@ -20,6 +20,7 @@ namespace model
     template<int dim> struct ClusterDynamics;
     template<int dim> struct ElasticDeformation;
     template<int dim> struct InclusionMicrostructure;
+    template<int dim> struct DispersedObstacles;
 
     
     template <int _dim>
@@ -39,6 +40,7 @@ namespace model
         typedef DislocationNetwork<dim> DislocationNetworkType;
         typedef ClusterDynamics<dim> ClusterDynamicsType;
         typedef ElasticDeformation<dim> ElasticDeformationType;
+        typedef DispersedObstacles<dim> DispersedObstaclesType;
         
         DefectiveCrystal(DefectiveCrystalBase<_dim>& ddBase_in) ;
         using MicrostructureContainer<_dim>::initializeConfiguration;

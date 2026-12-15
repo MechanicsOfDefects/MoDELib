@@ -10,14 +10,33 @@
 #ifndef model_DislocationQuadraturePoint_cpp_
 #define model_DislocationQuadraturePoint_cpp_
 
+#include <cfloat>
+#include <cmath>
 #include <limits>
 #include <DislocationDynamics/DislocationDynamicsBase.h>
 #include <DislocationQuadraturePoint.h>
 #include <DislocationSegment.h>
 
-
 namespace model
 {
+    namespace
+    {
+        template<int dim>
+        Eigen::Matrix<double,dim,1> obstacleDisplacement(const DispersedObstaclesBase<dim>& obstacles,
+                                                         const Eigen::Matrix<double,dim,1>& P,
+                                                         const Eigen::Matrix<double,dim,1>& x)
+        {
+            const Eigen::Matrix<double,dim,1> dP0(P-x);
+            Eigen::Matrix<double,dim,1> dP(dP0);
+            const auto& B(obstacles.ddBase.periodicLatticeBasis);
+            const auto& R(obstacles.ddBase.periodicLatticeReciprocalBasis);
+            for(Eigen::Index k=0; k<B.cols(); ++k)
+            {
+                dP-=std::round(R.col(k).dot(dP0))*B.col(k);
+            }
+            return dP;
+        }
+    }
 
     template<int dim>
     DislocationQuadraturePoint<dim>::DislocationQuadraturePoint(const LinkType& parentSegment,
@@ -47,6 +66,9 @@ namespace model
     /* init */,slipVectors(std::make_pair(VectorDim::Zero(),VectorDim::Zero()))
     /* init */,cCD(Eigen::Matrix<double,1,ClusterDynamicsParameters<dim>::mSize>::Zero())
     /* init */,cDD(Eigen::Matrix<double,1,ClusterDynamicsParameters<dim>::mSize>::Zero())
+    /* init */,nearbyObstacles()
+    /* init */,obstacleDensity(0.0)
+    /* init */,obstacleCount(0)
     {
         if(parentSegment.network().inclusions())
         {
@@ -89,6 +111,9 @@ namespace model
     /* init */,slipVectors(std::make_pair(VectorDim::Zero(),VectorDim::Zero()))
     /* init */,cCD(Eigen::Matrix<double,1,ClusterDynamicsParameters<dim>::mSize>::Zero())
     /* init */,cDD(Eigen::Matrix<double,1,ClusterDynamicsParameters<dim>::mSize>::Zero())
+    /* init */,nearbyObstacles()
+    /* init */,obstacleDensity(0.0)
+    /* init */,obstacleCount(0)
     {
         
     }
@@ -117,10 +142,154 @@ namespace model
     /* init */,slipVectors(std::make_pair(VectorDim::Zero(),VectorDim::Zero()))
     /* init */,cCD(Eigen::Matrix<double,1,ClusterDynamicsParameters<dim>::mSize>::Zero())
     /* init */,cDD(Eigen::Matrix<double,1,ClusterDynamicsParameters<dim>::mSize>::Zero())
+    /* init */,nearbyObstacles()
+    /* init */,obstacleDensity(0.0)
+    /* init */,obstacleCount(0)
     {
         
     }
 
+    template<int dim>
+    void DislocationQuadraturePoint<dim>::updateNearbyObstacles(const LinkType& parentSegment,const VectorDim& glideForce)
+    {
+        nearbyObstacles.clear();
+        (void)glideForce; // unused by the isotropic kernel search
+        if(parentSegment.network().dispersedObstacles())
+        {
+            const auto& dispObs(*parentSegment.network().dispersedObstacles());
+            if(dispObs.cgL>FLT_EPSILON)
+            {
+                const double cgL2(dispObs.cgL*dispObs.cgL);
+                for(const auto& simplexObs : dispObs.obstacles())
+                {// obstacles are grouped by simplex: outer loop over simplices, inner over their obstacle vectors
+                    for(const auto& obstaclePtr : simplexObs.second)
+                    {
+                        if(obstacleDisplacement(dispObs,obstaclePtr->P,r).squaredNorm()<cgL2) // [ADDED periodic]
+                        {
+                            nearbyObstacles.push_back(obstaclePtr.get());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Coarse-grained local defect density: superposition of the kernel
+    // contributions of all obstacles in the support,
+    //   N(r) = sum_i W_cgL(|P_i-r|).
+    // W_cgL is normalized, so N is a number density in units of 1/b^3.
+    template<int dim>
+    double DislocationQuadraturePoint<dim>::localDensity(const LinkType& parentSegment) const
+    {
+        double N(0.0);
+        if(parentSegment.network().dispersedObstacles())
+        {
+            const auto& dispObs(*parentSegment.network().dispersedObstacles());
+            for(const auto& obstaclePtr : nearbyObstacles)
+            {
+                N+=dispObs.kernelW(obstacleDisplacement(dispObs,obstaclePtr->P,r).norm()); // [ADDED periodic]
+            }
+        }
+        return N;
+    }
+
+    // single-obstacle backstress tensor
+    //   tau          = bHat . S . n              (resolved shear stress)
+    //   tau_b        = -sign(tau) * min(tauObs,|tau|)
+    //   tau_b_tensor = tau_b * ( n * bHat^T + bHat * n^T )
+    template<int dim>
+    typename DislocationQuadraturePoint<dim>::MatrixDim DislocationQuadraturePoint<dim>::obstacleBackstressTensor(const MatrixDim& S,
+                                                                                                                  const VectorDim& b,
+                                                                                                                  const VectorDim& n,
+                                                                                                                  const double& tauObs)
+    {
+        const double bNorm(b.norm());
+        if(bNorm>FLT_EPSILON && tauObs>FLT_EPSILON)
+        {
+            const VectorDim bHat(b/bNorm);
+            const double tau(bHat.dot(S*n)); // scalar resolved shear stress tau = sigma : (bHat (x) n)
+            if(std::fabs(tau)>FLT_EPSILON)
+            {
+                const double sgnTau(tau>0.0? 1.0 : -1.0);
+                const double tauB(-sgnTau*std::min(tauObs,std::fabs(tau))); 
+                return tauB*(n*bHat.transpose() + bHat*n.transpose());
+            }
+        }
+        return MatrixDim::Zero();
+    }
+
+    template<int dim>
+    typename DislocationQuadraturePoint<dim>::MatrixDim DislocationQuadraturePoint<dim>::obstacleBackstress(const LinkType& parentSegment,
+                                                                                                            const MatrixDim& S) const
+    {
+        if(nearbyObstacles.size() && parentSegment.slipSystem() && parentSegment.network().dispersedObstacles())
+        {
+            const auto& dispObs(*parentSegment.network().dispersedObstacles());
+            if(dispObs.cgL>FLT_EPSILON)
+            {
+                const VectorDim& n(parentSegment.slipSystem()->unitNormal);
+                const VectorDim& b(parentSegment.burgers());
+
+                const double numberDensity(obstacleDensity); // coarse-grained LOCAL density, computed in updateForcesAndVelocities
+
+                double tauObs(0.0);
+
+                // Multi-species cascade. Stage k over S^(k):
+                //   N^(k)     = sum_j W_j                               (all species together)
+                //   tau_j^(k) = tau_c,0^{s_j}(N^(k)) * G_j              (strength of obstacle j, species s_j)
+                //   tau_c^(k) = sum_j W_j tau_j^(k) / N^(k)             (kernel-weighted mean)
+                // remove argmin_j tau_j^(k) (weakest depins first); tau_c = max_k tau_c^(k)
+                struct CascadeEntry
+                {
+                    double W;       // W_cgL(|P_j-r|), fixed during the cascade
+                    double G;       // G_j, fixed during the cascade
+                    size_t species; // index into speciesStrength
+                };
+                std::vector<const DispersedObstacleStrength*> speciesStrength; // one entry per species present at this qPoint
+                std::vector<CascadeEntry> remaining;
+                remaining.reserve(nearbyObstacles.size());
+                for(const auto& obstaclePtr : nearbyObstacles)
+                {
+                    const DispersedObstacleStrength* sPtr(obstaclePtr->strength.get());
+                    size_t s(0);
+                    while(s<speciesStrength.size() && speciesStrength[s]!=sPtr) ++s;
+                    if(s==speciesStrength.size()) speciesStrength.push_back(sPtr);
+                    const VectorDim dP(obstacleDisplacement(dispObs,obstaclePtr->P,r));
+                    remaining.push_back({dispObs.kernelW(dP.norm()), obstaclePtr->G(obstaclePtr->P-dP,n), s});
+                }
+                std::vector<double> tauc0k(speciesStrength.size(),0.0); // tau_c,0^s(N^(k)) for each species
+                while(!remaining.empty())
+                {
+                    double Nk(0.0); // N^(k), total over all species
+                    for(const auto& e : remaining) Nk+=e.W;
+                    if(!(Nk>0.0)) break; // not FLT_EPSILON: N in 1/b^3 is O(1e-7)
+                    for(size_t s=0; s<speciesStrength.size(); ++s) tauc0k[s]=speciesStrength[s]->tauc0(Nk);
+                    double Sk(0.0); // sum_j W_j tau_j^(k)
+                    size_t weakestIdx(0);
+                    double tauMin(std::numeric_limits<double>::max());
+                    for(size_t i=0; i<remaining.size(); ++i)
+                    {
+                        const double tauI(tauc0k[remaining[i].species]*remaining[i].G);
+                        Sk+=remaining[i].W*tauI;
+                        if(tauI<tauMin) { tauMin=tauI; weakestIdx=i; }
+                    }
+                    tauObs=std::max(tauObs, Sk/Nk);
+                    remaining.erase(remaining.begin()+weakestIdx);
+                }
+
+                //
+                const double tau(b.normalized().dot(S*n));  // Debug
+                parentSegment.network().dispersedObstacles()->dbgRecord(tauObs,tau); // Debug
+                return obstacleBackstressTensor(S,b,n,tauObs);
+            }
+        }
+        if(parentSegment.network().dispersedObstacles() && parentSegment.slipSystem()) // Debug
+        {                                                                              // Debug
+            parentSegment.network().dispersedObstacles()->dbgRecord(0.0,0.0);          // Debug
+        } 
+        return MatrixDim::Zero();
+    }
+    
     template<int dim>
     typename DislocationQuadraturePoint<dim>::MatrixDimNdof DislocationQuadraturePoint<dim>::SFgaussEx() const
     { /*! The MatrixDimNdof matrix of shape functions at the k-th quadrature point
@@ -259,7 +428,6 @@ namespace model
                                         +ll->next->twin()->  sink->periodicNext()->periodicPlanePatch()->shift
                                         : ll->  sink->periodicNext()->get_P());
             
-            
             const VectorDim node0(ll->source->networkNode==parentSegment.source? prevNodePos : nextNodePos);
             const VectorDim node1(ll->source->networkNode==parentSegment.source? ll->source->get_P() : ll->sink->get_P());
             const VectorDim node2(ll->source->networkNode==parentSegment.source? ll->sink->get_P() : ll->source->get_P());
@@ -270,14 +438,42 @@ namespace model
             const VectorDim llunitTangent(cmSeg.get_rl(abscissa));
             
             pkForce=(stress*parentSegment.burgers()).cross(llunitTangent);
-            const MatrixDim totalStress(stress+forceToStress(stackingFaultForce+lineTensionForce,llunitTangent,parentSegment));
-            const VectorDim totalForce(pkForce+stackingFaultForce+lineTensionForce);
+            const MatrixDim drivingStress(stress+forceToStress(stackingFaultForce+lineTensionForce,llunitTangent,parentSegment));
+            updateNearbyObstacles(parentSegment,pkForce+stackingFaultForce+lineTensionForce);
+            obstacleCount=nearbyObstacles.size();                                      // coarse-graining output
+            obstacleDensity=localDensity(parentSegment);                               // coarse-graining output
+            if(parentSegment.network().dispersedObstacles())                           // coarse-graining output
+            {                                                                          // coarse-graining output
+                parentSegment.network().dispersedObstacles()->recordDensity(obstacleCount,obstacleDensity);
+            }                                                                          // coarse-graining output
+            const MatrixDim obstacleStress(obstacleBackstress(parentSegment,drivingStress));
+            const VectorDim obstacleForce((obstacleStress*parentSegment.burgers()).cross(llunitTangent));
+            const MatrixDim totalStress(drivingStress+obstacleStress);
+            const VectorDim totalForce(pkForce+stackingFaultForce+lineTensionForce+obstacleForce);
             velocity=getGlideVelocity(parentSegment,r,totalForce,totalStress,llunitTangent,dL,inclusionID);
         }
         else
         {
             pkForce=(stress*parentSegment.burgers()).cross(rl);
-            velocity=(isClimbStep? VectorDim::Zero() : getGlideVelocity(parentSegment,r,pkForce+stackingFaultForce+lineTensionForce,stress+forceToStress(stackingFaultForce+lineTensionForce,rl,parentSegment),rl,dL,inclusionID));
+            if(isClimbStep || !parentSegment.network().dispersedObstacles())
+            {
+                velocity=(isClimbStep? VectorDim::Zero() : getGlideVelocity(parentSegment,r,pkForce+stackingFaultForce+lineTensionForce,stress+forceToStress(stackingFaultForce+lineTensionForce,rl,parentSegment),rl,dL,inclusionID));
+            }
+            else
+            {
+                const MatrixDim drivingStress(stress+forceToStress(stackingFaultForce+lineTensionForce,rl,parentSegment));
+                updateNearbyObstacles(parentSegment,pkForce+stackingFaultForce+lineTensionForce);
+                obstacleCount=nearbyObstacles.size();                                  // coarse-graining output
+                obstacleDensity=localDensity(parentSegment);                           // coarse-graining output
+                if(parentSegment.network().dispersedObstacles())                       // coarse-graining output
+                {                                                                      // coarse-graining output
+                    parentSegment.network().dispersedObstacles()->recordDensity(obstacleCount,obstacleDensity);
+                }                                                                      // coarse-graining output
+                const MatrixDim obstacleStress(obstacleBackstress(parentSegment,drivingStress));
+                const VectorDim obstacleForce((obstacleStress*parentSegment.burgers()).cross(rl));
+                const MatrixDim totalStress(drivingStress+obstacleStress);
+                velocity=getGlideVelocity(parentSegment,r,pkForce+stackingFaultForce+lineTensionForce+obstacleForce,totalStress,rl,dL,inclusionID);
+            }
         }
         if(isClimbStep && parentSegment.network().climbSolver)
         {
@@ -490,7 +686,6 @@ namespace model
             {
                 const auto& glidePlane(**parentSegment.glidePlanes().begin());
                 const auto& slipSystem(*parentSegment.slipSystem());
-                
                 
                 // Add stacking fault force
                 const double eps=1.0e-2;

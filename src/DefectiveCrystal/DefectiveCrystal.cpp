@@ -14,6 +14,7 @@
 #include <ElasticDeformation.h>
 #include <ClusterDynamics.h>
 #include <DislocationNetwork.h>
+#include <DispersedObstacles.h>
 #include <DefectiveCrystal/DefectiveCrystal.h>
 #include <StrUtilities.h>
 
@@ -37,7 +38,7 @@ namespace model
         
         
         const auto& physics(this->ddBase.activePhysics);
-        const std::string availablePhysics("DislocationDynamics, ClusterDynamics, ElasticDeformation, InclusionMicrostructure");
+        const std::string availablePhysics("DislocationDynamics, ClusterDynamics, ElasticDeformation, InclusionMicrostructure, DispersedObstacles");
         for(const auto& phys : physics)
         {
             const std::string lowerPhys(StrUtilities::lowercase(phys));
@@ -71,6 +72,13 @@ namespace model
                 if(this->template getUniqueTypedMicrostructure<ElasticDeformationType>()==nullptr)
                 {
                     this->emplace_back(new ElasticDeformationType(*this));
+                }
+            }
+            else if(lowerPhys=="dispersedobstacles")
+            {
+                if(this->template getUniqueTypedMicrostructure<DispersedObstaclesType>()==nullptr)
+                {
+                    this->emplace_back(new DispersedObstaclesType(*this));
                 }
             }
             else

@@ -205,6 +205,7 @@ include_directories(${MoDELib_INCLUDE_DIR}/ClusterDynamics/)
 include_directories(${MoDELib_INCLUDE_DIR}/ElasticDeformation/)
 include_directories(${MoDELib_INCLUDE_DIR}/InclusionMicrostructure/)
 include_directories(${MoDELib_INCLUDE_DIR}/DislocationDynamics/)
+include_directories(${MoDELib_INCLUDE_DIR}/DispersedObstacles/)
 
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/src/ src)
 target_link_libraries(MoDELib PUBLIC ${FFTW3_LIBRARIES} ${pybind11_LIBRARIES} ${CHOLMOD_LIBRARIES} ${UMFPACK_LIBRARIES})
