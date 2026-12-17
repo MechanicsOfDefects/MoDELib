@@ -87,7 +87,7 @@ No near-field interpolation compression or approximate exponentials yet.
 No compressed/cached M2L matrices yet: kernel translations are evaluated each
 call. This is a baseline FMM, not a fully optimized implementation.
 
-A dual box traversal accepts pairs when center distance exceeds 1.01 times
+A dual box traversal accepts pairs when center distance exceeds three times
 the same-level box diagonal; otherwise it descends both boxes or adds a
 leaf near pair. Physical sphere separation is used for rectangular roots.
 Empty source/target boxes are pruned. Each source-target pair contributes

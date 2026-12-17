@@ -104,7 +104,7 @@ namespace model
         const int n=1<<level;
         Offset limit,d;
         for(int c=0;c<dim;++c)
-        { limit[c]=int(std::min(double(n-1),std::ceil(1.01*diameterValue*inverseValue.row(c).norm()))); }
+        { limit[c]=int(std::min(double(n-1),std::ceil(admissibilityDistance(0)*inverseValue.row(c).norm()))); }
         std::vector<Offset> result;
         const std::function<void(int)> walk=[&](int c)
         {

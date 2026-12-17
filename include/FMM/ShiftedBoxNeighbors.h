@@ -30,7 +30,7 @@ namespace model
         const auto qr=basis.colPivHouseholderQr();
         if(qr.rank()!=rank) { throw std::invalid_argument("Dependent periodic FMM basis"); }
         const Eigen::MatrixXd inverse=qr.solve(Eigen::Matrix3d::Identity());
-        const double radius=1.01*tree.cellDiameter(0);
+        const double radius=tree.admissibilityDistance(0);
         Eigen::VectorXi limit(rank),index=Eigen::VectorXi::Zero(rank);
         std::size_t candidates=1;
         for(int c=0;c<rank;++c)
@@ -68,7 +68,7 @@ namespace model
             rows.resize(std::size_t(n)*n*n);
             Eigen::Vector3d radius;
             for(int c=0;c<3;++c)
-            { radius[c]=separationFactor*1.01*tree.cellDiameter(tree.depth())*tree.inverseBasis().row(c).norm()*n; }
+            { radius[c]=separationFactor*tree.admissibilityDistance(tree.depth())*tree.inverseBasis().row(c).norm()*n; }
             for(std::size_t b=0;b<rows.size();++b)
             {
                 const Eigen::Vector3d center=tree.cellCenter(tree.depth(),b);
@@ -84,7 +84,7 @@ namespace model
                     for(int z=lo[2];z<=hi[2];++z) { for(int y=lo[1];y<=hi[1];++y) { for(int x=lo[0];x<=hi[0];++x)
                     {
                         const std::size_t source=x+n*(y+n*z);
-                        if(!tree.admissible((center-tree.cellCenter(tree.depth(),source)-shifts[image])/separationFactor,tree.depth()))
+                        if(!tree.admissible(center-tree.cellCenter(tree.depth(),source)-shifts[image],tree.depth(),separationFactor))
                         { rows[b].push_back({source,image}); }
                     } } }
                 }

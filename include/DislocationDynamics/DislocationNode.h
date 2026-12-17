@@ -53,7 +53,8 @@ namespace model
         const Simplex<dim,dim>* p_Simplex;
         ClimbVelocityScalarType climbVelocityScalar;
         VectorDim velocity;
-        VectorDim vOld;         //! The previous velocity vector of *this PlanarDislocationNode
+        VectorDim vOld;         //! Velocity from the previous accepted timestep (fixed during solves).
+        VectorDim undampedVelocity; //! Constraint-projected solver velocity, before EMA.
         double velocityReductionCoeff;
 //        std::shared_ptr<NetworkNodeType> virtualNode;
 //        NetworkNodeType* const masterNode;
@@ -78,6 +79,8 @@ namespace model
         MeshLocation meshLocation() const;
         void set_V(const VectorDim& vNew,const bool& isClimbingStep);
         void projectVelocity(const bool& isClimbingStep);
+        void acceptVelocityHistory();
+        double timestepSpeed() const;
         VectorOfNormalsType physicalBoundaryNormals() const;
         VectorDim invariantDirectionOfMotion() const;
 //        const std::shared_ptr<NetworkNodeType>& virtualBoundaryNode() const;

@@ -6,8 +6,6 @@
 # TIME STEPPING
 timeSteppingMethod=adaptive; # can be "fixed" or "adaptive". dt=dtMax if timeIntegrationMethod=fixed. dt=min(dxMax/vMax,dtMax) if timeIntegrationMethod=adaptive
 dxMax=10; # max nodal displacement in adaptive stepping
-use_velocityFilter=1;
-velocityReductionFactor=0.75;
 useStochasticForce=0;
 stochasticForceSeed=-1;
 subcyclingBins=1; # e.g. subcyclingBins=1 2 10 100;

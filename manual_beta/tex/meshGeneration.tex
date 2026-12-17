@@ -18,6 +18,18 @@ These commands illustrate a ten-grain periodic tessellation and its mesh; they a
 
 Neper's periodicity selector accepts all directions or a subset of its generation axes, such as \code{x,y}. Periodic directions in the simulation need not align with the global Cartesian axes: rotate a periodic mesh into the desired frame, or apply the nonsingular import transformation $\bm F$ introduced below. A source translation $\bm a_k$ then becomes $\bm F\bm a_k$, allowing oblique directions as well. The same transformation must act on the whole mesh so that paired nodes and triangulations still match. MoDELib activates the desired geometric pairing when the mesh is constructed; generating a periodic file alone does not select a field boundary condition.
 
+\subsection{Meshing workflow and external tools}
+Generate the tessellation first, inspect grain count and morphology, then mesh
+it. The guide uses \code{-gmsh /path/to/gmsh} with a Neper release that invokes
+an external Gmsh executable. Check the installed release's options and build
+dependencies before reusing that command; the mesher interface can differ
+between Neper releases. The guide's single-thread meshing recipe
+can be used as a reproducibility baseline, for example by setting
+\code{OMP_NUM_THREADS=1} for that command; it is not a universal requirement that
+all meshing software run serially. Check the generated ASCII format, element
+order and grain IDs before importing. A periodic tessellation also needs matching
+surface triangulations and the intended \code{periodicFaceIDs} in MoDELib.
+
 \subsection{Examples in the mesh library}
 Figure~\ref{fig:meshLibrary} shows four existing files from \code{Library/Meshes}. The cube and cylinder provide single-region examples; the bicrystal introduces a grain boundary. The ten-grain periodic unit has a jagged exterior following whole grains, and translated copies fill space. Its exterior is not a cut through grains at the boundary of a rectangular box.
 \begin{figure}[t]

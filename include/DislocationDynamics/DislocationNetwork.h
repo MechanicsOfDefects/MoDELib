@@ -165,8 +165,7 @@ namespace model
         const bool computeElasticEnergyPerLength;
         double alphaLineTension;
         std::set<const LoopNodeType*> danglingBoundaryLoopNodes;
-        const bool use_velocityFilter;
-        const double velocityReductionFactor;
+        const double velocityEMAStrength;
         const Eigen::Matrix<double,Eigen::Dynamic,dim> nodalVelocityConstraints;
         const std::set<int> subcyclingBins;
         

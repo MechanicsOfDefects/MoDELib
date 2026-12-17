@@ -162,6 +162,17 @@ Material file & Units, elasticity, crystal structure and constitutive parameters
 Inputs generally use \code{name=value;} and \code{\#} comments. Arrays are whitespace-separated; matrices have rows and one terminating semicolon. Use the complete template for each enabled physics rather than assembling a deck from isolated examples in this manual.
 
 
+\subsection{Keep the input generator with the run}
+A tutorial's \code{generateInputFiles.py} copies Library templates and edits the
+local deck. Customize that script or its generated \code{inputFiles/}, rather
+than changing shared templates for one study. Regenerating inputs can overwrite
+manual edits; preserve the generator, the final input files and the source
+revision together. Run the generator from its tutorial directory so relative
+Library and Python-helper paths resolve. Edit inputs with a plain-text editor,
+replace existing keys instead of appending duplicates, and retain the terminating
+semicolons. Physics selection and the output schedule belong in
+\code{DefectiveCrystal.txt}; loading belongs in \code{ElasticDeformation.txt}.
+
 \section{Outputs and restart}
 \code{config/evl_*.txt} (or the binary equivalent) contains configurations. Auxiliary output carries additional fields selected by the physics. \code{F/F_0.txt} stores scalar history, and \code{F/F_labels.txt} identifies its columns. Read labels instead of assuming a fixed column layout across physics combinations.
 
@@ -171,3 +182,21 @@ Check the selected physics, unit scales, periodic basis and initial configuratio
 
 \section{Periodic mesh input}
 Set \code{periodicFaceIDs} in \code{polycrystal.txt}: an empty set disables pairing; \code{periodicFaceIDs=-1;} enables all valid discovered directions. Explicit IDs select external planar MoDELib faces, not Gmsh physical surface tags. Inspect the mesh face numbering and the discovered translation basis before selecting a subset. Geometric matching is described in Section~\ref{sec:periodicity}; FEM constraints and DDD image controls are described in Sections~\ref{sec:periodicFEM} and~\ref{sec:dddPeriodicity}, respectively.
+
+
+\section{Inspecting a run with DDqt}\label{sec:viewerWorkflow}
+Build the viewer following Section~\ref{sec:installDDqt}, launch \code{DDqt},
+and select the simulation directory containing \code{inputFiles/}, \code{config/}
+and \code{F/}. Select a saved frame to inspect geometry, mesh faces and the
+available field displays. Frame indices are output step indices; physical time
+is recorded in the history file and need not advance uniformly.
+
+To inspect saved quadrature forces, set \code{outputQuadraturePoints=1;} in
+\code{DD.txt} before running DDomp and retain the matching
+\code{config/ddAux_<step>.txt} (or binary) files. Configurations alone do not
+contain all auxiliary quadrature fields. Distinguish saved force arrows from
+field plots evaluated on demand. With DDD subcycling, stored quadrature forces
+can have been reused from an earlier force update even though nodes have moved;
+use \code{subcyclingBins=1;} when checking instantaneous force symmetry or
+comparing direct and FMM fields. A missing auxiliary file or stale field sample
+should not be interpreted as a zero physical field.

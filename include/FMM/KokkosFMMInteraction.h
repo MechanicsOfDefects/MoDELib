@@ -46,6 +46,7 @@ namespace model
             std::shared_ptr<const BoxTree<3>> tree;
             std::uint64_t revision;
             std::size_t ns,nt,shortPairs=0;
+            bool periodicRootPending=false;
             View sources,targets,scratch,shifts;
             Indices offsets,ids,sourceOffsets,sourceIDs,targetLeaves,imageIDs;
             Plan plan;
@@ -136,7 +137,6 @@ namespace model
                 family_->isSplit || options_.boundary!=FMMBoundaryMode::freeSpace))
             { throw std::invalid_argument("Custom separation requires caller-supplied unsplit free-space near fields"); }
             ex_.fence();
-            std::shared_ptr<const FMMTranslationBlock> exterior;
             if(options_.boundary==FMMBoundaryMode::periodic)
             {
                 if constexpr(HasPeriodicFMMKernel<Family>::value)
@@ -147,17 +147,29 @@ namespace model
                     // segment assembly. Never infer it from periodicImageSize.
                     if(options_.localImageShifts.size()<=1)
                     { throw std::invalid_argument("Periodic FMM requires an explicit image neighborhood plus the exterior operator"); }
-                    exterior=periodic.rootOperator(*tree,options_.interpolationOrder,options_.localImageShifts);
+                    (void)periodic; // Validate parameters; build translations only after source validation.
                 }
                 else { throw std::invalid_argument("Kernel has no periodic exterior operator"); }
             }
             auto replacement=std::make_unique<State>(ex_,std::move(tree),src,tgt,*family_,options_);
-            if(exterior) { replacement->plan.setPeriodicRootOperator(ex_,exterior->dense,options_.periodicBasis.cols()==3); }
+            replacement->periodicRootPending=options_.boundary==FMMBoundaryMode::periodic;
+            replacement->plan.setRequireNeutralRoot(replacement->periodicRootPending && options_.periodicBasis.cols()==3);
             state_=std::move(replacement);
         }
         template<class Strengths,class Output> void evaluateLong(Strengths strengths,Output out)
         {
             check(strengths,out);
+            if constexpr(HasPeriodicFMMKernel<Family>::value)
+            {
+                if(state_->periodicRootPending)
+                {
+                    state_->plan.validateSourceNeutrality(ex_,strengths,state_->ns);
+                    const auto periodic=family_->periodicKernel(options_.periodicBasis,options_.periodicTolerance);
+                    const auto exterior=periodic.rootOperator(*state_->tree,options_.interpolationOrder,options_.localImageShifts);
+                    state_->plan.setPeriodicRootOperator(ex_,exterior->dense,options_.periodicBasis.cols()==3);
+                    state_->periodicRootPending=false;
+                }
+            }
             family_->withFarKernel([&](const auto& kernel)
             {
                 state_->plan.evaluate(ex_,kernel,state_->sources,strengths,state_->targets,out,state_->ns,state_->nt);

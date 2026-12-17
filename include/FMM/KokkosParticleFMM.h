@@ -670,7 +670,7 @@ namespace model
             walk=[&](unsigned l,std::size_t t,std::size_t s)
             {
                 if(!tc[t]||!sc[s]) { return; }
-                if((center[t]-center[s]-shifts[currentImage]).norm()>separationFactor*1.01*diameter[l]) { far[t].push_back(s); farImage[t].push_back(currentImage); ++farPairs_; return; }
+                if(tree.admissible(center[t]-center[s]-shifts[currentImage],l,separationFactor)) { far[t].push_back(s); farImage[t].push_back(currentImage); ++farPairs_; return; }
                 if(l==depth_) { near[t-leafStart_].push_back(s-leafStart_); nearImage[t-leafStart_].push_back(currentImage); ++nearPairs_; return; }
                 for(int a=0;a<8;++a) { for(int b=0;b<8;++b) { walk(l+1,childID(l,t,a),childID(l,s,b)); } }
             };
@@ -781,6 +781,56 @@ namespace model
             for(const auto& block:persistentGroups_) { bytes+=block->bytes(); }
             return bytes;
         }
+        void setRequireNeutralRoot(bool required) { requireNeutralRoot_=required; }
+        template<class TensorView>
+        void validateSourceNeutrality(const ExecutionSpace& ex,TensorView tensor,std::size_t ns) const
+        {
+            // Check physical source totals before allocating/factoring translations.
+            // Tensor components that are zero by symmetry can contain roundoff;
+            // scale all components by the full source magnitude, not by themselves.
+            if(requireNeutralRoot_)
+            {
+                ex.fence();
+                const auto validate=[&](const auto& values,std::size_t count)
+                {
+                    std::array<long double,SourceComponents> total{};
+                    long double magnitude=0.0L;
+                    for(std::size_t a=0;a<count;++a)
+                    {
+                        for(int c=0;c<SourceComponents;++c)
+                        {
+                            const double value=values(a,c);
+                            if(!std::isfinite(value))
+                            {
+                                throw std::runtime_error("Nonfinite fully periodic FMM source");
+                            }
+                            total[c]+=value;
+                            magnitude+=std::abs(static_cast<long double>(value));
+                        }
+                    }
+                    for(int c=0;c<SourceComponents;++c)
+                    {
+                        if(std::abs(total[c])>1.e-10L*magnitude)
+                        {
+                            throw std::runtime_error("Fully periodic FMM requires zero net source/Burgers content; component="+
+                                std::to_string(c)+", relative imbalance="+
+                                std::to_string(static_cast<double>(std::abs(total[c])/magnitude))+
+                                "; no mean source is silently removed");
+                        }
+                    }
+                };
+                if(integratedLeafMoments_.size())
+                {
+                    const auto host=Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(),integratedLeafMoments_);
+                    validate(host,host.extent(0));
+                }
+                else
+                {
+                    const auto host=Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(),tensor);
+                    validate(host,ns);
+                }
+            }
+        }
         void setPeriodicRootOperator(const ExecutionSpace& ex,const Eigen::MatrixXd& matrix,bool requireNeutral)
         {
             if(matrix.rows()!=nodes_*FieldComponents || matrix.cols()!=nodes_*SourceComponents || !matrix.allFinite())
@@ -812,6 +862,7 @@ namespace model
             if(ns!=ns_||nt!=nt_||src.extent(0)<ns||tensor.extent(0)<ns||tgt.extent(0)<nt||output.extent(0)<nt||
                (ns && (src.extent(1)!=3||tensor.extent(1)!=SourceComponents))||(nt && (tgt.extent(1)!=3||output.extent(1)!=OutputPolicy::components)))
             { throw std::invalid_argument("FMM particle snapshot shape mismatch"); }
+            validateSourceNeutrality(ex,tensor,ns);
             using Clock=std::chrono::steady_clock;
             auto stamp=Clock::now();
             const auto checkpoint=[&](int stage)
@@ -887,18 +938,6 @@ namespace model
             checkpoint(1);
             if(periodicRootOperator_.size())
             {
-                if(requireNeutralRoot_)
-                {
-                    ex.fence();
-                    const auto root=Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(),Kokkos::subview(M,std::make_pair(std::size_t(0),std::size_t(P)),Kokkos::ALL()));
-                    for(int c=0;c<SourceComponents;++c)
-                    {
-                        double sum=0,norm=0;
-                        for(int a=0;a<P;++a) { sum+=root(a,c);norm+=std::abs(root(a,c)); }
-                        if(std::abs(sum)>1.e-10*norm)
-                        { throw std::runtime_error("Fully periodic FMM requires zero net source/Burgers content; no mean source is silently removed"); }
-                    }
-                }
                 const auto op=periodicRootOperator_;
                 Kokkos::parallel_for("Periodic root M2L",Kokkos::RangePolicy<ExecutionSpace>(ex,0,P*FieldComponents),KOKKOS_LAMBDA(const int row)
                 {

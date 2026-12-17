@@ -710,3 +710,8 @@ add_executable(testFrankLoopBoundaryClearance testFrankLoopBoundaryClearance.cpp
 target_link_libraries(testFrankLoopBoundaryClearance PRIVATE MoDELib)
 add_test(NAME frankLoopBoundaryClearance COMMAND testFrankLoopBoundaryClearance "${PROJECT_SOURCE_DIR}")
 set_tests_properties(frankLoopBoundaryClearance PROPERTIES LABELS "numerical" TIMEOUT 60)
+
+add_executable(testVelocityEMA testVelocityEMA.cpp)
+target_link_libraries(testVelocityEMA PRIVATE MoDELib)
+add_test(NAME velocityEMA COMMAND testVelocityEMA "${PROJECT_SOURCE_DIR}")
+set_tests_properties(velocityEMA PROPERTIES TIMEOUT 120 ENVIRONMENT "OMP_NUM_THREADS=2;OMP_PROC_BIND=false")

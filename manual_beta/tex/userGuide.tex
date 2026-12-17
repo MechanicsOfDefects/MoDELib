@@ -1,60 +1,75 @@
 \chapter{Quick Start}\label{runningMoDELib}\label{chap:quickStart}
-Build the command-line tools and run two steps of the dipoles tutorial.
-Run the commands below from a MoDELib checkout. Later chapters explain the
-inputs, numerical methods and physics.
+Install MoDELib, build its tools, and run the dipoles tutorial.
+Later chapters explain the inputs, numerical methods and physics.
+
+\section{Installation}
+Follow Appendix~\ref{app:installation} to obtain MoDELib and install its
+dependencies, including those for the Python interface and DDqt viewer.
+The appendix also explains platform-specific compiler settings, dependency
+paths and troubleshooting. Once installation is complete, return here to build
+and run a first tutorial.
 
 \section{Build}
-Install a C++20 compiler with OpenMP, CMake 3.20 or newer, Eigen, FFTW, Kokkos,
-Boost and SuiteSparse, plus Python 3 with NumPy. Use your platform's packages;
-Kokkos must provide its CMake package. This command-line setup does not need
-Qt, VTK or pybind11.
+From the repository root, configure the standard build and compile all enabled
+targets:
 \begin{lstlisting}[language=bash]
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
-  -DUSE_PYBIND11=OFF -DBUILD_DDQT=OFF -DBUILD_TESTS=OFF
-cmake --build build --target microstructureGenerator DDomp -j 4
+mkdir -p build
+cd build
+cmake ..
+make -j4
+cd ..
 \end{lstlisting}
-If CMake cannot find an installed dependency, add its installation prefix with
-\code{-DCMAKE_PREFIX_PATH=/path/to/prefix} when configuring.
+Use the compiler and dependency-path options from Appendix~\ref{app:installation}
+when configuring, if required by your installation. The default configuration
+includes the command-line tools, Python interface, DDqt and tests, subject to
+successful dependency discovery. For an existing build configured with another
+generator, \code{cmake --build build --parallel 4} is the equivalent build command
+from the repository root.
 
-\section{Prepare a fresh tutorial}
-From the repository root, create a new sibling tutorial directory. Keep this
-location so the generator's relative paths find \code{Library/} and \code{python/}.
-Choose another unused name if \code{tutorials/quickStart} already exists.
+\section{Run a tutorial}
+From the repository root, enter the dipoles tutorial and generate its input files:
 \begin{lstlisting}[language=bash]
-mkdir tutorials/quickStart
-cp tutorials/dipoles/generateInputFiles.py tutorials/quickStart/
-cd tutorials/quickStart
+cd tutorials/dipoles
 python3 generateInputFiles.py
 \end{lstlisting}
-Open \code{inputFiles/DefectiveCrystal.txt} and change the existing entries to:
-\begin{lstlisting}
-Nsteps=2;
-outputFrequency=1;
-outputBinary=0;
-multipoleMode=none;
-\end{lstlisting}
-Replace the entries; do not append duplicates. These settings give a short,
-text-output check using direct evaluation. Leave the other generated inputs
-unchanged.
+Use the generated inputs unchanged, including the default FMM settings.
 
-\section{Generate and run}
-Still in \code{tutorials/quickStart}, run:
+Still in \code{tutorials/dipoles}, create the initial dislocation configuration
+from the generated input files. The microstructure generator writes this
+configuration to \code{config/}:
 \begin{lstlisting}[language=bash]
 ../../build/tools/MicrostructureGenerator/microstructureGenerator .
+\end{lstlisting}
+Once generation finishes successfully, start the simulation. DDomp reads the
+initial configuration, computes the fields and dislocation motion, and advances
+the system in time, saving configurations and history output:
+\begin{lstlisting}[language=bash]
 ../../build/tools/DDomp/DDomp .
 \end{lstlisting}
-The first command creates the initial configuration; the second advances the
-simulation. Wait for each command to finish successfully before proceeding.
+The final dot in each command selects the current tutorial directory.
 
 \section{Check the output}
-You should see step progress in the terminal and files in \code{config/} and
-\code{F/}. Inspect the history labels and first records:
-\begin{lstlisting}[language=bash]
-ls config/
-cat F/F_labels.txt
-head F/F_0.txt
-\end{lstlisting}
-For a longer run, increase \code{Nsteps}. For another fresh run, repeat the setup
-in a new directory. Input-file roles, output controls and restarting are
+As the simulation runs, it generates the following output files:
+\begin{itemize}
+\item \code{F/F_0.txt} records the simulation history, including step number,
+physical time and quantities such as stress, strain and dislocation density.
+\item \code{F/F_labels.txt} identifies the columns in \code{F/F_0.txt}, so each
+recorded quantity can be interpreted correctly.
+\item \code{config/evl_<step>.txt} stores the microstructure at each saved step,
+including node positions and dislocation connectivity. These configurations are
+used for visualization and restart. Matching \code{ddAux_<step>.txt} files
+contain additional visualization data, such as quadrature-point fields when
+that output is enabled.
+\end{itemize}
+Input-file roles, output controls and restarting are
 explained in Chapter~\ref{chap:multiphysics}; the shared methods and individual
 physics follow in Parts II and III.
+
+\section{Visualize the results with DDqt}
+From \code{tutorials/dipoles}, launch DDqt:
+\begin{lstlisting}[language=bash]
+../../build/tools/DDqt/DDqt
+\end{lstlisting}
+Choose \textbf{Viewer $\rightarrow$ New} and select the \code{tutorials/dipoles}
+folder. Use the frame arrows to move between saved configurations. Set the
+frame increment to 100 to match the tutorial's output interval.

@@ -118,8 +118,13 @@ namespace model
             for(int c=0;c<dim;++c) { result=std::min(result,1.0/inverseValue.row(c).norm()); }
             return result/(1u<<level);
         }
-        bool admissible(const Vector& displacement,unsigned level) const
-        { return displacement.norm()>1.01*cellDiameter(level); }
+        // Same-level enclosing radii sum to the physical cell diameter.
+        // Keep their sum / center distance below 1/3 for stable interpolation.
+        static constexpr double admissibilityRatio=1.0/3.0;
+        double admissibilityDistance(unsigned level) const
+        { return (cellDiameter(level)/admissibilityRatio)*(1+64*std::numeric_limits<double>::epsilon()); }
+        bool admissible(const Vector& displacement,unsigned level,double separationFactor=1.0) const
+        { return displacement.norm()>separationFactor*admissibilityDistance(level); }
         // Translation-invariant stencil shared by direct leaf interactions.
         std::vector<Eigen::Matrix<int,dim,1>> nearOffsets(unsigned level) const;
         bool contains(const Vector& x,double tolerance=0) const

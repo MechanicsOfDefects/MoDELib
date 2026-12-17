@@ -50,13 +50,13 @@ int main()
             require(std::isfinite(err),"Nonfinite FMM stress"); return std::sqrt(err/norm);
         };
         double first=0,last=0;
-        for(int depth:{0,2,3})
+        for(int depth:{0,3,4})
         {
             model::BoxTree<3> tree(Eigen::Vector3d::Zero(),Eigen::Vector3d::Ones(),depth);
             for(int p:{2,4,6})
             {
                 if(depth==0 && p!=2) { continue; }
-                if(depth==3 && p!=4) { continue; }
+                if(depth==4 && p!=4) { continue; }
                 model::KokkosStressFMM<> fmm(ex,tree,src.positions.values,tgt.positions.values,p);
                 fmm.evaluate(ex,ConstantKernel{},data.sourcePositions(),data.sourceTensors(),data.targetPositions(),data.stresses(),src.size(),tgt.size());
                 require(error(constantRef)<1e-12,"FMM partition or transfer conservation");
@@ -64,9 +64,9 @@ int main()
                 const double e=error(ref);
                 std::cout<<"FMM depth="<<depth<<" order="<<p<<" relative="<<e<<" far_pairs="<<fmm.farBoxPairs()<<std::endl;
                 if(depth==0) { require(e<1e-13,"Depth zero must be direct"); }
-                if(depth==2 && p==2) { first=e; }
-                if(depth==2 && p==6) { last=e; require(e<2e-3,"FMM order six accuracy"); }
-                if(depth==3) { require(e<1e-2,"FMM multilevel accuracy"); }
+                if(depth==3 && p==2) { first=e; }
+                if(depth==3 && p==6) { last=e; require(e<2e-3,"FMM order six accuracy"); }
+                if(depth==4) { require(e<1e-2,"FMM multilevel accuracy"); }
                 // Reusing the plan must reset moments and locals, not accumulate results.
                 fmm.evaluate(ex,kernel,data.sourcePositions(),data.sourceTensors(),data.targetPositions(),data.stresses(),src.size(),tgt.size());
                 require(std::abs(error(ref)-e)<1e-14,"FMM repeated evaluation reset");
@@ -75,7 +75,7 @@ int main()
         require(last<first*.1,"FMM order convergence");
         // Cached coefficients must agree with on-the-fly translations, including changed material/core.
         {
-            model::BoxTree<3> cacheTree(Eigen::Vector3d::Zero(),Eigen::Vector3d::Ones(),2);
+            model::BoxTree<3> cacheTree(Eigen::Vector3d::Zero(),Eigen::Vector3d::Ones(),3);
             model::KokkosStressFMM<> cached(ex,cacheTree,src.positions.values,tgt.positions.values,3);
             for(double screen:{.08,.16})
             {
@@ -183,7 +183,11 @@ int main()
         {
             const Eigen::Matrix<double,3,Eigen::Dynamic> basis=Eigen::Matrix3d::Identity().leftCols(rank);
             const auto neighborhood=model::explicitFMMImageNeighborhood(tree,basis);
-            std::size_t expected=1;for(int c=0;c<rank;++c) { expected*=3; }
+            std::size_t expected=0;
+            for(int z=rank==3?-6:0;z<=(rank==3?6:0);++z)
+            { for(int y=rank>=2?-6:0;y<=(rank>=2?6:0);++y)
+              { for(int x=rank>=1?-6:0;x<=(rank>=1?6:0);++x)
+                { if(Eigen::Vector3d(x,y,z).norm()<=3*std::sqrt(3.0)) { ++expected; } } } }
             require(neighborhood.size()==expected,"Cubic explicit root neighborhood");
         }
         const Eigen::Matrix<double,3,Eigen::Dynamic> skewBasis=H;

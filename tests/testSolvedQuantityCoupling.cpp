@@ -106,13 +106,22 @@ int main(int argc,char** argv)
                     const auto node=entry.second.lock();
                     if(!node->isBoundaryNode() && node->glidePlanes().size()==1)
                     {
-                        maximum=std::max(maximum,node->get_V().stableNorm());
+                        maximum=std::max(maximum,node->timestepSpeed());
                     }
                 }
                 require(maximum>std::numeric_limits<float>::max(),"Timestep fixture did not exceed float range");
                 const double dt=network->getDt();
                 require(std::isfinite(dt) && dt>0.0,"Finite climb velocity overflowed the timestep");
                 require(std::abs(dt*maximum-network->timeStepper.dxMax)<1.e-12,"Timestep violates displacement bound");
+                for(const auto& entry:network->networkNodes())
+                {
+                    const auto node=entry.second.lock();
+                    if(!node->isBoundaryNode() && node->glidePlanes().size()==1)
+                    {
+                        require(dt*node->get_V().stableNorm()<=network->timeStepper.dxMax+1.e-12,
+                                "Damped motion exceeds displacement bound");
+                    }
+                }
                 network->restoreSolvedQuantityState(initialVelocity);
             }
             bool failed=false;

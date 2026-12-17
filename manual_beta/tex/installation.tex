@@ -1,0 +1,257 @@
+\chapter{Installation and build troubleshooting}\label{app:installation}
+This appendix gives the dependency and configuration details behind the short
+build recipe in Chapter~\ref{chap:quickStart}. It adapts the installation guide
+by Matthew Maron, Liam Myhill and Hyunsoo Lee, with its historical examples
+updated against the current MoDELib build configuration. Package versions and
+installation prefixes are examples, not paths to copy unchanged onto every
+machine. Keep a record of the compiler, dependency versions and source commit
+used for a study.
+
+\section{Choose the build components}
+The command-line workflow uses \code{microstructureGenerator} and \code{DDomp}.
+The optional \code{DDqt} viewer adds Qt and VTK dependencies; the optional
+\code{pyMoDELib} module and embedded Python hooks add Python development files
+and pybind11. Python scripts that generate tutorial inputs still need a Python
+interpreter and NumPy even when the C++ Python interface is disabled.
+\begin{center}\small
+\begin{tabular}{p{0.24\textwidth}p{0.68\textwidth}}\toprule
+Component & Requirement in this checkout\\\midrule
+Build tools & Git, CMake 3.20 or newer, and a C++20 compiler with OpenMP. A dependency may require a newer CMake.\\
+Core libraries & Eigen 3 headers and Boost; FFTW3 for the noise generator. Install SuiteSparse development libraries for CHOLMOD/UMFPACK solver support.\\
+Kokkos & A separately installed Kokkos 4.7 or 5.x CMake package when \code{MODELIB_ENABLE_KOKKOS=ON} (the default).\\
+Python interface & Python 3 interpreter and development library, with pybind11 built/discovered for that interpreter.\\
+Viewer & Qt 6 Widgets, OpenGL and OpenGLWidgets, and VTK satisfying the requested 9.4.2 package version, built with compatible Qt 6 support.\\\bottomrule
+\end{tabular}\end{center}
+The configure output reports which optional libraries were found. A successful
+configure accompanied by a disabled-feature warning is not evidence that the
+requested feature was built. Qt 5 and the guide's older VTK 9.1 example do not
+satisfy the current viewer configuration. Qt Charts is not requested by the
+current DDqt target.
+
+\section{Install the dependencies}
+\subsection{macOS}
+Install the Apple developer tools and select a valid SDK:
+\begin{lstlisting}[language=bash]
+xcode-select --install
+xcode-select -p
+xcrun --sdk macosx --show-sdk-path
+\end{lstlisting}
+The \href{https://www.macports.org/install.php}{MacPorts installation page}
+provides installers matched to the operating system. With MacPorts installed,
+a starting set of packages is:
+\begin{lstlisting}[language=bash]
+sudo port selfupdate
+sudo port install cmake eigen3 fftw-3 libomp boost
+port search suitesparse
+port search kokkos
+\end{lstlisting}
+Install SuiteSparse and Kokkos packages available for the selected MacPorts
+release, checking the Kokkos version and enabled backend. Install a matching
+Python/NumPy/pybind11 set if needed. MacPorts normally installs under
+\code{/opt/local}; other package managers and manually installed prefixes can
+also be used. Do not mix headers from one installation with libraries from
+another.
+
+The current build passes \code{-fopenmp} to the C++ compiler. One supported
+workflow uses an upstream LLVM compiler supplied by MacPorts, rather than
+assuming the system compiler accepts this flag. For example, after installing
+\code{clang-20} and \code{libomp}, configure a new build directory with
+\code{-DCMAKE_CXX_COMPILER=/opt/local/bin/clang++-mp-20}. Select the installed
+compiler version explicitly and use a compatible compiler/runtime for Kokkos.
+Installing OpenMP alone does not change which compiler CMake selects.
+
+\subsection{Linux}
+Use the distribution's development packages or an administrator-provided
+software environment. On Debian/Ubuntu, a typical starting point is:
+\begin{lstlisting}[language=bash]
+sudo apt update
+sudo apt install build-essential git cmake libeigen3-dev \
+  libfftw3-dev libboost-all-dev libsuitesparse-dev \
+  python3 python3-dev python3-numpy pybind11-dev
+\end{lstlisting}
+These are development-package names, not the MacPorts names used above;
+see the distribution's \href{https://packages.ubuntu.com/}{package catalogue}.
+Use a sufficiently recent C++20 compiler. GCC supplies its OpenMP runtime;
+a Clang installation also needs a compatible OpenMP development package.
+If the distribution's Kokkos is too old, install a supported version separately
+as below. A packaged VTK must meet the viewer's version and Qt requirements;
+otherwise build VTK against the selected Qt installation.
+
+\subsection{Install Kokkos independently of MoDELib}\label{sec:installKokkos}
+Kokkos is a compiled dependency, not a header-only copy to place inside the
+MoDELib source tree. Obtain a supported release from the
+\href{https://kokkos.org/kokkos-core-wiki/get-started/building-from-source.html}{Kokkos build instructions}.
+For an unpacked source directory \code{/path/to/kokkos}, a CPU OpenMP example is:
+\begin{lstlisting}[language=bash]
+cmake -S /path/to/kokkos -B /path/to/kokkos-build \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=20 \
+  -DCMAKE_CXX_COMPILER=/path/to/cxx \
+  -DKokkos_ENABLE_OPENMP=ON \
+  -DCMAKE_INSTALL_PREFIX="$HOME/local/kokkos"
+cmake --build /path/to/kokkos-build --parallel 4
+cmake --install /path/to/kokkos-build
+\end{lstlisting}
+Replace the compiler path with the compiler used for MoDELib. Pass
+\code{-DKokkos_ROOT="$HOME/local/kokkos"} when configuring MoDELib, or add that
+prefix to \code{CMAKE_PREFIX_PATH}. Backend selection belongs to the Kokkos
+build; an OpenMP-only installation does not become a GPU build by changing the
+simulation input. See the \href{https://kokkos.org/kokkos-core-wiki/get-started/integrating-kokkos-into-your-cmake-project.html}{Kokkos CMake integration guide}.
+
+\subsection{Windows}
+The original guide describes an experimental native Windows viewer setup.
+The current top-level compiler flags are oriented toward GCC/Clang, so a
+Visual Studio generator alone is not a validated native Windows installation
+recipe. Use a Linux environment for the command-line workflow, or validate a
+native toolchain separately. A native viewer requires mutually compatible
+Qt, VTK, compiler, architecture and runtime builds; Linux executables do not
+become native Windows executables.
+
+\section{Build MoDELib without editing its build files}
+Clone the repository once, then configure outside the source directories:
+\begin{lstlisting}[language=bash]
+git clone https://github.com/giacomopo/MoDELib2.git
+cd MoDELib2
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+  -DBUILD_TOOLS=ON -DBUILD_DDQT=OFF \
+  -DUSE_PYBIND11=OFF -DBUILD_TESTS=OFF
+cmake --build build --target microstructureGenerator DDomp --parallel 4
+\end{lstlisting}
+This builds the command-line tools. Kokkos remains enabled by default. Supply
+its prefix if it is not installed in a searched location. Add a compiler
+selection to the first configure command when needed. Choose the parallel job
+count according to memory as well as available CPU cores.
+
+\subsection{Dependency discovery and build switches}
+Use CMake arguments rather than inserting machine-specific paths into
+\code{CMakeLists.txt}. Multiple prefixes form a quoted, semicolon-separated list:
+\begin{lstlisting}[language=bash]
+cmake -S . -B build \
+  -DCMAKE_PREFIX_PATH="/prefix/one;/prefix/two" \
+  -DKokkos_ROOT=/prefix/kokkos
+\end{lstlisting}
+Useful overrides include \code{EIGEN3_INCLUDE_DIRS} for the directory containing
+\code{Eigen/}, \code{Qt6_DIR} for the directory containing
+\code{Qt6Config.cmake}, \code{VTK_DIR} for \code{VTKConfig.cmake}, and
+\code{pybind11_DIR} for \code{pybind11Config.cmake}.
+\begin{center}\small
+\begin{tabular}{p{0.34\textwidth}p{0.58\textwidth}}\toprule
+Switch & Meaning\\\midrule
+\code{BUILD_TOOLS} & Builds the tools subtree, including \code{pyMoDELib} when Python support is found.\\
+\code{BUILD_DDQT} & Enables the viewer within the tools subtree. Turn off for a command-line-only installation.\\
+\code{USE_PYBIND11} & Requests the Python module and embedded Python hooks. Requires successful Python and pybind11 discovery.\\
+\code{BUILD_TESTS} & Builds and registers regression tests.\\
+\code{MODELIB_ENABLE_KOKKOS} & Enables the portable backend used by the FMM framework.\\
+\code{MODELIB_CD_MSIZE}, \code{MODELIB_CD_ISIZE} & Compile-time mobile and immobile CD species counts; defaults are 4 and 8. Match the intended CD problem.\\\bottomrule
+\end{tabular}\end{center}
+Setting both \code{BUILD_TOOLS=OFF} and \code{USE_PYBIND11=OFF} does
+\emph{not} build a Python-only installation. To build just the Python module,
+keep both options on and select the \code{pyMoDELib} build target.
+
+\subsection{Python module and embedded Python}
+Use the same interpreter to locate pybind11, configure MoDELib, and import the
+resulting module. For example, from the repository root:
+\begin{lstlisting}[language=bash]
+PYTHON=/path/to/python3
+cmake -S . -B build-python -DBUILD_TOOLS=ON \
+  -DBUILD_DDQT=OFF -DBUILD_TESTS=OFF -DUSE_PYBIND11=ON \
+  -DPython_EXECUTABLE="$PYTHON" \
+  -Dpybind11_DIR="$("$PYTHON" -m pybind11 --cmakedir)"
+cmake --build build-python --target pyMoDELib --parallel 4
+PYTHONPATH="$PWD/build-python/tools/pyMoDELib${PYTHONPATH:+:$PYTHONPATH}" \
+  "$PYTHON" -c "import pyMoDELib; print(pyMoDELib.__file__)"
+\end{lstlisting}
+The module-discovery command assumes pybind11 is installed for that interpreter.
+For a distribution-provided CMake-only pybind11 package, pass its actual CMake
+package directory instead. Keep the generated module with the linked MoDELib
+and dependency libraries; copying the extension alone may break runtime loading.
+
+\section{Build the DDqt viewer}\label{sec:installDDqt}
+Install the desktop Qt 6 libraries and development tools. Use a VTK installation
+built for that Qt major version and the same target architecture. Android and
+iOS Qt components are not needed for a desktop viewer. The
+\href{https://docs.vtk.org/en/latest/build_instructions/build.html}{VTK build guide}
+and \href{https://docs.vtk.org/en/latest/build_instructions/build_settings.html}{build settings}
+describe its separate source, build and installation directories.
+A source-build example, with paths replaced for the local machine, is:
+\begin{lstlisting}[language=bash]
+cmake -S /path/to/VTK -B /path/to/vtk-build \
+  -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
+  -DCMAKE_INSTALL_PREFIX="$HOME/local/vtk" \
+  -DCMAKE_PREFIX_PATH=/path/to/Qt/desktop \
+  -DVTK_QT_VERSION=6 -DVTK_GROUP_ENABLE_Qt=YES \
+  -DVTK_MODULE_ENABLE_VTK_GUISupportQtQuick=NO \
+  -DVTK_MODULE_ENABLE_VTK_GUISupportQtSQL=NO \
+  -DVTK_BUILD_TESTING=OFF
+cmake --build /path/to/vtk-build --parallel 4
+cmake --install /path/to/vtk-build
+\end{lstlisting}
+Use a VTK release compatible with the version requested by MoDELib. In the
+CMake GUI, the same procedure is: select source and build directories, configure,
+set the Qt prefix and VTK options, configure again until dependencies resolve,
+then generate and build. QML/QtQuick and QtSQL are unnecessary for this viewer.
+A suitable prebuilt VTK package can be used instead of rebuilding it.
+
+From the MoDELib repository root, enable and launch the viewer:
+\begin{lstlisting}[language=bash]
+cmake -S . -B build-viewer -DBUILD_TOOLS=ON \
+  -DBUILD_DDQT=ON -DUSE_PYBIND11=OFF -DBUILD_TESTS=OFF \
+  -DCMAKE_PREFIX_PATH="/path/to/Qt/desktop;$HOME/local/vtk;/prefix/kokkos"
+cmake --build build-viewer --target DDqt --parallel 4
+./build-viewer/tools/DDqt/DDqt
+\end{lstlisting}
+Select the simulation folder in the viewer. Its use is described in
+Section~\ref{sec:viewerWorkflow}. On a remote Linux host, the viewer needs a
+working display and OpenGL context; installing its libraries does not establish
+a remote graphical session. Consult the
+\href{https://doc.qt.io/qt-6/linux-requirements.html}{Qt Linux requirements}.
+
+\section{Verify and maintain an installation}
+Run the Quick Start tutorial to check the installation. To enable
+regression tests in an existing compatible build:
+\begin{lstlisting}[language=bash]
+cmake -S . -B build -DBUILD_TESTS=ON
+cmake --build build --parallel 4
+ctest --test-dir build --output-on-failure
+\end{lstlisting}
+Tests available depend on the enabled components. The tests exercise the build;
+they do not replace convergence checks for a new simulation.
+For a CPU run, choose a thread count within the allocation, for example
+\code{OMP_NUM_THREADS=8}. \code{OMP_PROC_BIND=false} is useful for tests;
+benchmark an appropriate binding policy on a workstation or cluster rather
+than assuming one affinity setting is optimal everywhere.
+
+Before updating a checkout, save or commit local modifications and preserve
+simulation input/output separately. Inspect \code{git status}, update the intended
+branch, then reconfigure and rebuild the executables and Python module. Keep
+simulation provenance with \code{git rev-parse HEAD}. A new compiler, Python ABI,
+SDK or dependency prefix warrants a fresh build directory; source directories
+need not be deleted.
+
+\section{Troubleshooting}
+\begin{description}
+\item[Package not found.] Check that development files and the CMake package are
+installed. Verify the prefix or the appropriate \code{*_DIR} override. Use a new
+build directory after changing compiler or dependency installations.
+\item[Python mismatch.] Check the configured \code{Python_EXECUTABLE} and the
+interpreter used to import \code{pyMoDELib}. Rebuild after changing Python versions;
+selecting a different executable at run time cannot repair an ABI mismatch.
+\item[Qt/VTK mismatch.] Verify that VTK was built against Qt 6 and that MoDELib
+finds that same installation. Do not combine an older Qt 5 VTK package with a
+Qt 6 viewer.
+\item[macOS SDK or deployment mismatch.] Use
+\code{xcrun --sdk macosx --show-sdk-path} to identify the active SDK; pass it as
+\code{CMAKE_OSX_SYSROOT} if necessary. \code{CMAKE_OSX_DEPLOYMENT_TARGET} is the
+minimum supported OS, not the CPU architecture. If targeting only this machine,
+choose a deployment target compatible with its installed dependencies. Configure
+a new build after an SDK/toolchain migration; do not insert hard-coded historical
+SDK include/library paths from another machine.
+\item[Missing AGL framework.] The guide records an old Qt/VTK linkage failure.
+Update or rebuild the dependency that exports the stale framework reference,
+then reconfigure MoDELib. Editing generated \code{link.txt} files is not a durable
+installation procedure: CMake can regenerate them.
+\item[Missing compiler utilities.] When switching LLVM installations, verify the
+compiler and its accompanying tools are present and consistent. Do not reuse
+cached paths from an older compiler installation.
+\item[Compiler terminated during a build.] Reduce \code{--parallel}; template-heavy
+translation units can require substantial memory per compilation process.
+\end{description}

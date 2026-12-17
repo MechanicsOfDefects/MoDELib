@@ -10,6 +10,22 @@ The uniform formulation is appropriate when a homogeneous external response is i
 A zero stiffness ratio gives stress control for the corresponding component; a large value approaches strain control. The FEM controller treats values at least $10^{15}$ as exact average-strain constraints. The uniform algebra and its limiting cases are retained with the original DDD loading notes in Section~\ref{sec:legacycontroller}, because they were part of that derivation collection. Their current software owner is this physics.
 \manualfigure{controller_weights}{0.8}{Analytical scalar weights $1/(1+\alpha)$ and $\alpha/(1+\alpha)$ illustrate the transition from stress to strain control. The full tensor problem also couples components through stiffness; these curves are not a simulation response.}
 
+\subsection{Example: a uniform shear load}
+For stress control in component 13, replace the existing entries in the local
+\code{ElasticDeformation.txt} with:
+\begin{lstlisting}
+ExternalStress0=0 0 0 0 0 0.001;
+ExternalStressRate=0 0 0 0 0 0;
+ExternalStrain0=0 0 0 0 0 0;
+ExternalStrainRate=0 0 0 0 0 0;
+stiffnessRatio=0 0 0 0 0 0;
+\end{lstlisting}
+The nonzero entry is the sixth component, not the fifth (which is 23).
+Here $\sigma_{13}=0.001\mu$ in the internal units. For a strain-controlled shear
+ramp, instead prescribe the sixth strain-rate entry and set the corresponding
+sixth stiffness ratio to a large value; engineering shear is $2\varepsilon_{13}$.
+Keep the remaining template entries and the selected uniform/FEM formulation.
+
 \section{FEM field state}
 \code{ElasticDeformationFEM} creates trial fields \code{u} and \code{z}, differential expressions and the elastic bilinear form. \code{z} participates in the inelastic-displacement bookkeeping; its rate is obtained through the aggregate inelastic-displacement-rate query. The FEM controller adds global loading modes and constraints, while the global rigid-motion penalty removes admissible drift.
 

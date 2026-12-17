@@ -6,7 +6,7 @@
 namespace model
 {
     // Physical near stencil on the same hierarchy as the long-field plan.
-    // Cubes have 27 neighbors; skewed/elongated cells may require more.
+    // All boxes failing the shared physical separation criterion are near.
     // Stores box adjacency, never an all-particle pair list. Free-space bounds;
     // periodic images must be supplied explicitly by the caller.
     struct LeafBoxNeighbors

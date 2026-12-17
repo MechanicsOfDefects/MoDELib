@@ -45,7 +45,7 @@ namespace model
                 if(  !nodeIter.second.lock()->isBoundaryNode()
                    && nodeIter.second.lock()->glidePlanes().size()==1)
                 {
-                    const double vNorm(nodeIter.second.lock()->get_V().stableNorm());
+                    const double vNorm(nodeIter.second.lock()->timestepSpeed());
                     if(!std::isfinite(vNorm))
                     {
                         throw std::runtime_error("Nonfinite velocity at timestep-controlling node "+

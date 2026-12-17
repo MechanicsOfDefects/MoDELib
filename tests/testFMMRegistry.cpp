@@ -83,7 +83,7 @@ int main()
         auto expected=direct(lo,1e100),sr=direct(sh,.2);
         for(int i=0;i<13;++i) expected[i]+=sr[i];
         interaction->evaluate(q,out); require(error(expected)<1e-13,"Combined split evaluation");
-        auto tree=std::make_shared<BoxTree<3>>(Eigen::Vector3d::Zero(),Eigen::Vector3d::Ones(),2);
+        auto tree=std::make_shared<BoxTree<3>>(Eigen::Vector3d::Zero(),Eigen::Vector3d::Ones(),3);
         interaction->rebuildGeometry(tree,src,tgt);
         interaction->evaluateLong(q,out);
         const double fmmError=error(direct(lo,1e100));
@@ -188,18 +188,20 @@ int main()
         for(int t=0;t<13;++t)for(int s=0;s<48;++s)
         {
             bool adjacent=true;double r[3];
-            for(int c=0;c<3;++c){adjacent=adjacent && std::abs(int(tgt[c][t]*4)-int(src[c][s]*4))<=1;r[c]=tgt[c][t]-src[c][s];}
+            Eigen::Vector3d delta;
+            for(int c=0;c<3;++c) { delta[c]=(int(tgt[c][t]*8)-int(src[c][s]*8))*.125;r[c]=tgt[c][t]-src[c][s]; }
+            adjacent=delta.norm()<=3*std::sqrt(3.0)*.125;
             if(adjacent){boxRef[t]+=smoothFamily->shortKernel().value(r)*qh(s,0);++pairCount;}
         }
         boxes.evaluateShort(q,out);
         require(error(boxRef)<1.e-13,"Box short field differs from independent cell stencil");
-        require(boxes.shortPairCount()==pairCount && pairCount<48*13,"Box pair count or locality");
+        require(boxes.shortPairCount()==pairCount && pairCount<=48*13,"Box pair count or locality");
         // Corner and outside-domain edge leaves: exactly one visit per source.
         Scalar::Positions edgeSrc={{{0.,.49,.51,1.},{0.,.49,0.,1.},{0.,.49,0.,1.}}};
         Scalar::Positions edgeTgt={{{0.,1.},{0.,1.},{0.,1.}}};
         LeafBoxNeighbors edgeList(*tree,edgeSrc,edgeTgt);
         std::vector<int> seen(4);edgeList.forEach(0,[&](std::size_t s){++seen[s];});
-        require(seen==std::vector<int>({1,1,0,0}),"Corner stencil must include diagonal neighbor and exclude second neighbor");
+        require(seen==std::vector<int>({1,1,1,0}),"Corner physical stencil");
         seen.assign(4,0);edgeList.forEach(1,[&](std::size_t s){++seen[s];});
         require(seen==std::vector<int>({0,0,0,1}),"Upper root boundary stencil");
         // Split kernels: shifted direct short work and shifted long P2P/M2L.

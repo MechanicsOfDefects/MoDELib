@@ -56,8 +56,11 @@ namespace model
     /* init */,outputDislocationDensityPerSlipSystem(TextFileParser(ddBase.simulationParameters.traitsIO.inputFilesFolder+"/DD.txt").readScalar<int>("outputDislocationDensityPerSlipSystem",true))
     /* init */,computeElasticEnergyPerLength(TextFileParser(ddBase.simulationParameters.traitsIO.inputFilesFolder+"/DD.txt").readScalar<int>("computeElasticEnergyPerLength",true))
     /* init */,alphaLineTension(TextFileParser(ddBase.simulationParameters.traitsIO.inputFilesFolder+"/DD.txt").readScalar<double>("alphaLineTension",true))
-    /* init */,use_velocityFilter(TextFileParser(ddBase.simulationParameters.traitsIO.inputFilesFolder+"/DD.txt").readScalar<double>("use_velocityFilter",true))
-    /* init */,velocityReductionFactor(TextFileParser(ddBase.simulationParameters.traitsIO.inputFilesFolder+"/DD.txt").readScalar<double>("velocityReductionFactor",true))
+    /* init */,velocityEMAStrength([&]()
+    {
+        TextFileParser parser(ddBase.simulationParameters.traitsIO.inputFilesFolder+"/DD.txt");
+        return parser.readStringVector("velocityEMAStrength").empty()?0.5:parser.readScalar<double>("velocityEMAStrength",true);
+    }())
     /* init */,nodalVelocityConstraints(TextFileParser(ddBase.simulationParameters.traitsIO.inputFilesFolder+"/DD.txt").readMatrixCols<double>("nodalVelocityConstraints",dim,true))
     /* init */,subcyclingBins(getSubCyclingSet(TextFileParser(ddBase.simulationParameters.traitsIO.inputFilesFolder+"/DD.txt").readArray<int>("subcyclingBins",true)))
     /* init */,verboseDislocationNode(TextFileParser(ddBase.simulationParameters.traitsIO.inputFilesFolder+"/DD.txt").readScalar<int>("verboseDislocationNode",true))
@@ -76,7 +79,10 @@ namespace model
                      <<", Ewald width="<<multipoleSettings.ewaldWidth
                      <<"; h=min(leaf face spacing)*ewaldWidthFactor; physically near leaves."<<std::endl;
         }
-        assert(velocityReductionFactor>0.0 && velocityReductionFactor<=1.0);
+        if(!std::isfinite(velocityEMAStrength) || velocityEMAStrength<0.0 || velocityEMAStrength>=1.0)
+        {
+            throw std::invalid_argument("velocityEMAStrength must be finite and in [0,1)");
+        }
         LoopNetworkType::verboseLevel=TextFileParser(ddBase.simulationParameters.traitsIO.inputFilesFolder+"/DD.txt").readScalar<int>("verboseLoopNetwork",true);
         verboseDislocationNetwork=TextFileParser(ddBase.simulationParameters.traitsIO.inputFilesFolder+"/DD.txt").readScalar<int>("verboseDislocationNetwork",true);
     }
@@ -790,6 +796,11 @@ std::set<int> DislocationNetwork<dim>::getSubCyclingSet(const std::vector<int> &
     {
         this->lastUpdateTime=this->microstructures.ddBase.simulationParameters.totalTime;
         
+        // The solve is accepted. Capture history before remeshing changes topology.
+        for(const auto& entry : this->networkNodes())
+        {
+            entry.second.lock()->acceptVelocityHistory();
+        }
         moveNodes(ddBase.simulationParameters.dt);
         executeSingleGlideStepDiscreteEvents(ddBase.simulationParameters.runID);
         if(isClimbStep())

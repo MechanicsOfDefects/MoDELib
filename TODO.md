@@ -21,7 +21,22 @@ P2P/segment evaluation and M2L reuse the original source geometry and moments.
 user-selected approximation to a periodic solution. It is not populated from
 `periodicImageSize`. Periodic Cai/Helmholtz kernels and per-grain concentration/climb are connected;
 validation and unsupported cases are tracked below. `periodicImageSize`
-remains a direct (`none`) control.
+controls direct (`none`) image sums and is retained for displacement/flux paths
+that still use finite images, including when `multipoleMode=FMM`. It does not
+control the implemented periodic FMM stress or concentration/climb operators.
+
+- [ ] **Extend periodic FMM to displacement and diffusion flux.** Provide shared
+  near/far evaluators and exterior periodic operators for the supported cores,
+  covering partial and full periodicity. Define the displacement reference and
+  macroscopic jump consistently with plastic slip and applied loading; retain
+  the per-grain anisotropic diffusion convention for flux.
+  Route network/meshed-loop displacement and DDqt flux/streamline queries through
+  these evaluators, with geometry-cache invalidation and source-strength updates.
+  Validate against converged direct references, including local vector directions,
+  periodic-face behavior and the relation between concentration gradients and flux.
+  Until this extension is implemented and validated, keep `periodicImageSize`
+  and the existing finite-image displacement/flux evaluations; do not empty their
+  shift lists or replace these fields with unsupported-field errors.
 
 - [x] **Step 2: Cai exterior periodic root operator.** Cached root-moment to
   root-local map for one, two and three periodic directions, subtracting the

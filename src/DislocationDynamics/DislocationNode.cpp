@@ -28,6 +28,7 @@ namespace model
     /* init */,climbVelocityScalar(cvs)
     /* init */,velocity(V)
     /* init */,vOld(velocity)
+    /* init */,undampedVelocity(velocity)
     /* init */,velocityReductionCoeff(vrc)
     {
         VerboseDislocationNode(1, "  Creating Network Node " << this->tag() <<" @ "<<this->get_P().transpose() << std::endl;);        
@@ -42,6 +43,7 @@ DislocationNode<dim>::DislocationNode(LoopNetworkType* const net,
 /* init */,climbVelocityScalar(ClimbVelocityScalarType::Zero())
 /* init */,velocity(VectorDim::Zero())
 /* init */,vOld(velocity)
+    /* init */,undampedVelocity(velocity)
 /* init */,velocityReductionCoeff(1.0)
 {
     VerboseDislocationNode(1, "  Creating Network Node " << this->tag() <<" @ "<<this->get_P().transpose() << std::endl;);
@@ -188,62 +190,32 @@ typename DislocationNode<dim>::VectorDim DislocationNode<dim>::climbDirection() 
     void DislocationNode<dim>::set_V(const VectorDim& vNew,const bool& isClimbingStep)
     {
         
-        double emaStrength=0.0;
-                
-        vOld=velocity; // store current value of velocity before updating
-        
-        //velocity=vNew;
-        velocity=(1.0-emaStrength)*vNew+emaStrength*velocity;
+        // Project both the physical solver velocity and the filtered motion.
+        // Never advance history here: a coupled solve can call set_V repeatedly.
+        velocity=vNew;
         projectVelocity(isClimbingStep);
+        undampedVelocity=velocity;
+        const double strength=this->network().velocityEMAStrength;
+        velocity=(1.0-strength)*undampedVelocity+strength*vOld;
+        projectVelocity(isClimbingStep);
+    }
 
-//        if (this->network().capMaxVelocity && !this->network().timeIntegrator.isTimeStepControlling(*this))
-//        {
-//            //Need to cap the max velocity based on the time step
-//            const double vmax=this->network().timeIntegrator.dxMax/this->network().timeIntegrator.dtMax;
-//            assert(fabs(vmax)>std::numeric_limits<float>::epsilon() && "Max velocity should be greater than 0");
-//            if (velocity.norm()>=std::numeric_limits<float>::epsilon() && velocity.norm()>fabs(vmax))
-//            {
-//                const double velredFac(velocity.norm()/fabs(vmax));
-//                assert(velredFac>=1.0 && "Velocity reduction factor must be greater than 1");
-//                velocity/=velredFac;
-//                totalCappedNodes+=1;
-//            }
-//        }
-        
-//        if(this->network().use_velocityFilter)
-//        {
-//            if(!isBoundaryNode())
-//            {
-//                const double filterThreshold=0.05*velocity.norm()*vOld.norm()+std::numeric_limits<float>::epsilon();
-//                
-//                if(velocity.dot(vOld)<-filterThreshold)
-//                {
-//                    velocityReductionCoeff*=this->network().velocityReductionFactor;
-//                }
-//                else if(velocity.dot(vOld)>filterThreshold)
-//                {
-//                    velocityReductionCoeff/=this->network().velocityReductionFactor;
-//                }
-//                else
-//                {
-//                    // don't change velocityReductionCoeff
-//                }
-//                if(velocityReductionCoeff>1.0)
-//                {
-//                    velocityReductionCoeff=1.0;
-//                }
-//                if(velocityReductionCoeff<0.005)
-//                {
-//                    velocityReductionCoeff=0.005;
-//                }
-//                velocity*=velocityReductionCoeff;
-//            }
-//            else
-//            {
-//                // TO DO BOUNDARY NODES NEED TO INTERPOLATE ALSO THE VELOCTY FILTER
-//            }
-//            
-//        }
+    template <int dim>
+    void DislocationNode<dim>::acceptVelocityHistory()
+    {
+        vOld=velocity;
+    }
+
+    template <int dim>
+    double DislocationNode<dim>::timestepSpeed() const
+    {
+        const double raw=undampedVelocity.stableNorm();
+        const double motion=velocity.stableNorm();
+        if(!std::isfinite(raw) || !std::isfinite(motion))
+        {
+            throw std::runtime_error("Nonfinite nodal timestep velocity");
+        }
+        return std::max(raw,motion);
     }
 
     template <int dim>

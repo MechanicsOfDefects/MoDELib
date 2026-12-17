@@ -3,6 +3,7 @@
 #include <FMM/CaiStressKernelFamily.h>
 #include <FMM/HelmholtzDiffusionKernel.h>
 #include <DislocationDynamics/ScreenedDislocationAssembly.h>
+#include <DislocationDynamics/StraightDislocationSegmentCai.h>
 #include <iostream>
 #include <stdexcept>
 using namespace model;
@@ -19,7 +20,7 @@ template<class Family> void fmm(const Family& family,const CaiPeriodicKernel& pe
     Kokkos::deep_copy(q,host);
     FMMInteractionOptions options;options.boundary=FMMBoundaryMode::periodic;
     options.periodicBasis=lattice;options.interpolationOrder=5;options.translationCacheBytes=0;
-    options.localImageShifts=periodic.imageShifts(2);
+    options.localImageShifts=explicitFMMImageNeighborhood(*tree,lattice);
     Interaction interaction(std::make_shared<Family>(family),ex,tree,sources,targets,options);
     interaction.evaluate(q,out);
     auto result=Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(),out);
@@ -45,9 +46,25 @@ template<class Family> void fmm(const Family& family,const CaiPeriodicKernel& pe
     require(after.misses==before.misses && after.hits>before.hits,"Periodic root operator was not reused");
     if(lattice.cols()==3)
     {
-        host(1,0)=0;Kokkos::deep_copy(q,host);bool rejected=false;
-        try { interaction.evaluate(q,out); } catch(const std::runtime_error&) { rejected=true; }
+        if constexpr(Family::sourceComponents>1)
+        {
+            // Near-axis-aligned sources: one tiny component need not balance
+            // relative to its own roundoff-sized magnitude.
+            host(0,1)=1.e-17;host(1,1)=0;
+            Kokkos::deep_copy(q,host);interaction.evaluate(q,out);
+        }
+        host(1,0)=0;Kokkos::deep_copy(q,host);
+        auto rejectedOptions=options;rejectedOptions.translationCacheBytes=8*1024*1024;
+        Interaction incompatible(std::make_shared<Family>(family),ex,tree,sources,targets,rejectedOptions);
+        const auto beforeRejected=FMMTranslationCache::stats();
+        bool rejected=false;
+        try { incompatible.evaluate(q,out); }
+        catch(const std::runtime_error& error)
+        { rejected=std::string(error.what()).find("zero net source/Burgers")!=std::string::npos; }
         require(rejected,"Incompatible fully periodic source accepted");
+        const auto afterRejected=FMMTranslationCache::stats();
+        require(afterRejected.hits==beforeRejected.hits && afterRejected.misses==beforeRejected.misses,
+                "Unbalanced sources reached translation setup");
     }
 }
 void segmentStress()
@@ -57,7 +74,7 @@ void segmentStress()
     auto tree=std::make_shared<BoxTree<3>>(Eigen::Vector3d::Zero(),Eigen::Vector3d::Ones(),1);
     ScreenedDislocationOptions options;options.coreType=CoreType::Cai;options.screened=false;
     options.coreWidth=.07;options.screenWidth=.3;options.interpolationOrder=5;
-    options.periodicBasis=lattice;options.localImageShifts=periodic.imageShifts(2);
+    options.periodicBasis=lattice;options.localImageShifts=explicitFMMImageNeighborhood(*tree,lattice);
     const std::array<Eigen::Vector3d,4> vertices{Eigen::Vector3d(.2,.2,.4),Eigen::Vector3d(.6,.2,.4),Eigen::Vector3d(.6,.6,.4),Eigen::Vector3d(.2,.6,.4)};
     std::vector<helmholtzSegment::Segment> segments;
     for(int i=0;i<4;++i) { segments.push_back({vertices[i],vertices[(i+1)%4],Eigen::Vector3d(0,0,1)}); }
@@ -82,6 +99,77 @@ void segmentStress()
     const double error=(six-reference).norm()/reference.norm();
     std::cout<<"Segment-integrated periodic stress relative="<<error<<std::endl;
     require(error<3.e-3,"Periodic segment stress/exterior moment integration mismatch");
+    // Breaking the closed loop must still fail with segment-integrated moments.
+    segments.pop_back();
+    const auto beforeRejected=FMMTranslationCache::stats();
+    bool rejected=false;
+    try
+    {
+        FMMStressEvaluator openLoop(std::make_shared<FMMManager>(),tree,targets,1,.3,options,segments);
+        openLoop.evaluate();
+    }
+    catch(const std::runtime_error& error)
+    { rejected=std::string(error.what()).find("zero net source/Burgers")!=std::string::npos; }
+    require(rejected,"Open segment loop accepted by fully periodic FMM");
+    const auto afterRejected=FMMTranslationCache::stats();
+    require(afterRejected.hits==beforeRejected.hits && afterRejected.misses==beforeRejected.misses,
+            "Open segment loop reached translation setup");
+
+}
+// A long, thin periodic cell exposed large local force errors despite modest
+// total-field errors. Use identical finite image sets to isolate M2L accuracy.
+void elongatedDipoleForces()
+{
+    const Eigen::Vector3d lengths(918,169.70562748477144,917.7421569627642);
+    auto tree=std::make_shared<BoxTree<3>>(-.5*lengths,.5*lengths,4);
+    const Eigen::MatrixXd lattice=lengths.asDiagonal();
+    ScreenedDislocationOptions options;options.coreType=CoreType::Cai;options.screened=false;
+    options.coreWidth=2;options.interpolationOrder=4;
+    options.localImageShifts=explicitFMMImageNeighborhood(*tree,lattice);
+    std::vector<helmholtzSegment::Segment> segments;
+    DislocationTargetArrays<3> targets;
+    for(int side:{-1,1})
+    {
+        for(int j=0;j<12;++j)
+        {
+            const double y0=lengths[1]*(j/12.0-.5),y1=lengths[1]*((j+1)/12.0-.5);
+            segments.push_back({Eigen::Vector3d(side,y0,side*48.9897948556635),
+                                Eigen::Vector3d(side,y1,side*48.9897948556635),
+                                Eigen::Vector3d(side,0,0)});
+            targets.positions.append({double(side),.5*(y0+y1),side*48.9897948556635});
+        }
+    }
+    FMMStressEvaluator evaluator(std::make_shared<FMMManager>(),tree,targets,1,.3,options,segments);
+    evaluator.evaluate();
+    SegmentCoreParameters parameters;parameters.mu=1;parameters.nu=.3;parameters.coreWidth=2;
+    StraightDislocationSegmentCai analytical(parameters);
+    std::vector<Eigen::Vector3d> actual,reference;
+    double error2=0,norm2=0,maxLocal=0;
+    for(std::size_t i=0;i<targets.size();++i)
+    {
+        const Eigen::Vector3d x(targets.positions.values[0][i],targets.positions.values[1][i],targets.positions.values[2][i]);
+        Eigen::Matrix3d exact=Eigen::Matrix3d::Zero();
+        for(const auto& shift:options.localImageShifts)
+        { for(const auto& segment:segments) { exact+=analytical.stress(x-shift,segment); } }
+        const auto stress=evaluator.stressAt(x);
+        const Eigen::Vector3d b(i<12?-1:1,0,0),t=Eigen::Vector3d::UnitY();
+        actual.push_back((stress*b).cross(t));reference.push_back((exact*b).cross(t));
+        error2+=(stress-exact).squaredNorm();norm2+=exact.squaredNorm();
+        for(int c:{0,2})
+        {
+            require(actual.back()[c]*reference.back()[c]>0,"Elongated dipole PK force reversed");
+            maxLocal=std::max(maxLocal,std::abs(actual.back()[c]-reference.back()[c])/std::abs(reference.back()[c]));
+        }
+    }
+    std::cout<<"Elongated dipole stress L2="<<std::sqrt(error2/norm2)<<", max local PK relative="<<maxLocal<<std::endl;
+    require(maxLocal<.002,"Elongated dipole local PK component inaccurate");
+    require(std::sqrt(error2/norm2)<1.e-4,"Elongated dipole stress interpolation inaccurate");
+    for(int side=0;side<2;++side) { for(int j=0;j<6;++j)
+    {
+        const int a=12*side+j,b=12*side+11-j;
+        require((actual[a]-actual[b]).norm()<1.e-4*reference[a].norm(),
+                "Elongated dipole reflection symmetry broken");
+    } }
 }
 int main()
 {
@@ -122,6 +210,7 @@ int main()
             fmm(stress,stress.periodicKernel(aligned,1.e-10),aligned);
         }
         segmentStress();
+        elongatedDipoleForces();
         std::cout<<"PASS: Cai periodic stress/diffusion, partial periodicity, Ewald invariance, root M2L reuse and source compatibility\n";
     }
     catch(const std::exception& e) { std::cerr<<e.what()<<std::endl;return 1; }

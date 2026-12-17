@@ -400,7 +400,7 @@ namespace model
         for(int oct=0;oct<8;++oct)
         { diameter=std::max(diameter,(tree.basis()*Eigen::Vector3d((oct&1)?1:-1,(oct&2)?1:-1,(oct&4)?1:-1)).norm()); }
         Eigen::JacobiSVD<Eigen::MatrixXd> svd(lattice_);
-        const int search=std::ceil(1.01*diameter/svd.singularValues().minCoeff());
+        const int search=std::ceil(tree.admissibilityDistance(0)/svd.singularValues().minCoeff());
         if(search>64) { throw std::invalid_argument("Root/lattice geometry requires excessive explicit periodic neighborhood"); }
         for(const auto& shift:shifts(lattice_,search))
         {

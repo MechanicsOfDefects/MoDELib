@@ -6,8 +6,6 @@
 # TIME STEPPING
 timeSteppingMethod=adaptive; # can be "fixed" or "adaptive". dt=dtMax if timeIntegrationMethod=fixed. dt=min(dxMax/vMax,dtMax) if timeIntegrationMethod=adaptive
 dxMax=10; # max nodal displacement in adaptive stepping
-use_velocityFilter=1;
-velocityReductionFactor=0.75;
 useStochasticForce=0;
 stochasticForceSeed=-1;
 subcyclingBins=1; # e.g. subcyclingBins=1 2 10 100;
@@ -98,3 +96,5 @@ solvedQuantityPositionAbsoluteTolerance=0.1;
 # Climb GMRES: physical residual check; scaled internal target is derived automatically.
 # Required; must be finite and strictly between 0 and 1.
 climbGMRESPhysicalRelativeTolerance=1.e-10; # original physical linear system
+
+velocityEMAStrength=0.5; # previous accepted velocity weight, 0 disables EMA; range [0,1). Adaptive dt uses undamped and motion speeds.

@@ -204,7 +204,13 @@ void checkLattice()
     }
     require(extended,"Skewed-cell near stencil was not expanded");
     Tree cube(Eigen::Vector3d::Zero(),Eigen::Vector3d::Ones(),3);
-    require(cube.nearOffsets(3).size()==27,"Cube stencil changed");
+    const auto offsets=cube.nearOffsets(3);
+    std::size_t expected=0;
+    for(int z=-7;z<=7;++z) { for(int y=-7;y<=7;++y) { for(int x=-7;x<=7;++x)
+    { if(Eigen::Vector3d(x,y,z).norm()<=3*std::sqrt(3.0)) { ++expected; } } } }
+    require(offsets.size()==expected,"Strict physical cube stencil incomplete");
+    require(!cube.admissible(Eigen::Vector3d(2,0,0)/8,3),"Close boxes accepted as far");
+    require(cube.admissible(Eigen::Vector3d(6,0,0)/8,3),"Separated boxes rejected");
     std::map<std::size_t,Eigen::Vector3d> vertices;
     for(int i=0;i<8;++i) { vertices[i]=tree.physical(Eigen::Vector3d(i&1,(i>>1)&1,(i>>2)&1)); }
     for(const auto& v:vertices) { require(bool(tree.locate(v.second,3)),"Lattice corner excluded from lookup"); }
